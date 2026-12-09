@@ -1,5 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-employment-apply-protected",
+  "description": "Protected Apply mode: denies shell, file-editing and browser-evaluation tools",
   "version": "0.2.3-alpha.4",
   "private": true,
   "type": "module",

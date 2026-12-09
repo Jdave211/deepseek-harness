@@ -242,7 +242,8 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-cua-windows` | yes | Windows C# computer use through shared application and window objects |
 | `@deepseek-ai/dsh-deepseek-chat-import` | yes | Import DeepSeek chat exports as stored Sessions in a chosen Workspace |
 | `@deepseek-ai/dsh-employment-apply` | no | Account creation, bounded application actions and model-blind passwords |
-| `@deepseek-ai/dsh-employment-apply-protected` | no | undefined |
+| `@deepseek-ai/dsh-employment-apply-protected` | no | Protected Apply mode: denies shell, file-editing and browser-evaluation tools |
+| `@deepseek-ai/dsh-employment-interview` | no | Record, replay and delete local interview audio |
 | `@deepseek-ai/dsh-employment-resume` | yes | Tailor source-backed resume PDFs to a job listing and verify their exact upload bytes |
 | `@deepseek-ai/dsh-environment` | yes | Runs tool-owned functions in provider-managed execution processes, with calls back to host handlers |
 | `@deepseek-ai/dsh-environment-local` | yes | Local execution environment provider using a managed Node process |
