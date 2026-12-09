@@ -59,6 +59,8 @@ On devices without hover, expanded Workspace rows keep their menu and New Sessio
 
 `sessionPartitions` configures an ordered list of `{ preset, label }` choices below Sessions. An empty list keeps the ordinary browser. Each choice filters the flat list and search by the Session's durable `agentPreset` projection; legacy or unlisted presets appear in the first partition. New Session inherits the selected partition unless its caller explicitly chooses another preset. The partition selection is a browser viewing preference; Session identities, logs, pinning, archives, and shared manual order remain unchanged. Labels are deployment-provided display data.
 
+Slot contributors read the same choices through two standard Hooks. `usePartition(selector)` answers the selected New Session partition at every scope, and `useSessionPartition(selector)` answers the bound Session's durable preset partition in `session` and `session-maybe` scopes. Both return one configured `{ preset, label }` choice, the first choice for a legacy or unlisted preset, or undefined when partitioning is disabled. Switching the selection relabels the blank home and New Session without relabeling an open Session.
+
 ### Search
 
 The search shortcut expands a closed sidebar, including a drawer that retains its wide content, before focusing the search field.

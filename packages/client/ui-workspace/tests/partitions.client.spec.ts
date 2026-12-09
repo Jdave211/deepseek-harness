@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
-import { selectedPartition, matchesPartition, mergePartitionOrder } from '../src/client/partitions.ts'
+import { selectedPartition, matchesPartition, mergePartitionOrder, partitionFor } from '../src/client/partitions.ts'
 
 const partitions = [{ preset: 'apply', label: 'Apply' }, { preset: 'outbound', label: 'Outbound' }]
 const row = (preset: string | undefined): SessionSummary => ({
@@ -21,6 +21,12 @@ describe('preset partition selection', () => {
     expect(matchesPartition(row('standard'), 'apply', partitions)).toBe(true)
     expect(matchesPartition(row('outbound'), 'apply', partitions)).toBe(false)
     expect(matchesPartition(row('outbound'), 'outbound', partitions)).toBe(true)
+  })
+  it('maps one preset identity to the partition that owns it', () => {
+    expect(partitionFor([], 'outbound')).toBeUndefined()
+    expect(partitionFor(partitions, 'outbound')).toEqual(partitions[1])
+    expect(partitionFor(partitions, undefined)).toEqual(partitions[0])
+    expect(partitionFor(partitions, 'removed')).toEqual(partitions[0])
   })
   it('reorders one partition without moving hidden Sessions', () => {
     expect(mergePartitionOrder(['a', 'hidden', 'b'], ['b', 'a'])).toEqual(['b', 'hidden', 'a'])

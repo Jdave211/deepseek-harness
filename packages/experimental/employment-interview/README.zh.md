@@ -1,5 +1,5 @@
 ---
-description: "在本地录制、回放并删除面试音频。"
+description: "面试练习室、本地录音、带时间戳的转写与复盘。"
 kind: "package-bundle"
 ---
 
@@ -10,7 +10,7 @@ kind: "package-bundle"
 <a id="summary"></a>
 ## 概述
 
-在 Employment 桌面版输入框旁录制面试，然后在“插件 → 面试录音”中回放或删除。音频由 Electron Main 写入应用数据目录；录音字节不会进入聊天消息、剪贴板或模型请求。此包不提供转写。
+Interviewing 分区打开的是练习室而不是 Apply 首页：一个问题、本地录音控件、已用时间与就绪状态。录音保留在本机；已保存的录音可以转写为带时间戳的片段，并在新的 Interviewing 会话中对照职位描述复盘。此包不新增模型工具。
 
 <a id="table-of-contents"></a>
 ## 目录
@@ -20,25 +20,33 @@ kind: "package-bundle"
 - [进一步探索](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
-- [开发说明](#dev-note)
+- [开发备注](#dev-note)
 
 <a id="use-this-package"></a>
 ## 使用此包
 
-[Employment 组合包](../../bundle/employment/README.zh.md)会安装此私有包。使用 `pnpm run dev:employment` 启动部署，然后使用输入框旁的录音控件。操作系统询问时授予麦克风权限。
+[Employment 组合包](../../bundle/employment/README.zh.md)会安装此私有包。使用 `pnpm run dev:employment` 启动部署，选择 Interviewing，然后使用排练卡片或输入框下方停靠区的录音控件。操作系统询问时授予麦克风权限。
 
 | 控件 | 作用 |
 | --- | --- |
 | 录制面试 | 开始采集，并按每秒一个分片流式写入 Main。 |
-| 停止并保存 | 完成文件，记录时长与哈希，并在插件页列出。 |
+| 停止并保存 | 完成文件，记录时长与哈希，并在会话面板与插件页列出。 |
 | 播放 | 将已保存的容器读回浏览器播放。 |
-| 删除 | 移除录音目录。 |
+| 转录 | 将录音转换为 16 kHz 单声道 WAV，在本地转写，并把带时间戳的文本保存在音频旁。 |
+| 复盘 | 打开新的 Interviewing 会话，将转录文本放入未发送的草稿，并要求对照职位描述复盘。 |
+| 删除 | 移除录音目录及其派生转录。 |
+
+练习室一次只问一个问题。Interviewing preset 的指令要求助手只问一个问题、等待回答、给出反馈，然后继续。练习回答与假设不会成为已确认经历，复盘提示也会重申这一点。
 
 <a id="understand-the-implementation"></a>
 <details>
 <summary>实现细节 — 点击展开</summary>
 
 渲染进程通过 `getUserMedia` 获取麦克风，录制 WebM/Opus；不支持 WebM 时改用 MP4，并通过桌面桥接逐片追加。Main 同时只保留一个进行中的录音，写入 `employment/interviews` 下的新目录，对字节计算哈希，并将元数据保存在音频旁。因崩溃或退出而中断的录音没有元数据，会在下次启动时清除。单个消息与整段录音都有大小上限；录音进行中拒绝删除与回放该录音。参见[存储实现](../../../apps/desktop/src/employment-interview.ts)与[对应测试](../../../apps/desktop/tests/employment-interview.spec.ts)。
+
+转录经 Main 读回已保存的容器，在渲染进程用 `AudioContext.decodeAudioData` 解码、用 `OfflineAudioContext` 重采样，并编码为规范的 PCM16 WAV。随后由 speech Remote 调用组合中的 SenseVoice 提供方，其 Silero VAD 会报告每个识别片段的起止时间。渲染进程把转录写入录音目录；它属于派生数据，删除录音时一并删除。
+
+空白首页的 `conversation.hero.home` 链式插槽提供排练卡片，会话作用域的 `useSessionPartition` 钩子让停靠区与会话面板的贡献只在 Interviewing 中出现。停靠区显示就绪状态与录音数量；会话面板显示录音库、转录状态与复盘操作。通用输入框录音控件在 Interviewing 中隐藏，使练习界面只有一个录音控件。
 
 </details>
 
@@ -47,11 +55,12 @@ kind: "package-bundle"
 
 - [Employment](../../../employment/README.zh.md) — 部署与启动。
 - [工具栈](../../../employment/tools/STACK.md) — 录音、转写与实时能力的选型。
+- [SenseVoice 提供方](../speech-to-text-sensevoice/README.zh.md) — 本地模型准备与校验。
 
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为此包没有读取录音的工具，智能体不会收到音频、转写文本或文件路径。
+无，因为此包没有读取录音的工具；转写通过 speech Remote 完成，复盘只准备未发送的草稿文本。
 
 #### KV 缓存影响
 
@@ -62,9 +71,11 @@ kind: "package-bundle"
 <a id="known-limitations-and-deferred-work"></a>
 
 - 仅音频；摄像头采集仍作为后续显式选项。
-- 没有转写、时间戳或复盘。本地 SenseVoice 准备与复盘流程仍为独立工作。
+- 首次转写需要下载 SenseVoice 模型，CPU 推理接近实时。没有实时转写或实时面试官。
+- 片段边界来自提供方的 VAD；一段连续回答仍会是一个片段。
+- 复盘要求新会话中存在职位描述，缺失时会主动询问。
 - 录音不加密存储。文件位于应用数据目录，受操作系统账户保护，而非口令保护。
-- 该控件在此部署的所有会话中都可用，而不仅限于 Interviewing 分区。
+- Interviewing 会话中其他会话面板分区仍会与练习分区同时出现。
 
 <a id="dev-note"></a>
 ### 开发备注
@@ -72,6 +83,6 @@ kind: "package-bundle"
 <details>
 <summary>维护者上下文 — 点击展开</summary>
 
-无。
+WAV 编码器复制自 `packages/experimental/client-ui-voice-input` 中的辅助函数，因为客户端功能插件不能运行时导入另一个功能插件的值。语音输入格式变化时，两处编码器应保持一致。
 
 </details>

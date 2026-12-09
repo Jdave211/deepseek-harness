@@ -20,7 +20,14 @@ function begun(value: InterviewBegin | InterviewLibrary | { readonly bytes: read
 }
 
 function library(value: InterviewBegin | InterviewLibrary | { readonly bytes: readonly number[] }) {
-  type Entry = { id: string; bytes: number; sha256: string; durationMs: number; title: string }
+  type Entry = {
+    id: string
+    bytes: number
+    sha256: string
+    durationMs: number
+    title: string
+    transcript?: { text: string; createdAt: number; segments: readonly { text: string; startMs: number; endMs: number }[] }
+  }
   if (!('recordings' in value)) throw new Error('expected the recording library')
   return value.recordings as readonly Entry[]
 }
@@ -49,6 +56,27 @@ it('refuses a second recording, unknown identities and deleting an active record
   await expect(store.user({ op: 'delete', id })).rejects.toThrow('INTERVIEW_ALREADY_RECORDING')
   expect(library(await store.user({ op: 'discard', id }))).toHaveLength(0)
   await expect(store.user({ op: 'finish', id, durationMs: 1 })).rejects.toThrow('INTERVIEW_NOT_RECORDING')
+})
+
+it('stores a derived transcript beside the audio and removes it with the recording', async () => {
+  const root = fixture()
+  const store = new DesktopEmploymentInterview(root)
+  const id = begun(await store.user({ op: 'begin', title: 'Panel', format: 'webm' }))
+  await store.user({ op: 'append', id, chunk: [1] })
+  await store.user({ op: 'finish', id, durationMs: 4_000 })
+  const transcript = {
+    text: 'Tell me about yourself.',
+    createdAt: 1_700_000_000_000,
+    segments: [{ text: 'Tell me about yourself.', startMs: 0, endMs: 2_500 }],
+  }
+  const listed = library(await store.user({ op: 'transcript', id, transcript }))
+  expect(listed[0]?.transcript).toEqual(transcript)
+  // A reopened store reads the derived file beside the recording.
+  expect(library(await new DesktopEmploymentInterview(root).user({ op: 'list' }))[0]?.transcript).toEqual(transcript)
+  await expect(store.user({
+    op: 'transcript', id, transcript: { ...transcript, segments: [{ text: 'bad', startMs: 3, endMs: 1 }] },
+  })).rejects.toThrow('INTERVIEW_INVALID_REQUEST')
+  expect(library(await store.user({ op: 'delete', id }))).toHaveLength(0)
 })
 
 it('removes a recording left unfinished by a crash instead of listing it', () => {

@@ -1,38 +1,85 @@
-/** Interview capture: composer control plus the saved-recording library on the Plugins page. @module */
+/** Interview capture, the Interviewing practice room and the saved-recording library. @module */
 import type { Context } from '@deepseek-ai/cordis'
+import speechRemote from '@deepseek-ai/dsh-experimental-api-speech-to-text/remote'
+import type {} from '@deepseek-ai/dsh-experimental-api-speech-to-text/remote'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { InterviewDesktopBridge } from '../types.ts'
-import { InterviewController } from './controller.ts'
+import { InterviewController, type InterviewSpeech, type StartPractice } from './controller.ts'
 import { InterviewRecorder } from './InterviewRecorder.tsx'
 import { InterviewLibrary } from './InterviewLibrary.tsx'
+import { PracticeRoom } from './PracticeRoom.tsx'
+import { PracticeDock } from './PracticeDock.tsx'
+import { PracticeSidebar } from './PracticeSidebar.tsx'
 import { en, zh, type InterviewLocaleKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'employment.interview': InterviewLocaleKey }
 }
 
-export const inject = ['slots', 'locale']
+export const inject = ['slots', 'locale', 'remote']
 
 /**
- * Register the capture control and its library.
+ * Register the practice room, capture controls, recording library and the speech Remote they call.
  *
- * Capture needs the desktop bridge; without it the control renders nothing and the library stays
+ * Capture needs the desktop bridge; without it the controls render nothing and the library stays
  * empty rather than offering a save that cannot complete.
  * @param ctx - Browser plugin services.
+ * @returns joined Remote and capture cleanup.
  */
-export function apply(ctx: Context): void {
+export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const bridge = (globalThis as { dshDesktop?: { interview?: InterviewDesktopBridge } }).dshDesktop?.interview
-  const controller = new InterviewController(bridge)
+  const disposeRemote = await ctx.remote.$mount(speechRemote)
+  const speech: InterviewSpeech = {
+    catalog: async () => {
+      const result = await ctx.remote.speech.catalog()
+      if (!result.ok) throw result.error
+      return result.value
+    },
+    prepare: async (providerId) => {
+      const result = await ctx.remote.speech.prepare(providerId)
+      if (!result.ok) throw result.error
+    },
+    transcribe: async (request, signal) => {
+      const result = await ctx.remote.speech.transcribe(request, signal)
+      if (!result.ok) throw result.error
+      return result.value
+    },
+  }
+  const startPractice: StartPractice = (prompt) => {
+    ctx.get('uiWorkspace')?.startSession(undefined, { agentPreset: 'interviewing', prompt, whenDraftExists: 'append' })
+  }
+  const controller = new InterviewController(bridge, speech, startPractice)
   ctx.effect(() => ctx.locale.register('employment.interview', { en, zh }), 'employment.interview: copy')
   ctx.effect(() => () => { controller.dispose() }, 'employment.interview: capture')
   const injectFace = () => ({ controller, hooks: { interview: controller.state } })
+  ctx.slots.inject('conversation.hero.home', () => ctx.slots.register({
+    name: 'conversation.hero.home',
+    select: ({ preset }: { readonly preset: string | undefined }) => preset === 'interviewing' ? { preset } : null,
+    locale: 'employment.interview',
+    inject: injectFace,
+  }, PracticeRoom))
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
     name: 'conversation.composer.dock', id: 'employment-interview', order: 20, locale: 'employment.interview', inject: injectFace,
   }, InterviewRecorder))
+  ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+    name: 'conversation.composer.dock', id: 'employment-interview-practice', order: 21, locale: 'employment.interview', inject: injectFace,
+  }, PracticeDock))
+  ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+    name: 'conversation.session.panel.section', id: 'employment-interview', order: -10,
+    label: () => ctx.locale.bind('employment.interview')('practiceTitle'),
+    locale: 'employment.interview', inject: injectFace,
+  }, PracticeSidebar))
   ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
     name: 'plugins.detail.section', id: 'employment-interview', locale: 'employment.interview', order: -19, inject: injectFace,
   }, InterviewLibrary))
+  return async () => {
+    controller.dispose()
+    await disposeRemote()
+  }
 }

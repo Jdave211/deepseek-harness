@@ -114,7 +114,7 @@
       "id": "recording",
       "capability": "Audio/video interview practice",
       "choice": "Electron getUserMedia + MediaRecorder + local files",
-      "status": "wired in packages/experimental/employment-interview; camera capture and transcript linkage remain",
+      "status": "wired in packages/experimental/employment-interview with a practice room, timestamped transcription and debrief; camera capture remains",
       "source": "https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder",
       "license": "built-in platform APIs",
       "requires": [
@@ -146,7 +146,7 @@
       "id": "transcription",
       "capability": "Record-and-review without a realtime model",
       "choice": "Existing DSH local SenseVoice provider; whisper.cpp alternative for benchmark comparison",
-      "status": "DSH provider source exists but is not enabled; interview transcript workflow not built",
+      "status": "enabled in the employment composition with SenseVoiceSmall int8 and Silero VAD; transcript segments stay beside the recording",
       "source": "https://github.com/ggml-org/whisper.cpp",
       "license": "DSH MIT; upstream runtime/model licenses require separate verification",
       "requires": [

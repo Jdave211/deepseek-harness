@@ -22,10 +22,11 @@ function NoConversationWidthControls() {
 export function ConversationContent(props: ConversationContentProps) {
   const {
     sessionId, phase, hero, useSession, useSessions, useSessionStatus,
-    useWorkspaces, useInput, useComposerBlock, renderSlot, renderSlotChain,
+    useWorkspaces, useProjection, useInput, useComposerBlock, renderSlot, renderSlotChain,
     moveDraft, t, useFactorySlot,
   } = props
   const session = useSession(snapshot => snapshot)
+  const preset = useProjection('agentPreset')
   const Views = useFactorySlot('views', ConversationSessionView)
   const WidthControls = useFactorySlot('widthControls', NoConversationWidthControls)
   const [body, setBody] = useState<HTMLDivElement | null>(null)
@@ -187,10 +188,22 @@ export function ConversationContent(props: ConversationContentProps) {
         : hero ? { placeholder: t('placeholder.hero') } : {}),
   })
 
+  // The blank home's headline and controls are one replaceable position: a
+  // deployment-owned chain entry may swap them for its own surface without
+  // touching the resident composer below.
+  const heroHome = hero
+    ? renderSlotChain('conversation.hero.home', { preset: preset ?? undefined }, {
+      fallback: (
+        <>
+          <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} />
+          {heroWorkspaceRow}
+        </>
+      ),
+    })
+    : null
   const composerBar = (
     <div className={clsx(css.composerStack, hero && css.composerHero)}>
-      {hero && <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} />}
-      {hero && heroWorkspaceRow}
+      {heroHome}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}
     </div>

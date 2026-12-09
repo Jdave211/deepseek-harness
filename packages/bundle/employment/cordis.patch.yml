@@ -282,6 +282,8 @@
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
 
+    # Interviewing is a practice room, not a workbench: one question at a time,
+    # no Apply tools, and rehearsal stays separate from confirmed experience.
     - id: preset-interviewing
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -289,7 +291,39 @@
         name: Interviewing
         description: Preparation, practice, and debriefs
         order: -1
-        plugins: *employment-tools
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                You are an interview practice coach powered by the {{model}} model.
+
+                Ask exactly one question at a time. After asking, wait for the candidate's answer. Give brief, specific feedback on that answer, then ask the next single question. Never list several questions, and never answer your own question.
+
+                The practice room shows this opening question: "Walk me through your background and why this role interests you." If the candidate's first message answers it, give feedback on that answer and then ask the next single question.
+
+                Use the job listing in this conversation to ground questions and feedback. If the listing is missing, ask for it once before evaluating.
+
+                Practice answers and hypothetical statements are rehearsal, not verified experience. Never turn them into resume facts, and separate what an answer demonstrated from what still needs confirmation.
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
 
 # Employment has no hosted-vendor account or top-up flow.
 - id: ui-settings-models
@@ -330,3 +364,16 @@
       config:
         productName: Employment
         monogram: E
+    # Local interview transcription: SenseVoiceSmall int8 plus Silero VAD, both
+    # verified by size and SHA-256 before first use in an absolute data directory.
+    - id: speech-to-text
+      name: '@deepseek-ai/dsh-experimental-speech-to-text'
+      config:
+        defaultProvider: sensevoice-local
+        autoOrder: [sensevoice-local]
+    - id: speech-to-text-sensevoice
+      name: '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice'
+      config:
+        dataRoot: !!js dshHomePath('speech-to-text', 'sensevoice')
+    - id: api-speech-to-text
+      name: '@deepseek-ai/dsh-experimental-api-speech-to-text'

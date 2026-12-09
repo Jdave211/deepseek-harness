@@ -1,4 +1,4 @@
-/** Interview capture copy shared by the composer control and the Plugins section. */
+/** Interview capture, practice room and recording library copy. */
 export const en = {
   record: 'Record interview', recording: 'Recording', stop: 'Stop and save', starting: 'Starting microphone…',
   permission: 'Microphone access was denied. Grant it in System Settings and try again.',
@@ -7,6 +7,19 @@ export const en = {
   library: 'Saved recordings', empty: 'No recordings saved.', play: 'Play', delete: 'Delete',
   minutes: '{minutes} min', seconds: '{seconds} s', size: '{size} MB', saved: 'Saved {title}.',
   deleteFailed: 'The recording could not be deleted.', loading: 'Loading',
+  practiceTitle: 'Practice room', practiceIntro: 'One question at a time: answer, hear feedback, then take the next question.',
+  openingQuestion: 'Walk me through your background and why this role interests you.',
+  oneAtATime: 'The assistant asks one question, waits for your answer, gives feedback, then moves on.',
+  savedCount: '{count} saved', practiceReadiness: 'Practice readiness',
+  transcribe: 'Transcribe', transcribing: 'Transcribing…', transcriptReady: '{count} timed segments',
+  transcriptFailed: 'The recording could not be transcribed.', transcriptMissing: 'Not transcribed',
+  debrief: 'Debrief', debriefHint: 'Review the transcript against a job listing in a new Interviewing session.',
+  speechReady: 'Transcription is ready.', speechStandby: 'Transcription model is verified and will wake on first use.',
+  speechUnprepared: 'The transcription model is not downloaded yet.', speechDownloading: '{completed} of {total} MB',
+  speechLoading: 'Loading the transcription model…', speechFailed: 'Transcription is unavailable.',
+  speechUnavailable: 'Survey transcription is not configured in this deployment.', prepare: 'Prepare transcription',
+  preparing: 'Preparing…', recordingHint: 'Recording stays on this computer; a transcript is derived beside it.',
+  recordStatus: 'Saved recordings read back through Main. Deleting a recording deletes its transcript.',
 } as const
 /** Chinese copy with the same keys as English. */
 export const zh: Record<keyof typeof en, string> = {
@@ -17,6 +30,19 @@ export const zh: Record<keyof typeof en, string> = {
   library: '已保存的录音', empty: '暂无录音。', play: '播放', delete: '删除',
   minutes: '{minutes} 分钟', seconds: '{seconds} 秒', size: '{size} MB', saved: '已保存 {title}。',
   deleteFailed: '无法删除录音。', loading: '加载中',
+  practiceTitle: '练习室', practiceIntro: '一次一题：作答、听取反馈，然后进入下一题。',
+  openingQuestion: '请介绍你的背景，以及你为什么对这个职位感兴趣。',
+  oneAtATime: '助手每次只问一个问题，等待你的回答后给出反馈，再进入下一题。',
+  savedCount: '已保存 {count} 条', practiceReadiness: '练习准备',
+  transcribe: '转录', transcribing: '正在转录…', transcriptReady: '{count} 个带时间段的片段',
+  transcriptFailed: '无法转录该录音。', transcriptMissing: '尚未转录',
+  debrief: '复盘', debriefHint: '在新的 Interviewing 会话中对照职位描述复盘转录内容。',
+  speechReady: '转录已就绪。', speechStandby: '转录模型已校验，首次使用时会唤醒。',
+  speechUnprepared: '转录模型尚未下载。', speechDownloading: '{completed} / {total} MB',
+  speechLoading: '正在加载转录模型…', speechFailed: '转录不可用。',
+  speechUnavailable: '此部署未配置转录功能。', prepare: '准备转录',
+  preparing: '正在准备…', recordingHint: '录音保存在本机，转录文本随之保存。',
+  recordStatus: '已保存的录音由主进程读回；删除录音会同时删除其转录。',
 }
 /** Locale namespace keys for this package. */
 export type InterviewLocaleKey = keyof typeof en

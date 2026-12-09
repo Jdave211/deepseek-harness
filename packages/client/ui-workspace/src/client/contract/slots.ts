@@ -40,7 +40,7 @@
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {
   FactoryComponentPropsOf, HostObservable, InjectFace, PropsHooks, PropsLocale, PropsRenderFactories, PropsRenderSlots,
-  PropsRuntime, PropsStore, SlotHookFactory,
+  PropsRuntime, PropsStore, SlotHookFactory, SnapshotSelectorHook,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pull the owner SlotMap merges into programs that resolve the
 // runtime shares below.
@@ -143,6 +143,24 @@ export interface SessionRowTrailingOwnerProps {
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface GlobalStandardProps {
+    /**
+     * Partition a New Session inherits, or undefined when this deployment disables partitioning.
+     * Optional because a composition may omit `ui-workspace`.
+     */
+    usePartition?: SnapshotSelectorHook<SessionPartition | undefined>
+  }
+
+  interface SessionStandardProps {
+    /** Partition owning the bound Session's durable preset, when `ui-workspace` is active. */
+    useSessionPartition?: SnapshotSelectorHook<SessionPartition | undefined>
+  }
+
+  interface SessionMaybeStandardProps {
+    /** Partition owning the bound Session's durable preset, or undefined without a Session or `ui-workspace`. */
+    useSessionPartition?: SnapshotSelectorHook<SessionPartition | undefined>
+  }
+
   interface SlotMap {
     /** Directory-flow hole under the conversation empty-state picker (declared by the WorkspacePicker entry). */
     'conversation.hero.workspace.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }

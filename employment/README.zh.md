@@ -18,4 +18,4 @@ Employment 将 home 与浏览器状态保存在 `apps/desktop/.desktop-dev/`。�
 
 三个预设目前共享 DSH 标准工具与求职角色指令。早期原型的领域服务保存在 `archive/pre-dsh-prototype`，尚未接入此部署。
 
-在插件页连接自己的 AgentMail、Gmail、Google 日历及 Notion 账号。Google 应用注册由维护者或自部署用户配置一次，此后用户分别授权。申请能力页可输入隐藏密码、验证码服务密钥、按网站保存有限授权及导入简历 PDF。具体行为与限制见[申请能力](../packages/experimental/employment-apply/README.zh.md)及[简历工具](../packages/experimental/employment-resume/README.zh.md)。面试录音保留在本机：输入框旁的控件负责录制，插件页的面试录音可回放或删除，详见[面试录音](../packages/experimental/employment-interview/README.zh.md)。本地协议和测试网站验证不代表真实招聘网站或付费验证码服务已验证。
+在插件页连接自己的 AgentMail、Gmail、Google 日历及 Notion 账号。Google 应用注册由维护者或自部署用户配置一次，此后用户分别授权。申请能力页可输入隐藏密码、验证码服务密钥、按网站保存有限授权及导入简历 PDF。具体行为与限制见[申请能力](../packages/experimental/employment-apply/README.zh.md)及[简历工具](../packages/experimental/employment-resume/README.zh.md)。Interviewing 打开一个每次只问一个问题的练习室，并提供本地录音控件；其 preset 不包含 Apply 工具。面试录音保留在本机：排练卡片或输入框旁的控件负责录制，插件页的面试录音或 Interviewing 会话面板可回放、用本地 SenseVoice 模型转录或删除。复盘会根据带时间戳的转录准备一段未发送的审查提示，并将练习回答与已确认经历区分开，详见[面试录音](../packages/experimental/employment-interview/README.zh.md)。本地协议和测试网站验证不代表真实招聘网站或付费验证码服务已验证。

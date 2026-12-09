@@ -47,6 +47,10 @@ it('loads one model pair, carries language changes, and copies VAD buffers for E
   const result = transcribe(wave(), 'zh')
   expect(result).toMatchObject({ text: '第一句。 第二句。', audioSeconds: 1024 / 16000 })
   expect(result.inferenceSeconds).toBeGreaterThanOrEqual(0)
+  expect(result.segments).toEqual([
+    { text: '第一句。', startSeconds: 0, endSeconds: 512 / 16000 },
+    { text: '第二句。', startSeconds: 0, endSeconds: 512 / 16000 },
+  ])
   expect(native.accepted).toEqual([512, 512])
   expect(native.front).toHaveBeenCalledWith(false)
   expect(native.configs.at(-1)).toMatchObject({ modelConfig: { senseVoice: { language: 'zh', useInverseTextNormalization: 1 } } })
@@ -82,4 +86,7 @@ it('restores the onset a cold VAD reports late, for the first segment only and w
   native.starts = [900]; native.texts = ['第一句。', '第二句。']
   off(wave(1024, 1000), 'zh')
   expect(native.accepted).toEqual([512, 512])
+  native.starts = [0]
+  native.texts = ['']
+  expect(transcribe(wave(512), 'zh').segments).toEqual([])
 })

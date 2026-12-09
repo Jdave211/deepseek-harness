@@ -4,7 +4,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rm
 import type { WriteStream } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { InterviewBegin, InterviewEntry, InterviewLibrary, InterviewPlayback } from '@deepseek-ai/dsh-employment-interview/types'
+import type { InterviewBegin, InterviewEntry, InterviewLibrary, InterviewPlayback, InterviewTranscript } from '@deepseek-ai/dsh-employment-interview/types'
 
 /** Largest single recording accepted from the renderer. */
 const MAX_RECORDING_BYTES = 512 * 1024 * 1024
@@ -14,11 +14,27 @@ const MAX_CHUNK_BYTES = 8 * 1024 * 1024
 const MAX_PLAYBACK_BYTES = 256 * 1024 * 1024
 /** Longest declared recording duration. */
 const MAX_DURATION_MS = 6 * 60 * 60 * 1000
+/** Largest transcript text accepted from the renderer. */
+const MAX_TRANSCRIPT_CHARS = 1_000_000
+/** Most timestamped phrases retained from one transcript. */
+const MAX_TRANSCRIPT_SEGMENTS = 10_000
 /** Container extension owned by each accepted recorder MIME type. */
 const FORMAT_FILE = { webm: 'recording.webm', m4a: 'recording.m4a' } as const
 
 const recordingId = z.uuid()
 const format = z.enum(['webm', 'm4a'])
+const transcriptSegment = z.object({
+  text: z.string().max(MAX_TRANSCRIPT_CHARS),
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().nonnegative(),
+}).strict().refine(segment => segment.endMs >= segment.startMs, { message: 'segment end precedes its start' })
+const transcriptFields = {
+  text: z.string().max(MAX_TRANSCRIPT_CHARS),
+  createdAt: z.number().int().nonnegative(),
+  segments: z.array(transcriptSegment).max(MAX_TRANSCRIPT_SEGMENTS),
+}
+const transcriptInput = z.object(transcriptFields).strict()
+const transcriptRecord = z.object({ version: z.literal(1), ...transcriptFields }).strict()
 const entryRecord = z.object({
   version: z.literal(1),
   id: recordingId,
@@ -38,6 +54,7 @@ const userRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('discard'), id: recordingId }).strict(),
   z.object({ op: z.literal('read'), id: recordingId }).strict(),
   z.object({ op: z.literal('delete'), id: recordingId }).strict(),
+  z.object({ op: z.literal('transcript'), id: recordingId, transcript: transcriptInput }).strict(),
 ])
 
 /** A recording being written; Main owns its file handle until finish or discard. */
@@ -88,6 +105,7 @@ export class DesktopEmploymentInterview {
       case 'discard': this.discard(parsed.data.id); return { recordings: this.list() }
       case 'read': return this.read(parsed.data.id)
       case 'delete': this.delete(parsed.data.id); return { recordings: this.list() }
+      case 'transcript': return this.writeTranscript(parsed.data.id, parsed.data.transcript)
       default: throw new Error('INTERVIEW_UNKNOWN_OPERATION')
     }
   }
@@ -175,6 +193,15 @@ export class DesktopEmploymentInterview {
     this.removeDirectory(id)
   }
 
+  /** Store derived text beside the recording it describes; the recording must still exist. */
+  private writeTranscript(id: string, transcript: InterviewTranscript): InterviewLibrary {
+    const entry = this.entries().find(candidate => candidate.id === id)
+    if (entry === undefined) throw new Error('INTERVIEW_UNKNOWN_RECORDING')
+    writeFileSync(join(this.directory(id), 'transcript.json'),
+      JSON.stringify({ version: 1, ...transcript }), { mode: 0o600 })
+    return { recordings: this.list() }
+  }
+
   private requireActive(id: string): ActiveRecording {
     const active = this.active
     if (active === undefined || active.id !== id) throw new Error('INTERVIEW_NOT_RECORDING')
@@ -199,6 +226,16 @@ export class DesktopEmploymentInterview {
     return this.entries()
   }
 
+  /** Read the optional derived transcript; an unreadable file is treated as absent. */
+  private transcript(id: string): InterviewTranscript | undefined {
+    const file = join(this.directory(id), 'transcript.json')
+    if (!existsSync(file)) return undefined
+    try {
+      const parsed = transcriptRecord.parse(JSON.parse(readFileSync(file, 'utf8')))
+      return { text: parsed.text, createdAt: parsed.createdAt, segments: parsed.segments }
+    } catch (_error) { return undefined /* Derived data never blocks listing the recording. */ }
+  }
+
   private entries(): readonly InterviewEntry[] {
     if (!existsSync(this.root)) return []
     return readdirSync(this.root, { withFileTypes: true })
@@ -206,7 +243,10 @@ export class DesktopEmploymentInterview {
         if (!item.isDirectory() || !recordingId.safeParse(item.name).success) return []
         try {
           const parsed = entryRecord.safeParse(JSON.parse(readFileSync(join(this.root, item.name, 'recording.json'), 'utf8')))
-          return parsed.success && parsed.data.id === item.name ? [parsed.data] : []
+          if (!parsed.success || parsed.data.id !== item.name) return []
+          const { version: _version, ...entry } = parsed.data
+          const transcript = this.transcript(item.name)
+          return [transcript === undefined ? entry : { ...entry, transcript }]
         } catch (_error) { return [] /* An unreadable entry stays hidden rather than failing the library. */ }
       })
       .sort((left, right) => right.createdAt - left.createdAt)

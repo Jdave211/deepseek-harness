@@ -1,5 +1,5 @@
 ---
-description: "Record, replay and delete local interview audio."
+description: "Interview practice room, local recording, timestamped transcription and debrief."
 kind: "package-bundle"
 ---
 
@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Record an interview from the Employment desktop composer, then replay or delete it in Plugins → Interview recordings. Electron Main writes the audio under the application's data directory; recorded bytes never enter a chat message, the clipboard or a model request. The package adds no transcription.
+The Interviewing partition opens a practice room instead of the Apply home: one question, the local capture control, elapsed time and readiness. Recordings stay on this machine; a saved recording can be transcribed into timestamped segments and reviewed against a job listing in a new Interviewing session. The package adds no model tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -25,20 +25,28 @@ Record an interview from the Employment desktop composer, then replay or delete 
 <a id="use-this-package"></a>
 ## Use this package
 
-The [Employment bundle](../../bundle/employment/README.md) installs this private package. Start the deployment with `pnpm run dev:employment`, then use the record control beside the composer. Grant microphone access when the operating system asks.
+The [Employment bundle](../../bundle/employment/README.md) installs this private package. Start the deployment with `pnpm run dev:employment`, select Interviewing, then use the record control in the rehearsal card or the composer dock. Grant microphone access when the operating system asks.
 
 | Control | Effect |
 | --- | --- |
 | Record interview | Starts capture and streams one-second chunks to Main. |
-| Stop and save | Finishes the file, records its duration and hash, and lists it in Plugins. |
+| Stop and save | Finishes the file, records its duration and hash, and lists it in the Session panel and Plugins. |
 | Play | Reads the stored container back into the browser and plays it. |
-| Delete | Removes the recording directory. |
+| Transcribe | Converts the recording to 16 kHz mono WAV, transcribes it locally, and stores the timestamped transcript beside the audio. |
+| Debrief | Opens a new Interviewing session with the transcript in an unsent draft and instructions to review it against a job listing. |
+| Delete | Removes the recording directory and its derived transcript. |
+
+The practice room asks one question at a time. The Interviewing preset's instructions require the assistant to ask a single question, wait for the answer, give feedback, and then continue. Practice answers and hypotheticals never become confirmed experience, and the debrief prompt repeats that rule.
 
 <a id="understand-the-implementation"></a>
 <details>
 <summary>Implementation internals — click to expand</summary>
 
 The renderer acquires the microphone with `getUserMedia`, records WebM/Opus or MP4 when WebM is unsupported, and appends each chunk over the desktop bridge. Main keeps one active recording, writes to a fresh directory under `employment/interviews`, hashes the bytes, and stores metadata beside the audio. A recording interrupted by a crash or quit has no metadata and is removed on the next launch. Chunks are bounded per message and per recording; deletions and playback are refused while that recording is still active. See [the store](../../../apps/desktop/src/employment-interview.ts) and [its test](../../../apps/desktop/tests/employment-interview.spec.ts).
+
+Transcription reads the stored container back through Main, decodes it with `AudioContext.decodeAudioData`, resamples it with `OfflineAudioContext`, and encodes canonical PCM16 WAV in the renderer. The speech Remote then calls the composition's SenseVoice provider, whose Silero VAD reports each recognized segment's start and end. The renderer stores the transcript in the recording directory; it is derived data, so deleting the recording deletes it too.
+
+The blank-home `conversation.hero.home` chain slot supplies the practice card, and the Session-scoped `useSessionPartition` hook keeps the dock and Session panel contributions to Interviewing. The dock shows readiness and the recording count; the Session panel shows the library, transcription state and debrief action. The generic composer recorder hides for Interviewing so one capture control owns the practice surface.
 
 </details>
 
@@ -47,11 +55,12 @@ The renderer acquires the microphone with `getUserMedia`, records WebM/Opus or M
 
 - [Employment](../../../employment/README.md) — deployment and launch.
 - [Tool stack](../../../employment/tools/STACK.md) — recording, transcription and realtime decisions.
+- [SenseVoice provider](../speech-to-text-sensevoice/README.md) — local model preparation and verification.
 
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as no tool reads a recording and the agent receives no audio, transcript or file path.
+None, as no tool reads a recording; transcription runs through the speech Remote and a debrief only prepares unsent draft text.
 
 #### KV Cache effect
 
@@ -62,9 +71,11 @@ None; this package assembles no model requests.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Audio only; camera capture stays an explicit later opt-in.
-- No transcription, timestamps or debrief. Local SenseVoice preparation and the review workflow remain separate work.
+- Transcription needs the SenseVoice model download on first use and CPU inference near real time. There is no live transcription or live interviewer.
+- Segment boundaries come from the provider's VAD; a long unbroken answer stays one segment.
+- The debrief expects the job listing in the new session's conversation and asks for it when absent.
 - Recordings are not encrypted at rest. They live in the application data directory and are protected by the operating system account, not by a passphrase.
-- The control is available in every session of this deployment rather than only the Interviewing partition.
+- Other Session-panel sections still appear alongside the practice section in an Interviewing session.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -72,6 +83,6 @@ None; this package assembles no model requests.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-None.
+The WAV encoder mirrors the helper in `packages/experimental/client-ui-voice-input` because a client feature plugin may not runtime-import another feature plugin's values. Keep the two encoders identical when the speech intake format changes.
 
 </details>

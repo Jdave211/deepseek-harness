@@ -3,6 +3,26 @@
 /** Container written by the renderer's MediaRecorder. */
 export type InterviewFormat = 'webm' | 'm4a'
 
+/** One VAD-delimited phrase with its offset in the recording. */
+export interface InterviewTranscriptSegment {
+  /** Recognized text for this interval. */
+  readonly text: string
+  /** Interval start in milliseconds from the recording start. */
+  readonly startMs: number
+  /** Interval end in milliseconds from the recording start. */
+  readonly endMs: number
+}
+
+/** Derived transcription of one recording; deleting the recording removes it. */
+export interface InterviewTranscript {
+  /** Complete recognized text in segment order. */
+  readonly text: string
+  /** When the transcript was produced. */
+  readonly createdAt: number
+  /** Timestamped phrases; a debrief needs these offsets. */
+  readonly segments: readonly InterviewTranscriptSegment[]
+}
+
 /** One completed local recording; metadata only. */
 export interface InterviewEntry {
   readonly id: string
@@ -12,6 +32,8 @@ export interface InterviewEntry {
   readonly bytes: number
   readonly sha256: string
   readonly format: InterviewFormat
+  /** Derived transcript, present after transcription and removed with the recording. */
+  readonly transcript?: InterviewTranscript
 }
 
 /** Public recording library owned by Main. */
@@ -34,6 +56,7 @@ export type InterviewUserRequest =
   | { readonly op: 'discard'; readonly id: string }
   | { readonly op: 'read'; readonly id: string }
   | { readonly op: 'delete'; readonly id: string }
+  | { readonly op: 'transcript'; readonly id: string; readonly transcript: InterviewTranscript }
 
 /** Stored bytes returned for playback in the recording's original container. */
 export interface InterviewPlayback {

@@ -15,6 +15,16 @@ export function selectedPartition(partitions: readonly SessionPartition[], saved
 }
 
 /**
+ * Resolve the partition that owns one preset identity.
+ * @param partitions - Ordered deployment choices; empty disables partitioning.
+ * @param preset - Recorded preset identity, when the Session carries one.
+ * @returns The matching choice, otherwise the first choice a legacy or unlisted preset belongs to.
+ */
+export function partitionFor(partitions: readonly SessionPartition[], preset: string | undefined): SessionPartition | undefined {
+  return partitions.find(partition => partition.preset === preset) ?? partitions[0]
+}
+
+/**
  * Check a Session's durable preset against one selected partition.
  * @param session - Catalog row including its cached preset projection.
  * @param preset - Selected preset; undefined admits every row.

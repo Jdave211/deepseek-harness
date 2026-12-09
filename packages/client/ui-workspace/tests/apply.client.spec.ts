@@ -262,6 +262,36 @@ describe('ui-workspace apply', () => {
     expect(b.whenResourceAccess).toHaveBeenCalledWith('workspace', 'w1', 'workspace/follow', guarded)
   })
 
+  it('publishes the selected partition and each Session’s recorded partition', async () => {
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    const partitions = [
+      { preset: 'apply', label: 'Apply' },
+      { preset: 'outbound', label: 'Outbound' },
+      { preset: 'interviewing', label: 'Interviewing' },
+    ]
+    const provideRoot = vi.spyOn(b.slots, 'provideRoot')
+    declare(b.slots, 'sidebar.workspaces')
+    await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10, sessionPartitions: partitions })).await()
+    const partition = provideRoot.mock.calls.map(([contribution]) => contribution.hooks?.['partition']).find(Boolean)
+    expect(partition?.getSnapshot()).toEqual(partitions[0])
+    const instance = viewInstance(b.slots)
+    const listener = vi.fn()
+    const stop = partition!.subscribe(listener)
+    instance.actions.setPartitionPreset('interviewing')
+    expect(partition?.getSnapshot()).toEqual(partitions[2])
+    expect(listener).toHaveBeenCalled()
+    stop()
+    const descriptor = b.status.provide.mock.calls[0]![0]
+    const source = descriptor.resolve({ sessionId: sid('s1') }).hooks?.['sessionPartition']
+    expect(source?.getSnapshot()).toEqual(partitions[0])
+    b.setSessions(sessionState([{ ...summary('s1', 1), projectionValues: { agentPreset: 'outbound' } }]))
+    expect(source?.getSnapshot()).toEqual(partitions[1])
+    b.setSessions(sessionState([{ ...summary('s1', 1), projectionValues: { agentPreset: 'standard' } }]))
+    expect(source?.getSnapshot()).toEqual(partitions[0])
+    source!.subscribe(listener)()
+  })
+
   it('hangs Workspace-guarded effects on the calling plugin, so they leave when it unloads', async () => {
     const b = await bench('static')
     onTestFinished(() => b.ctx.fiber.dispose())

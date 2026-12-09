@@ -1,17 +1,47 @@
-/** Browser-owned interview capture and the Main recording library. @module */
+/** Browser-owned interview capture, local transcription and the Main recording library. @module */
+import type { SpeechCatalog, TranscriptionRequest } from '@deepseek-ai/dsh-experimental-api-speech-to-text/types'
+import type { SpeechPreparationState, SpeechProviderId, Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { InterviewBegin, InterviewDesktopBridge, InterviewEntry, InterviewFormat, InterviewLibrary, InterviewPlayback } from '../types.ts'
+import type {
+  InterviewBegin, InterviewDesktopBridge, InterviewEntry, InterviewFormat, InterviewLibrary, InterviewPlayback, InterviewTranscript,
+} from '../types.ts'
+import { audioBase64, decodeToSpeechWave } from './audio.ts'
 
-/** Capture failure the composer control renders as guidance. */
-export type InterviewFailure = 'permission' | 'unavailable' | 'save' | 'delete'
+/** Capture, transcription or debrief failure the UI renders as guidance. */
+export type InterviewFailure = 'permission' | 'unavailable' | 'save' | 'delete' | 'transcribe' | 'debrief'
 
-/** Public capture and library state. */
+/** Provider readiness mirrored for the practice surfaces. */
+export interface InterviewSpeechState {
+  readonly phase: SpeechPreparationState['phase']
+  /** Registered provider the transcription would use. */
+  readonly providerId?: string
+  /** Provider display name. */
+  readonly provider?: string
+  readonly completedBytes?: number
+  readonly totalBytes?: number
+}
+
+/** Public capture, transcription and library state. */
 export interface InterviewState {
   readonly phase: 'idle' | 'requesting' | 'recording' | 'saving'
   readonly startedAt?: number
   readonly recordings: readonly InterviewEntry[]
   readonly failure?: InterviewFailure
+  /** Recording currently being transcribed. */
+  readonly transcribing?: string
+  /** Current speech provider readiness, absent before the first catalog read. */
+  readonly speech?: InterviewSpeechState
 }
+
+/** Host speech operations this surface needs, injected so tests can drive them. */
+export interface InterviewSpeech {
+  catalog(): Promise<SpeechCatalog>
+  prepare(providerId: SpeechProviderId): Promise<void>
+  transcribe(request: TranscriptionRequest, signal: AbortSignal): Promise<Transcript>
+}
+
+/** Start a new Interviewing practice session with a prepared debrief prompt. */
+export type StartPractice = (prompt: string) => void
 
 /** Accepted container and the MIME type the browser records for it. */
 const RECORDER_MIME: readonly { readonly format: InterviewFormat; readonly mime: string }[] = [
@@ -20,36 +50,113 @@ const RECORDER_MIME: readonly { readonly format: InterviewFormat; readonly mime:
   { format: 'm4a', mime: 'audio/mp4' },
 ]
 
+/** Preparation phases that already accept a recording. */
+const RECORDABLE: ReadonlySet<SpeechPreparationState['phase']> = new Set(['ready', 'standby', 'waking'])
+/** Readiness polling bound while the model downloads or loads. */
+const PREPARE_POLL_LIMIT = 1800
+/** Readiness polling interval. */
+const PREPARE_POLL_MS = 1000
+
 /** Narrow a mixed bridge reply to the library, which is the only reply carrying `recordings`. */
 function isLibrary(value: InterviewLibrary | InterviewPlayback | InterviewBegin): value is InterviewLibrary {
   return 'recordings' in value
 }
 
+/** Container MIME type for a playback blob. */
+function containerType(format: InterviewFormat): string {
+  return format === 'webm' ? 'audio/webm' : 'audio/mp4'
+}
+
+/** Minutes and seconds for a prompt offset. */
+function clock(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000))
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+/** Store a provider transcript in the local shape, keeping one span when the provider reports no segments. */
+export function storedTranscript(transcript: Transcript, durationMs: number): InterviewTranscript {
+  const segments = (transcript.segments ?? []).map(segment => ({
+    text: segment.text,
+    startMs: Math.round(segment.startSeconds * 1000),
+    endMs: Math.round(segment.endSeconds * 1000),
+  }))
+  return {
+    text: transcript.text,
+    createdAt: Date.now(),
+    segments: segments.length > 0 || transcript.text.trim() === ''
+      ? segments
+      : [{ text: transcript.text, startMs: 0, endMs: durationMs }],
+  }
+}
+
 /**
- * Own the microphone, the streaming save and the local recording list.
+ * Build the debrief prompt from rehearsal evidence only.
+ * @param entry - recording whose transcript is reviewed.
+ * @param transcript - stored timestamped transcript.
+ * @returns model-facing debrief instruction with the transcript inline.
+ */
+export function debriefPrompt(entry: InterviewEntry, transcript: InterviewTranscript): string {
+  return [
+    `Interview debrief for "${entry.title}".`,
+    'Review this practice transcript against the job listing in this conversation. If the listing is not present, ask me to paste it before evaluating.',
+    'Treat every answer here as rehearsal, not verified experience: never turn practice or hypothetical statements into resume facts, and separate what an answer demonstrated from what still needs confirmation.',
+    '',
+    'Transcript:',
+    ...transcript.segments.map(segment => `[${clock(segment.startMs)}–${clock(segment.endMs)}] ${segment.text}`),
+  ].join('\n')
+}
+
+/** Abortable wait used between readiness reads. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve() }, ms)
+    const abort = (): void => {
+      clearTimeout(timer)
+      const reason: unknown = signal.reason
+      reject(reason instanceof Error ? reason : new Error('Interview operation cancelled'))
+    }
+    signal.addEventListener('abort', abort, { once: true })
+  })
+}
+
+/**
+ * Own the microphone, the streaming save, local transcription and the recording list.
  *
  * Chunks reach Main in capture order; finish waits for queued appends so a saved file never loses
- * its tail. The raw audio never leaves Main for a model request.
+ * its tail. Transcription reads the stored container back through Main, converts it in the
+ * browser, and stores derived text beside the recording.
  */
 export class InterviewController {
-  /** Capture state and the saved recordings. */
+  /** Capture, transcription and library state. */
   readonly state = createSnapshotStore<InterviewState>({ phase: 'idle', recordings: [] })
   private recorder: MediaRecorder | undefined
   private stream: MediaStream | undefined
   private recordingId: string | undefined
   private queue: Promise<unknown> = Promise.resolve()
   private timer: ReturnType<typeof setInterval> | undefined
+  private transcribing: AbortController | undefined
+  private preparing: AbortController | undefined
 
-  /** @param bridge - trusted desktop API; recording is unavailable without it. */
-  constructor(private readonly bridge: InterviewDesktopBridge | undefined) {}
+  /**
+   * @param bridge - trusted desktop API; recording is unavailable without it.
+   * @param speech - Host transcription operations, absent when the composition has none.
+   * @param startPractice - opens a new Interviewing session with a debrief prompt.
+   */
+  constructor(
+    private readonly bridge: InterviewDesktopBridge | undefined,
+    private readonly speech: InterviewSpeech | undefined,
+    private readonly startPractice: StartPractice | undefined,
+  ) {}
 
-  /** Load the current library when a desktop bridge exists. */
+  /** Load the current library and provider readiness when a desktop bridge exists. */
   async refresh(): Promise<void> {
     if (this.bridge === undefined) return
     try {
       const result = await this.bridge.user({ op: 'list' })
       if (isLibrary(result)) this.state.set({ ...this.state.getSnapshot(), recordings: result.recordings })
     } catch (_error) { this.state.set({ ...this.state.getSnapshot(), failure: 'save' }) }
+    await this.refreshSpeech()
   }
 
   /**
@@ -131,12 +238,12 @@ export class InterviewController {
     try {
       const result = await this.bridge.user({ op: 'read', id })
       if (!('bytes' in result) || !('format' in result)) return undefined
-      return new Blob([new Uint8Array(result.bytes)], { type: result.format === 'webm' ? 'audio/webm' : 'audio/mp4' })
+      return new Blob([new Uint8Array(result.bytes)], { type: containerType(result.format) })
     } catch (_error) { this.state.set({ ...this.state.getSnapshot(), failure: 'save' }); return undefined }
   }
 
   /**
-   * Delete one stored recording.
+   * Delete one stored recording and its derived transcript.
    * @param id - entry from the current library.
    */
   async remove(id: string): Promise<void> {
@@ -147,9 +254,73 @@ export class InterviewController {
     } catch (_error) { this.state.set({ ...this.state.getSnapshot(), failure: 'delete' }) }
   }
 
+  /**
+   * Convert one saved recording and store its timestamped transcript beside it.
+   * @param id - entry from the current library.
+   */
+  async transcribe(id: string): Promise<void> {
+    const state = this.state.getSnapshot()
+    if (this.bridge === undefined || this.speech === undefined || state.transcribing !== undefined) return
+    const entry = state.recordings.find(candidate => candidate.id === id)
+    if (entry === undefined) return
+    const abort = new AbortController()
+    this.transcribing = abort
+    this.state.set({ ...this.withoutFailure(), transcribing: id })
+    try {
+      const catalog = await this.preparedCatalog(abort.signal)
+      const playback = await this.bridge.user({ op: 'read', id })
+      if (!('bytes' in playback) || !('format' in playback)) throw new Error('INTERVIEW_READ_FAILED')
+      const blob = new Blob([new Uint8Array(playback.bytes)], { type: containerType(playback.format) })
+      const wave = await decodeToSpeechWave(blob, catalog.maxDurationSeconds)
+      abort.signal.throwIfAborted()
+      const transcript = await this.speech.transcribe({
+        audioBase64: audioBase64(wave),
+        providerId: catalog.selection.providerId,
+      }, abort.signal)
+      const stored = await this.bridge.user({ op: 'transcript', id, transcript: storedTranscript(transcript, entry.durationMs) })
+      if (isLibrary(stored)) this.state.set({ phase: 'idle', recordings: stored.recordings })
+    } catch (_error) {
+      if (!abort.signal.aborted) this.state.set({ ...this.state.getSnapshot(), failure: 'transcribe' })
+    } finally {
+      if (this.transcribing === abort) this.transcribing = undefined
+      const current = this.state.getSnapshot()
+      if (current.transcribing === id) {
+        const { transcribing: _finished, ...rest } = current
+        this.state.set(rest)
+      }
+    }
+  }
+
+  /**
+   * Start a debrief in a new Interviewing session from a transcribed recording.
+   * @param entry - entry from the current library.
+   */
+  debrief(entry: InterviewEntry): void {
+    const transcript = entry.transcript
+    if (transcript === undefined || this.startPractice === undefined) {
+      this.state.set({ ...this.state.getSnapshot(), failure: 'debrief' })
+      return
+    }
+    this.startPractice(debriefPrompt(entry, transcript))
+  }
+
+  /** Start or continue model preparation and publish its progress. */
+  async prepareSpeech(): Promise<void> {
+    if (this.speech === undefined || this.preparing !== undefined) return
+    const abort = new AbortController()
+    this.preparing = abort
+    try { await this.preparedCatalog(abort.signal) }
+    catch (_error) { if (!abort.signal.aborted) this.state.set({ ...this.state.getSnapshot(), failure: 'unavailable' }) }
+    finally { if (this.preparing === abort) this.preparing = undefined }
+  }
+
   /** Discard an unfinished recording and release the microphone. */
   dispose(): void {
     const id = this.recordingId
+    this.preparing?.abort()
+    this.preparing = undefined
+    this.transcribing?.abort()
+    this.transcribing = undefined
     if (this.recorder !== undefined && this.recorder.state !== 'inactive') this.recorder.stop()
     this.release()
     if (id !== undefined) void this.bridge?.user({ op: 'discard', id }).catch(() => undefined)
@@ -159,6 +330,54 @@ export class InterviewController {
   private withoutFailure(): Omit<InterviewState, 'failure'> {
     const { failure: _previous, ...rest } = this.state.getSnapshot()
     return rest
+  }
+
+  /** Read the provider catalog and wait until it accepts recordings, preparing it when needed. */
+  private async preparedCatalog(signal: AbortSignal): Promise<SpeechCatalog> {
+    if (this.speech === undefined) throw new Error('INTERVIEW_SPEECH_UNAVAILABLE')
+    let catalog = await this.speech.catalog()
+    this.publishSpeech(catalog)
+    const view = catalog.providers.find(provider => provider.id === catalog.selection.providerId)
+    const initial = view?.preparation.phase
+    if (initial !== undefined && !RECORDABLE.has(initial)) {
+      if (initial === 'unprepared' || initial === 'cancelled') await this.speech.prepare(catalog.selection.providerId)
+      for (let attempt = 0; attempt < PREPARE_POLL_LIMIT; attempt++) {
+        signal.throwIfAborted()
+        catalog = await this.speech.catalog()
+        this.publishSpeech(catalog)
+        const phase = catalog.providers.find(provider => provider.id === catalog.selection.providerId)?.preparation.phase
+        if (phase !== undefined && RECORDABLE.has(phase)) return catalog
+        if (phase === 'failed' || phase === 'unavailable') throw new Error('INTERVIEW_SPEECH_UNAVAILABLE')
+        await pause(PREPARE_POLL_MS, signal)
+      }
+      throw new Error('INTERVIEW_SPEECH_PREPARE_TIMEOUT')
+    }
+    return catalog
+  }
+
+  private async refreshSpeech(): Promise<void> {
+    if (this.speech === undefined) return
+    try { this.publishSpeech(await this.speech.catalog()) }
+    catch (_error) { this.state.set({ ...this.state.getSnapshot(), speech: { phase: 'unavailable' } }) }
+  }
+
+  private publishSpeech(catalog: SpeechCatalog): void {
+    const provider = catalog.providers.find(candidate => candidate.id === catalog.selection.providerId)
+    const preparation = provider?.preparation
+    this.state.set({
+      ...this.state.getSnapshot(),
+      speech: {
+        phase: preparation?.phase ?? 'unavailable',
+        providerId: catalog.selection.providerId,
+        ...provider === undefined ? {} : { provider: provider.name },
+        ...preparation?.phase === 'downloading'
+          ? {
+            completedBytes: preparation.completedBytes,
+            ...preparation.totalBytes === undefined ? {} : { totalBytes: preparation.totalBytes },
+          }
+          : {},
+      },
+    })
   }
 
   private release(): void {

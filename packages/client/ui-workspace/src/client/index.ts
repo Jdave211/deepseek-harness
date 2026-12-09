@@ -21,7 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
-import type { WorkspaceNavigationConfig } from '../types.ts'
+import type { SessionPartition, WorkspaceNavigationConfig } from '../types.ts'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions, SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
@@ -50,6 +50,7 @@ import {
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
 } from './contract/slots.ts'
+import { partitionFor } from './partitions.ts'
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
@@ -184,6 +185,37 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
         ? undefined
         : ctx.remoteAccess.source('workspace', workspaceId, action),
     },
+  })
+  // The blank home and deployment-owned surfaces read the partition a New
+  // Session inherits; Session surfaces read their own durable preset below.
+  const selectedPartitionSource: HostObservable<SessionPartition | undefined> = {
+    getSnapshot: () => partitionFor(sessionPartitions.getSnapshot() ?? [], viewInstance.getSnapshot().partitionPreset),
+    subscribe: (listener) => {
+      const stopSelection = viewInstance.subscribe(listener)
+      const stopPartitions = sessionPartitions.subscribe(listener)
+      return () => { stopSelection(); stopPartitions() }
+    },
+  }
+  ctx.slots.provideRoot({ hooks: { partition: selectedPartitionSource } })
+  // Session surfaces follow the preset their own log recorded, so switching the
+  // deployment selection never relabels an open Session.
+  ctx.uiSession.provide({
+    hooks: ['sessionPartition'],
+    resolve: binding => ({
+      hooks: {
+        sessionPartition: {
+          getSnapshot: () => {
+            const recorded: unknown = sessions.list.getSnapshot().byId[binding.sessionId]?.projectionValues?.agentPreset
+            return partitionFor(sessionPartitions.getSnapshot() ?? [], typeof recorded === 'string' ? recorded : undefined)
+          },
+          subscribe: (listener) => {
+            const stopSessions = sessions.list.subscribe(listener)
+            const stopPartitions = sessionPartitions.subscribe(listener)
+            return () => { stopSessions(); stopPartitions() }
+          },
+        },
+      },
+    }),
   })
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-workspace: dictionaries')
   const shortcutControls = createWorkspaceShortcutControls()

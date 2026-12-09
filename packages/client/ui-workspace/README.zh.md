@@ -59,6 +59,8 @@ kind: "package-reference"
 
 `sessionPartitions` 配置显示在会话下方的有序 `{ preset, label }` 列表；空列表保留普通浏览方式。每个选项按会话持久化的 `agentPreset` 投影筛选单列表与搜索。旧会话和未列出的预设显示在第一个分区。新会话使用所选分区，除非调用方明确选择其他预设。分区选择是浏览器视图偏好，不改变会话标识、日志、置顶、归档与共享手动排序。标签来自部署配置。
 
+插槽贡献者通过两个标准 Hook 读取同样的选项。`usePartition(selector)` 在所有作用域返回所选的新会话分区；`useSessionPartition(selector)` 在 `session` 与 `session-maybe` 作用域返回所绑定会话的分区。两者都返回一个配置的 `{ preset, label }` 选项；旧会话或未列出的预设归入第一个选项；禁用分区时返回 undefined。切换选择只会更新空白首页与新会话，不会重新标记已打开的会话。
+
 ### 搜索
 
 搜索快捷键会先展开已关闭的侧栏，包括保留展开内容的抽屉，再聚焦搜索框。
