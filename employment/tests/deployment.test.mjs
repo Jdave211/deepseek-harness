@@ -19,7 +19,7 @@ test('prepares the Employment bundle once and preserves user settings and depend
   assert.deepEqual(manifest.dsh.profile.bundles,
     ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'custom', '@deepseek-ai/dsh-employment', '@deepseek-ai/dsh-agentmail', '@deepseek-ai/dsh-gmail',
       '@deepseek-ai/dsh-google-calendar', '@deepseek-ai/dsh-employment-apply', '@deepseek-ai/dsh-employment-resume',
-      '@deepseek-ai/dsh-notion', '@deepseek-ai/dsh-client-ui-connectors'])
+      '@deepseek-ai/dsh-employment-interview', '@deepseek-ai/dsh-notion', '@deepseek-ai/dsh-client-ui-connectors'])
   assert.equal(manifest.dependencies.custom, '1.0.0')
   assert.equal(readFileSync(join(profile, 'cordis.patch.yml'), 'utf8'), '# User settings\n[]\n')
 })

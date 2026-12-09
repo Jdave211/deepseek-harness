@@ -144,6 +144,12 @@
           - id: tool-plugin-market
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
+          # Apply-only capabilities stay inside this preset, so an
+          # Interviewing or Outbound Session never lists or runs them.
+          - id: employment-apply
+            name: '@deepseek-ai/dsh-employment-apply'
+          - id: employment-resume
+            name: '@deepseek-ai/dsh-employment-resume'
           - id: employment-apply-protected
             name: '@deepseek-ai/dsh-employment-apply-protected'
 
