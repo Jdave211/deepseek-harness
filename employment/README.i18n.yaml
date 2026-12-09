@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write employment/README.md
 /employment:
-  en: c0ad71c9ceae9bd8
-  zh: b3f2eadcb06651dc
+  en: 1e62cfea13feb676
+  zh: c356fdd542e25700
