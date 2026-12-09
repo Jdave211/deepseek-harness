@@ -310,3 +310,22 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   expect(state.focusWorkspace).toHaveBeenCalledOnce()
 
 })
+
+
+it('enters the workspace directly when account onboarding is disabled by the deployment', async () => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  state.hasApiKey = false
+  state.accountState.mockResolvedValue({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
+  state.preference = 'en'
+  state.themePreference = 'system'
+  state.operations = undefined
+  state.startHost.mockResolvedValue({ url: 'http://127.0.0.1:3080/', injections: [], authenticationCookie: 'dsh-desktop-session=fixture' })
+  vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
+  vi.stubEnv('DSH_DESKTOP_OPEN_DEVTOOLS', '0')
+  vi.stubEnv('DSH_DESKTOP_ACCOUNT_ONBOARDING', '0')
+  vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', '/primary-runtime')
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalled() })
+  expect(state.operations).toBeUndefined()
+})

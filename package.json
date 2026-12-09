@@ -18,6 +18,8 @@
     "website"
   ],
   "scripts": {
+    "tools:employment": "node employment/tools/check-readiness.mjs",
+    "test:employment": "node --test employment/tests/*.test.mjs",
     "prepare:primary-runtime": "tsx scripts/primary-runtime/prepare.ts",
     "build": "tsx scripts/build.ts --stage-dsh-docs",
     "build:artifacts": "tsx scripts/build.ts --scope artifacts",
@@ -238,7 +240,9 @@
     "verify-official-bundle-catalog": "tsx scripts/gen-official-bundle-catalog.ts --check",
     "gen-provider-data": "tsx packages/llm/llm-pi-ai/scripts/gen-provider-data.ts",
     "verify-provider-data": "tsx packages/llm/llm-pi-ai/scripts/gen-provider-data.ts --check",
-    "verify-product-use": "tsx scripts/verify-product-use.ts"
+    "verify-product-use": "tsx scripts/verify-product-use.ts",
+    "dev:employment": "node employment/start-desktop.mjs",
+    "start:employment": "node employment/start-desktop.mjs --skip-build"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-hooks-claude-code": "workspace:*",

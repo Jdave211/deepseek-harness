@@ -55,6 +55,9 @@
     },
     {
       "path": "../../packages/util/values"
+    },
+    {
+      "path": "../../packages/experimental/employment-apply/tsconfig.host.json"
     }
   ],
   "exclude": [

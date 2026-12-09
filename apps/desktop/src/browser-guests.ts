@@ -1,5 +1,5 @@
 /** Main-process ownership and fixed isolation policy for Sidebar webview guests. */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { app, session, type BrowserWindow, type Session, type WebContents } from 'electron'
 import type { DesktopBrowserLeaseId, DesktopBrowserOpenRequest, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import { DESKTOP_IPC } from './ipc.ts'
@@ -18,7 +18,7 @@ export class DesktopBrowserGuests {
   private readonly leases = new Map<DesktopBrowserLeaseId, GuestLease>()
 
   /** @param hostUrl - current authenticated DSH Host, which guests cannot request. */
-  constructor(private readonly hostUrl: () => string | undefined) {}
+  constructor(private readonly hostUrl: () => string | undefined, private readonly persistent = false) {}
 
   /**
    * Reserve one guest in a workspace's process-lifetime partition.
@@ -32,13 +32,20 @@ export class DesktopBrowserGuests {
     }
     let partition = this.partitions.get(workspace)
     if (partition === undefined) {
-      partition = `dsh-sidebar-browser-${randomUUID()}`
+      partition = this.persistent ? `persist:employment-browser-${createHash('sha256').update(workspace).digest('hex')}`
+        : `dsh-sidebar-browser-${randomUUID()}`
       this.configureSession(session.fromPartition(partition))
       this.partitions.set(workspace, partition)
     }
     const lease = randomUUID() as DesktopBrowserLeaseId
     this.leases.set(lease, { owner, partition, attached: false })
     return { lease, partition }
+  }
+
+  /** Resolve only attached guests owned by the trusted product window. */
+  owned(owner: WebContents): readonly { readonly lease: string; readonly guest: WebContents }[] {
+    return [...this.leases].flatMap(([lease, value]) => value.owner === owner && value.guest !== undefined
+      && !value.guest.isDestroyed() ? [{ lease, guest: value.guest }] : [])
   }
 
   /**

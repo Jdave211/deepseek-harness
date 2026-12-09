@@ -24,6 +24,9 @@
     },
     {
       "path": "../../packages/client/ui-file-actions"
+    },
+    {
+      "path": "../../packages/experimental/employment-apply/tsconfig.client.json"
     }
   ]
 }

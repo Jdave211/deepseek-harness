@@ -1,0 +1,28 @@
+/** Secret-free Apply failures transported from Main to the model-facing broker. @module */
+import { HarnessError } from '@deepseek-ai/dsh-error'
+
+/** Stable Apply conditions; foreign page and provider errors never enter these messages. */
+export type ApplyFailureCode =
+  | 'APPLY_BROWSER_GUEST_UNAVAILABLE'
+  | 'APPLY_CONNECTION_CONFIG_EXPRESSION_REQUIRES_MANUAL_EDIT'
+  | 'APPLY_CONNECTION_CONFIG_REQUIRES_SEQUENCE'
+  | 'APPLY_CONNECTION_CONFIG_UNSUPPORTED'
+  | 'APPLY_GRANT_REQUIRED'
+  | 'APPLY_INVALID_ORIGIN'
+  | 'APPLY_INVALID_SECRET'
+  | 'APPLY_ORIGIN_CHANGED'
+  | 'APPLY_OS_ENCRYPTION_REQUIRED'
+  | 'APPLY_PDF_REQUIRED'
+  | 'APPLY_PERSISTENCE_FAILED'
+  | 'APPLY_RECONCILE_REQUIRED'
+  | 'APPLY_RESUME_BYTES_CHANGED'
+  | 'APPLY_SECRET_ORIGIN_MISMATCH'
+  | 'APPLY_UNKNOWN_OPERATION'
+  | 'APPLY_UNKNOWN_OUTCOME_RECONCILE_BEFORE_RETRY'
+  | 'APPLY_VERIFIED_RESUME_REQUIRED'
+
+/** Main-owned operation failure with a safe machine-readable condition. */
+export class ApplyOperationError extends HarnessError {
+  /** @param code - Public recovery condition without page content or secret values. */
+  constructor(code: ApplyFailureCode) { super(code, code); this.name = 'ApplyOperationError' }
+}

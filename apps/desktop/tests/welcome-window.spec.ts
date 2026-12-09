@@ -180,6 +180,10 @@ describe('desktop welcome window', () => {
     expect(electron.handlers.size).toBe(0)
   })
 
+  it('opens a provider-neutral deployment without a vendor account or API key', () => {
+    expect(needsWelcome({ loggedIn: false, hasApiKey: false }, false)).toBe(false)
+  })
+
   it('shows the entry after logout only without a separately configured API key', () => {
     expect(needsWelcome({ loggedIn: true, hasApiKey: false })).toBe(false)
     expect(needsWelcome({ loggedIn: false, hasApiKey: false })).toBe(true)

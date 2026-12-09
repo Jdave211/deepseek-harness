@@ -68,8 +68,9 @@ export interface WelcomeAuthentication {
 /**
  * Decide whether a startup or sign-out requires the welcome entry.
  * @param authentication - current account and independently stored API-key facts.
- * @returns true only when neither authentication route is configured.
+ * @param enabled - Whether the deployment uses account onboarding; false opens the workspace directly.
+ * @returns true only for enabled onboarding with neither authentication route configured.
  */
-export function needsWelcome(authentication: WelcomeAuthentication): boolean {
-  return !authentication.loggedIn && !authentication.hasApiKey
+export function needsWelcome(authentication: WelcomeAuthentication, enabled = true): boolean {
+  return enabled && !authentication.loggedIn && !authentication.hasApiKey
 }

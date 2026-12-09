@@ -16,6 +16,14 @@ import { createSharedTextureClientExport } from './shared-texture/preload.ts'
 
 function createProductApi(): DshDesktopProductApi {
   return {
+    apply: {
+      user: request => ipcRenderer.invoke(DESKTOP_IPC.employmentApplyUser, request),
+      onOpen(listener) {
+        const receive = (_event: Electron.IpcRendererEvent, url: string): void => { listener(url) }
+        ipcRenderer.on(DESKTOP_IPC.employmentApplyOpen, receive)
+        return () => { ipcRenderer.off(DESKTOP_IPC.employmentApplyOpen, receive) }
+      },
+    },
     protocolVersion: 1,
     fileActions: {
       save: request => ipcRenderer.invoke(DESKTOP_IPC.fileSave, request) as Promise<FileSaveResult>,

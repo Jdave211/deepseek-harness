@@ -1,0 +1,149 @@
+/** Encrypted Apply passwords, standing grants and dispatch journal owned by Electron Main. @module */
+import { ApplyOperationError } from './employment-errors.ts'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { z } from 'zod'
+import type { ApplyAction, ApplyGrant, ApplySecretRef, ApplyState } from '@deepseek-ai/dsh-employment-apply/types'
+
+const action = z.enum(['create_account', 'apply', 'captcha'])
+const secretRecord = z.object({
+  id: z.string(), label: z.string(), origin: z.string(), kind: z.enum(['password', 'captcha-key']), ciphertext: z.string() })
+const grantRecord = z.object({ id: z.string(), origin: z.string(), actions: z.array(action), expiresAt: z.number(),
+  maxActions: z.number().int(),
+  maxCaptchaAttempts: z.number().int(), usedActions: z.number().int(), usedCaptchaAttempts: z.number().int() })
+const journalRecord = z.object({
+  id: z.string(), origin: z.string(), action, state: z.enum(['reserved', 'dispatched', 'unknown']) })
+const disk = z.object({
+  version: z.literal(1), secrets: z.array(secretRecord), grants: z.array(grantRecord), actions: z.array(journalRecord) })
+type Disk = z.infer<typeof disk>
+
+/** Encryption supplied by Electron safeStorage; implementations must refuse unavailable OS encryption. */
+export interface ApplyEncryption {
+  seal(value: string): string
+  open(ciphertext: string): string
+}
+
+/** Validate an exact HTTPS origin; loopback HTTP is reserved for controlled local fixtures. */
+export function applyOrigin(value: string): string {
+  const url = new URL(value)
+  if (url.username !== '' || url.password !== '' || (url.protocol !== 'https:'
+    && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))) {
+    throw new ApplyOperationError('APPLY_INVALID_ORIGIN')
+  }
+  return url.origin
+}
+
+/** Durable private authority and secrets. Callers receive metadata or execute a callback inside Main. */
+export class EmploymentVault {
+  private data: Disk
+
+  /** @param path - Private state file. @param encryption - OS-backed encryption provider. */
+  constructor(private readonly path: string, private readonly encryption: ApplyEncryption) {
+    this.data = existsSync(path) ? disk.parse(JSON.parse(readFileSync(path, 'utf8')))
+      : { version: 1, secrets: [], grants: [], actions: [] }
+  }
+
+  /** @returns A credential-free view for the user and model tools. */
+  state(): ApplyState {
+    return { resumes: [], secrets: this.data.secrets.map(({ ciphertext: _ciphertext, ...ref }) => ref),
+      grants: this.data.grants.map(grant => ({ ...grant, actions: [...grant.actions] })),
+      actions: this.data.actions.map(item => ({ ...item })) }
+  }
+
+  /** Save a user-provided value; only the encrypted bytes reach disk. */
+  put(label: string, origin: string, kind: ApplySecretRef['kind'], value: string): ApplySecretRef {
+    if (value.length < 1 || value.length > 4096 || label.length < 1 || label.length > 120) throw new ApplyOperationError('APPLY_INVALID_SECRET')
+    const ref = { id: randomUUID(), label, origin: applyOrigin(origin), kind }
+    const ciphertext = this.encryption.seal(value)
+    return this.commit(() => { this.data.secrets.push({ ...ref, ciphertext }); return ref })
+  }
+
+  /** Remove one saved credential reference. */
+  remove(id: string): void { this.commit(() => { this.data.secrets = this.data.secrets.filter(item => item.id !== id) }) }
+
+  /** Generate an account password without returning it to a caller. */
+  generate(origin: string, label: string): ApplySecretRef {
+    this.authorize(origin, 'create_account')
+    return this.put(label, origin, 'password', `${randomBytes(24).toString('base64url')}aA1!`)
+  }
+
+  /** Execute a private operation with the password inside Main; never return it across the broker. */
+  async use<T>(id: string, origin: string, kind: ApplySecretRef['kind'], operation: (value: string) => Promise<T>): Promise<T> {
+    const secret = this.data.secrets.find(item => item.id === id && item.origin === applyOrigin(origin) && item.kind === kind)
+    if (secret === undefined) throw new ApplyOperationError('APPLY_SECRET_ORIGIN_MISMATCH')
+    return await operation(this.encryption.open(secret.ciphertext))
+  }
+
+  /** Redact saved values from untrusted page output before it leaves Main. */
+  redact(value: string): string {
+    let result = value
+    for (const secret of this.data.secrets) {
+      const plaintext = this.encryption.open(secret.ciphertext)
+      const variants = new Set([plaintext, encodeURIComponent(plaintext), new URLSearchParams({ value: plaintext }).toString().slice(6)])
+      for (const variant of variants) result = result.split(variant).join('[protected]')
+    }
+    return result
+  }
+
+  /** Create a user-owned, expiring grant; an agent request never calls this method. */
+  grant(origin: string, actions: readonly ApplyAction[], hours: number, maxActions: number, maxCaptchaAttempts: number): ApplyGrant {
+    const input = z.object({ actions: z.array(action).min(1).max(3), hours: z.number().min(0.01).max(720),
+      maxActions: z.number().int().min(1).max(1000), maxCaptchaAttempts: z.number().int().min(0).max(100) })
+      .parse({ actions, hours, maxActions, maxCaptchaAttempts })
+    const grant = { id: randomUUID(), origin: applyOrigin(origin), actions: input.actions, expiresAt: Date.now() + input.hours * 3_600_000,
+      maxActions, maxCaptchaAttempts, usedActions: 0, usedCaptchaAttempts: 0 }
+    return this.commit(() => { this.data.grants.push(grant); return grant })
+  }
+
+  /** Revoke one grant immediately. */
+  revoke(id: string): void { this.commit(() => { this.data.grants = this.data.grants.filter(item => item.id !== id) }) }
+
+  /** Resolve current authority on every operation, including after an awaited browser step. */
+  authorize(origin: string, purpose?: ApplyAction): z.infer<typeof grantRecord> {
+    const normalized = applyOrigin(origin)
+    const grant = this.data.grants.find(item => item.origin === normalized && item.expiresAt > Date.now()
+      && (purpose === undefined || item.usedActions < item.maxActions) && (purpose === undefined || item.actions.includes(purpose))
+      && (purpose !== 'captcha' || item.usedCaptchaAttempts < item.maxCaptchaAttempts))
+    if (grant === undefined) throw new ApplyOperationError('APPLY_GRANT_REQUIRED')
+    return grant
+  }
+
+  /** Recheck an already admitted operation without charging or rechecking its consumed quota. */
+  assertActive(id: string, origin: string, purpose?: ApplyAction): void {
+    const grant = this.data.grants.find(item => item.id === id && item.origin === applyOrigin(origin)
+      && item.expiresAt > Date.now() && (purpose === undefined || item.actions.includes(purpose)))
+    if (grant === undefined) throw new ApplyOperationError('APPLY_GRANT_REQUIRED')
+  }
+
+  /** Reserve before dispatch; a duplicate operation remains blocked after success, timeout or restart. */
+  reserve(origin: string, purpose: ApplyAction, operationId: string): string {
+    const grant = this.authorize(origin, purpose)
+    const id = createHash('sha256').update(`${applyOrigin(origin)}\n${purpose}\n${operationId}`).digest('hex')
+    if (this.data.actions.some(item => item.id === id)) throw new ApplyOperationError('APPLY_RECONCILE_REQUIRED')
+    return this.commit(() => {
+      grant.usedActions++; if (purpose === 'captcha') grant.usedCaptchaAttempts++
+      this.data.actions.push({ id, origin: grant.origin, action: purpose, state: 'reserved' }); return id
+    })
+  }
+
+  /** Persist dispatch or an unknown outcome; neither means a portal accepted an application. */
+  settle(id: string, state: 'dispatched' | 'unknown'): void {
+    const item = this.data.actions.find(candidate => candidate.id === id)
+    if (item === undefined) throw new ApplyOperationError('APPLY_UNKNOWN_OPERATION')
+    this.commit(() => { item.state = state })
+  }
+
+  private commit<T>(edit: () => T): T {
+    const previous = structuredClone(this.data)
+    try { const value = edit(); this.save(); return value }
+    catch (_error) { this.data = previous; throw new ApplyOperationError('APPLY_PERSISTENCE_FAILED') }
+  }
+
+  private save(): void {
+    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 })
+    const temporary = `${this.path}.${randomUUID()}.tmp`
+    writeFileSync(temporary, JSON.stringify(this.data), { mode: 0o600 })
+    renameSync(temporary, this.path)
+  }
+}
