@@ -547,7 +547,8 @@ describe('MCP OAuth', () => {
     const entered = world.barrier()
     const release = world.barrier()
     let held = false
-    const resolve: (this: McpTemplateBinding, signal: AbortSignal) => Promise<Config> = McpTemplateBinding.prototype.resolve
+    const resolve = Reflect.get(McpTemplateBinding.prototype, 'resolve') as
+      (this: McpTemplateBinding, signal: AbortSignal) => Promise<Config>
     const spy = vi.spyOn(McpTemplateBinding.prototype, 'resolve').mockImplementation(async function (this: McpTemplateBinding, signal) {
       if (!held) {
         held = true

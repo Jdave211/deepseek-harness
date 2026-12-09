@@ -51,6 +51,11 @@ export class McpOAuthAuthorization {
   private attempt: Attempt | undefined
   private closed = false
 
+  /** Read the close flag without the stale narrowing an earlier await leaves behind. */
+  private closedNow(): boolean {
+    return this.closed
+  }
+
   constructor(
     private readonly ctx: Context,
     private readonly config: StreamableHttpConfig & { oauth: McpOAuthConfig },
@@ -81,7 +86,8 @@ export class McpOAuthAuthorization {
       if (['starting', 'waiting-browser', 'exchanging', 'committing'].includes(previous.view.phase)) return { ...previous.view }
       await withDeadline(previous.done, this.config.closeTimeoutMs, CLEANUP_UNSETTLED)
         .catch((error: unknown) => { throw safeOAuthError(error) })
-      if (this.closed) throw new McpLocalError('MCP OAuth authorization owner is closed', 'MCP_OAUTH_FAILED')
+      // Cleanup awaits, so read the flag again instead of trusting the earlier narrowing.
+      if (this.closedNow()) throw new McpLocalError('MCP OAuth authorization owner is closed', 'MCP_OAUTH_FAILED')
       if (this.attempt !== undefined && this.attempt !== previous) return { ...this.attempt.view }
     }
     const authorization = this.ctx.get('authorization')
