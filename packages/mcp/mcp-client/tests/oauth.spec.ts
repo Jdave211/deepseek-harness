@@ -4,7 +4,7 @@ import { Socket } from 'node:net'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Client, UnauthorizedError } from '@modelcontextprotocol/client'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
-import { parseCredentialKey } from '@deepseek-ai/dsh-credentials'
+import { credentialRef, parseCredentialKey } from '@deepseek-ai/dsh-credentials'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { apply, type Config } from '../src/index.ts'
@@ -547,7 +547,6 @@ describe('MCP OAuth', () => {
     const entered = world.barrier()
     const release = world.barrier()
     let held = false
-    // oxlint-disable-next-line typescript/unbound-method -- Invoked with the intercepted binding as receiver.
     const resolve: (this: McpTemplateBinding, signal: AbortSignal) => Promise<Config> = McpTemplateBinding.prototype.resolve
     const spy = vi.spyOn(McpTemplateBinding.prototype, 'resolve').mockImplementation(async function (this: McpTemplateBinding, signal) {
       if (!held) {
@@ -594,4 +593,19 @@ describe('MCP OAuth', () => {
     expect(await callback(waiting)).not.toBe(200)
     expect(world.tokens()).toBe(1)
   })
+})
+
+
+it('connects POST-only hosted MCP using a registered client secret and rejects a changed secret reference', async () => {
+  const world = await oauthWorld()
+  world.behavior.getNotAllowed = true
+  const logs = captureLogs(world.ctx)
+  await world.ctx.credentials.set(credentialRef('GOOGLE_CLIENT_SECRET'), 'fixture-google-client-secret')
+  const config = { ...world.config, oauth: { ...world.config.oauth, clientId: 'fixture-google-client', clientSecretRef: 'GOOGLE_CLIENT_SECRET' } }
+  await authorize(world.owner(config))
+  expect(world.registrations()).toBe(0)
+  expect(world.requests.find(request => request.path === '/token')?.form.get('client_secret')).toBe('fixture-google-client-secret')
+  expect(logs.join('\n')).not.toContain('fixture-google-client-secret')
+  const changed = new McpOAuthCredentials(world.ctx, { ...config.oauth, clientSecretRef: 'OTHER_SECRET' })
+  await expect(changed.read(config.url, new AbortController().signal)).rejects.toMatchObject({ reason: 'binding' })
 })

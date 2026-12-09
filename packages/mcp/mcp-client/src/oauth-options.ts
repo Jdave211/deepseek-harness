@@ -8,6 +8,8 @@ export interface McpOAuthConfig {
   credentialKey: string
   /** Pre-registered public client; omission enables explicit dynamic registration. */
   clientId?: string
+  /** Credential reference for a registered client's secret; omit for public PKCE clients. */
+  clientSecretRef?: string
   /** Requested scope; omission uses the server's challenge. */
   scope?: string
   /** Deadline for each authorization-server request, in milliseconds (default 10000). */
@@ -23,6 +25,7 @@ export type McpOAuthConfigInput = Pick<McpOAuthConfig, 'credentialKey'> & Partia
 export const OAuthSchema: z<McpOAuthConfigInput, McpOAuthConfig> = z.object({
   credentialKey: z.string().pattern(/^mcp-client\//).required(),
   clientId: z.string().pattern(/\S/),
+  clientSecretRef: z.string().pattern(/^[A-Za-z_][A-Za-z0-9_]*$/u),
   scope: z.string(),
   requestTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(10_000),
   authorizationTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(600_000),

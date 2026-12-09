@@ -41,6 +41,7 @@ export async function oauthWorld(interactive = true, webHost = '127.0.0.1') {
   const behavior: {
     token?: (request: OAuthRequest) => Promise<void>
     rejection?: { status: number; challenge?: string }
+    getNotAllowed?: boolean
     metadata?: false
     authorizationEndpoint?: string
     resource?: string
@@ -100,6 +101,7 @@ export async function oauthWorld(interactive = true, webHost = '127.0.0.1') {
       if (behavior.token !== undefined) await behavior.token(observed)
       else json({ access_token: 'access-' + String(tokenCount), refresh_token: 'refresh-' + String(tokenCount), token_type: 'Bearer', expires_in: 3600, scope: 'tools' })
     } else if (path === '/mcp') {
+      if (behavior.getNotAllowed === true && request.method === 'GET') { response.writeHead(405).end(); return }
       if (request.headers.authorization === undefined) {
         response.writeHead(401, { 'www-authenticate': behavior.metadata === false ? 'Bearer' : `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource", scope="tools"` }).end()
       } else if (behavior.rejection !== undefined) {

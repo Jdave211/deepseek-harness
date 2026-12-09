@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AuthorizationSession } from '@deepseek-ai/dsh-authorization'
 import type { CredentialKey } from '@deepseek-ai/dsh-credentials'
+import { credentialRef, resolveCredentialRef } from '@deepseek-ai/dsh-credentials'
 import type WebServer from '@deepseek-ai/dsh-host-webserver'
 import { auth, exchangeAuthorization, extractWWWAuthenticateParams, OAuthError, OAuthErrorCode, validateAuthorizationResponseIssuer } from '@modelcontextprotocol/client'
 import type { OAuthClientProvider, OAuthDiscoveryState, StoredOAuthClientInformation } from '@modelcontextprotocol/client'
@@ -20,16 +21,16 @@ const CLEANUP_FAILED = 'MCP OAuth cleanup failed'
 const CLEANUP_UNSETTLED = 'MCP OAuth cleanup did not settle'
 
 const CALLBACK_PAGE = (lines: readonly string[]): string => '<!doctype html><html><head><meta charset="utf-8">'
-  + '<meta name="viewport" content="width=device-width"><title>DSH</title>'
+  + '<meta name="viewport" content="width=device-width"><title>Employment</title>'
   + '<style>body{font:15px/1.6 system-ui,sans-serif;max-width:32em;margin:20vh auto;padding:0 1em}</style></head><body>'
   + lines.map(line => '<p>' + line + '</p>').join('') + '</body></html>'
 const CALLBACK_PAGES = {
   received: CALLBACK_PAGE([
-    '已收到授权。可以关闭此页，回到 DSH 查看连接结果。',
-    'Authorization received. You can close this page and check the connection in DSH.',
+    '已收到授权。可以关闭此页，回到 Employment 查看连接结果。',
+    'Authorization received. You can close this page and check the connection in Employment.',
   ]),
   incomplete: CALLBACK_PAGE([
-    '授权未完成。请回到 DSH 重试。',
+    '授权未完成。请回到 Employment 重试。',
     'Authorization was not completed. Return to DSH to try again.',
   ]),
 }
@@ -80,7 +81,6 @@ export class McpOAuthAuthorization {
       if (['starting', 'waiting-browser', 'exchanging', 'committing'].includes(previous.view.phase)) return { ...previous.view }
       await withDeadline(previous.done, this.config.closeTimeoutMs, CLEANUP_UNSETTLED)
         .catch((error: unknown) => { throw safeOAuthError(error) })
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- Retirement can occur while previous cleanup is awaited.
       if (this.closed) throw new McpLocalError('MCP OAuth authorization owner is closed', 'MCP_OAUTH_FAILED')
       if (this.attempt !== undefined && this.attempt !== previous) return { ...this.attempt.view }
     }
@@ -242,14 +242,29 @@ export class McpOAuthAuthorization {
       const resolved = await this.binding.resolve(signal)
       const serverUrl = new URL(resolved.url).href
       const fetch = oauthFetch(signal, this.config.oauth.requestTimeoutMs)
-      const challengeResponse = await fetch(serverUrl, { headers: { ...resolved.headers, Accept: 'application/json, text/event-stream' } })
+      let challengeResponse = await fetch(serverUrl, { headers: { ...resolved.headers, Accept: 'application/json, text/event-stream' } })
+      if (challengeResponse.status === 405) {
+        await challengeResponse.body?.cancel()
+        challengeResponse = await fetch(serverUrl, { method: 'POST',
+          headers: { ...resolved.headers, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize',
+            params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'Employment', version: '1' } } }),
+        })
+      }
       const challenge = extractWWWAuthenticateParams(challengeResponse)
       await challengeResponse.body?.cancel()
       const issuerKey = (issuer: string) => this.credentials.clientKey(serverUrl, issuer, redirectUri)
+      const clientSecret = this.config.oauth.clientSecretRef === undefined ? undefined
+        : await resolveCredentialRef(this.ctx, credentialRef(this.config.oauth.clientSecretRef))
+      if (this.config.oauth.clientSecretRef !== undefined && (clientSecret === undefined || this.config.oauth.clientId === undefined)) {
+        throw new McpLocalError('Configure the registered OAuth client ID and its client-secret credential reference.', 'MCP_OAUTH_FAILED')
+      }
+      this.binding.remember(clientSecret)
       const provider: OAuthClientProvider = {
         redirectUrl: redirectUri,
-        clientMetadata: { client_name: 'DeepSeek Harness', redirect_uris: [redirectUri],
-          grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none',
+        clientMetadata: { client_name: 'Employment', redirect_uris: [redirectUri],
+          grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
+          token_endpoint_auth_method: clientSecret === undefined ? 'none' : 'client_secret_post',
           ...this.config.oauth.scope === undefined ? {} : { scope: this.config.oauth.scope },
         },
         state: () => state,
@@ -258,8 +273,9 @@ export class McpOAuthAuthorization {
           clientKey = issuerKey(context.issuer)
           information = await this.credentials.client(clientKey, context.issuer)
           this.binding.remember(information?.client_secret)
-          if (information === undefined && this.config.oauth.clientId !== undefined) {
-            information = { client_id: this.config.oauth.clientId, issuer: context.issuer }
+          if ((information === undefined || clientSecret !== undefined) && this.config.oauth.clientId !== undefined) {
+            information = { client_id: this.config.oauth.clientId, issuer: context.issuer,
+              ...clientSecret === undefined ? {} : { client_secret: clientSecret } }
             await this.credentials.saveClient(clientKey, context.issuer, information, signal)
           }
           return information
@@ -314,6 +330,7 @@ export class McpOAuthAuthorization {
         version: 1, type: 'mcp-oauth-grant', id: randomUUID(), serverUrl, issuer,
         clientKey: issuerKey(issuer), clientId: information.client_id,
         configuredClientId: this.config.oauth.clientId, configuredScope: this.config.oauth.scope,
+        configuredClientSecretRef: this.config.oauth.clientSecretRef,
         resource, metadata: discovery.authorizationServerMetadata, tokens,
         ...tokens.expires_in === undefined ? {} : { expiresAt: Date.now() + tokens.expires_in * 1000 },
       }
