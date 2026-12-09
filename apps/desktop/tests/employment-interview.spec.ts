@@ -1,0 +1,62 @@
+/** Local interview recording storage: exact bytes, bounded operations and interrupted-recording cleanup. */
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { randomUUID } from 'node:crypto'
+import { expect, it, onTestFinished } from 'vitest'
+import { DesktopEmploymentInterview } from '../src/employment-interview.ts'
+import type { InterviewBegin, InterviewLibrary } from '@deepseek-ai/dsh-employment-interview/types'
+
+function fixture(): string {
+  const root = mkdtempSync(join(tmpdir(), 'employment-interview-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  return root
+}
+
+function begun(value: InterviewBegin | InterviewLibrary | { readonly bytes: readonly number[] }): string {
+  if (!('id' in value)) throw new Error('expected a new recording')
+  return value.id
+}
+
+function library(value: InterviewBegin | InterviewLibrary | { readonly bytes: readonly number[] }) {
+  type Entry = { id: string; bytes: number; sha256: string; durationMs: number; title: string }
+  if (!('recordings' in value)) throw new Error('expected the recording library')
+  return value.recordings as readonly Entry[]
+}
+
+it('stores the exact captured bytes and returns them for playback until deletion', async () => {
+  const root = fixture()
+  const store = new DesktopEmploymentInterview(root)
+  const id = begun(await store.user({ op: 'begin', title: 'Panel interview', format: 'webm' }))
+  await store.user({ op: 'append', id, chunk: [1, 2, 3] })
+  await store.user({ op: 'append', id, chunk: [4, 5] })
+  const finished = library(await store.user({ op: 'finish', id, durationMs: 65_000 }))
+  expect(finished).toHaveLength(1)
+  expect(finished[0]).toMatchObject({ id, title: 'Panel interview', bytes: 5, durationMs: 65_000 })
+  expect(finished[0]?.sha256).toBe(createHash('sha256').update(Buffer.from([1, 2, 3, 4, 5])).digest('hex'))
+  expect(await store.user({ op: 'read', id })).toEqual({ bytes: [1, 2, 3, 4, 5], format: 'webm' })
+  expect(library(await store.user({ op: 'delete', id }))).toHaveLength(0)
+  await expect(store.user({ op: 'read', id })).rejects.toThrow('INTERVIEW_UNKNOWN_RECORDING')
+})
+
+it('refuses a second recording, unknown identities and deleting an active recording', async () => {
+  const store = new DesktopEmploymentInterview(fixture())
+  const id = begun(await store.user({ op: 'begin', title: '', format: 'm4a' }))
+  await expect(store.user({ op: 'begin', title: 'Second', format: 'webm' })).rejects.toThrow('INTERVIEW_ALREADY_RECORDING')
+  await expect(store.user({ op: 'append', id: randomUUID(), chunk: [1] })).rejects.toThrow('INTERVIEW_NOT_RECORDING')
+  await expect(store.user({ op: 'append', id, chunk: [256] })).rejects.toThrow('INTERVIEW_INVALID_REQUEST')
+  await expect(store.user({ op: 'delete', id })).rejects.toThrow('INTERVIEW_ALREADY_RECORDING')
+  expect(library(await store.user({ op: 'discard', id }))).toHaveLength(0)
+  await expect(store.user({ op: 'finish', id, durationMs: 1 })).rejects.toThrow('INTERVIEW_NOT_RECORDING')
+})
+
+it('removes a recording left unfinished by a crash instead of listing it', () => {
+  const root = fixture()
+  const abandoned = join(root, randomUUID())
+  mkdirSync(abandoned)
+  expect(existsSync(abandoned)).toBe(true)
+  const store = new DesktopEmploymentInterview(root)
+  expect(readdirSync(root)).toHaveLength(0)
+  expect(store).toBeDefined()
+})

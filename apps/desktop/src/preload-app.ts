@@ -24,6 +24,7 @@ function createProductApi(): DshDesktopProductApi {
         return () => { ipcRenderer.off(DESKTOP_IPC.employmentApplyOpen, receive) }
       },
     },
+    interview: { user: request => ipcRenderer.invoke(DESKTOP_IPC.employmentInterviewUser, request) },
     protocolVersion: 1,
     fileActions: {
       save: request => ipcRenderer.invoke(DESKTOP_IPC.fileSave, request) as Promise<FileSaveResult>,

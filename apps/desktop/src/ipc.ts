@@ -1,5 +1,6 @@
 import type { DesktopFileActions } from '@deepseek-ai/dsh-client-ui-file-actions/types'
 import type { ApplyDesktopBridge } from '@deepseek-ai/dsh-employment-apply/types'
+import type { InterviewDesktopBridge } from '@deepseek-ai/dsh-employment-interview/types'
 /** Typed preload operations exposed only by the Electron shell. */
 
 export type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -14,6 +15,7 @@ import type { SharedTextureClientExport } from '@deepseek-ai/dsh-shared-texture/
 export const DESKTOP_IPC = {
   employmentApplyUser: 'employment:apply-user',
   employmentApplyOpen: 'employment:apply-open',
+  employmentInterviewUser: 'employment:interview-user',
   fileSave: 'dsh-desktop:file-save',
   clipboardImageRead: 'dsh-desktop:clipboard-image-read',
   shortcutsInput: 'dsh-desktop:shortcuts-input',
@@ -100,6 +102,7 @@ export interface DesktopUpdatePresentation {
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
 export interface DshDesktopProductApi {
   readonly apply: ApplyDesktopBridge
+  readonly interview: InterviewDesktopBridge
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
   readonly browser: DesktopBrowserBridge

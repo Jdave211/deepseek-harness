@@ -58,6 +58,9 @@
     },
     {
       "path": "../../packages/experimental/employment-apply/tsconfig.host.json"
+    },
+    {
+      "path": "../../packages/experimental/employment-interview/tsconfig.host.json"
     }
   ],
   "exclude": [

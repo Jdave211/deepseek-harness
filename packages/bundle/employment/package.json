@@ -38,6 +38,7 @@
     "@deepseek-ai/dsh-employment-apply": "workspace:*",
     "@deepseek-ai/dsh-employment-apply-protected": "workspace:*",
     "@deepseek-ai/dsh-employment-resume": "workspace:*",
+    "@deepseek-ai/dsh-employment-interview": "workspace:*",
     "@deepseek-ai/dsh-command-compact": "workspace:*",
     "@deepseek-ai/dsh-skill-filesystem": "workspace:*",
     "@deepseek-ai/dsh-tool-schedule": "workspace:*",

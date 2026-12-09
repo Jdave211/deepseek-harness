@@ -68,6 +68,7 @@ import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.t
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { DesktopBrowserGuests } from './browser-guests.ts'
 import { DesktopEmploymentApply } from './employment-apply.ts'
+import { DesktopEmploymentInterview } from './employment-interview.ts'
 import { installDesktopShortcuts } from './keyboard.ts'
 import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
@@ -508,6 +509,7 @@ async function main(): Promise<void> {
     artifactRoot: join(process.env.DSH_HOME ?? app.getPath('userData'), 'employment', 'resumes'),
     profilePatch: join(process.env.DSH_HOME ?? app.getPath('userData'), 'profiles', 'desktop', 'cordis.patch.yml'),
   })
+  const employmentInterview = new DesktopEmploymentInterview(join(app.getPath('userData'), 'employment', 'interviews'))
   let injections: readonly unknown[] = []
   let welcomeBackend: DesktopWelcomeBackend | undefined
   let reportedLaunch = false
@@ -895,6 +897,11 @@ async function main(): Promise<void> {
     assertProductSender(event)
     try { return employmentApply.user(request) }
     catch (_error) { throw new Error('APPLY_USER_INPUT_OR_OS_ENCRYPTION_FAILED') }
+  })
+  ipcMain.handle(DESKTOP_IPC.employmentInterviewUser, (event, request: unknown) => {
+    assertProductSender(event)
+    try { return employmentInterview.user(request) }
+    catch (_error) { throw new Error('INTERVIEW_OPERATION_FAILED') }
   })
   ipcMain.handle(DESKTOP_IPC.browserRelease, (event, lease: unknown) => {
     assertProductSender(event)

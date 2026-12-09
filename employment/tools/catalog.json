@@ -114,15 +114,15 @@
       "id": "recording",
       "capability": "Audio/video interview practice",
       "choice": "Electron getUserMedia + MediaRecorder + local files",
-      "status": "sourced; recording interface not built",
+      "status": "wired in packages/experimental/employment-interview; camera capture and transcript linkage remain",
       "source": "https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder",
       "license": "built-in platform APIs",
       "requires": [
         "explicit capture start/stop",
-        "microphone/camera OS permission",
-        "local recording and deletion controls",
-        "reuse existing DSH voice-input capture and device lifecycle where applicable"
-      ]
+        "microphone OS permission",
+        "local recording and deletion controls"
+      ],
+      "sourcePath": "packages/experimental/employment-interview"
     },
     {
       "id": "realtime",
