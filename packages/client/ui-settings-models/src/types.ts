@@ -3,6 +3,8 @@ import type { Volatile } from '@deepseek-ai/cordis'
 
 /** Credential-onboarding choice; the browser receives it through its synced Config. */
 export interface ModelsConfig {
+  /** Mount stock product welcome and provider onboarding steps; absent means enabled. */
+  productOnboarding: Volatile<boolean>
   /** Offer the browser API-key step automatically when no native shell owns credential onboarding. */
   credentialOnboarding: Volatile<boolean>
 }

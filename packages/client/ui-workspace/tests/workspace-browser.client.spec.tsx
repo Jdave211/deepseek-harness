@@ -124,6 +124,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     settleWorkspaceAction: () => { request.set(null) },
     useContextMenuOpener: selector => selector(null),
     useShortcuts: select => select([]),
+    useSessionPartitions: select => select([]),
     useWorkspaceShortcuts: bindSnapshotSelector(controls.state),
     requestSearch: controls.search,
     requestAddWorkspace: controls.add,
@@ -2881,5 +2882,35 @@ describe('Workspace tree grouping', () => {
     dragEnd(alpha)
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledOnce()
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledWith(wid('alpha'), wid('gamma'))
+  })
+})
+
+
+describe('preset partitions', () => {
+  const partitions = [
+    { preset: 'apply', label: 'Apply' },
+    { preset: 'outbound', label: 'Outbound' },
+    { preset: 'interviewing', label: 'Interviewing' },
+  ]
+  it('filters real Session rows by their persisted preset and keeps selection after remount', () => {
+    const sessions = sessionState([
+      summary('Application session', 3, { projectionValues: { agentPreset: 'apply' } }),
+      summary('Outreach session', 2, { projectionValues: { agentPreset: 'outbound' } }),
+      summary('Interview session', 1, { projectionValues: { agentPreset: 'interviewing' } }),
+    ])
+    const props = { useSessionPartitions: hook(partitions), useSessions: hook(sessions) }
+    const browser = mount(props)
+    expect(screen.getByText('Application session')).toBeTruthy()
+    expect(screen.queryByText('Outreach session')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Outbound' }))
+    expect(screen.getByText('Outreach session')).toBeTruthy()
+    expect(screen.queryByText('Application session')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Outbound' }), { key: 'ArrowRight' })
+    expect(screen.getByRole('tab', { name: 'Interviewing' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('Interview session')).toBeTruthy()
+    browser.view.unmount()
+    mount(props)
+    expect(screen.getByRole('tab', { name: 'Interviewing' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('Interview session')).toBeTruthy()
   })
 })

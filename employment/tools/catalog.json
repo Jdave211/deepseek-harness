@@ -1,0 +1,242 @@
+{
+  "sourcedOn": "2026-12-07",
+  "stage": "desktop plugins wired; user authorization and domain tuning remain",
+  "tools": [
+    {
+      "id": "inline-browser",
+      "capability": "Visible portal browser",
+      "choice": "Existing DSH Electron sidebar browser",
+      "status": "native visible-guest broker wired; cookies persist per workspace; account isolation remains",
+      "sourcePath": "packages/client/ui-sidebar-browser",
+      "source": "https://github.com/deepseek-ai/deepseek-harness",
+      "license": "MIT",
+      "requires": []
+    },
+    {
+      "id": "browser-automation",
+      "capability": "Inspect and operate application forms",
+      "choice": "Main-owned Apply broker attached to the visible Electron guest; Playwright optional separately",
+      "status": "Apply broker drives visible Electron guest; real-browser signup/login/application fixture passes",
+      "sourcePath": "packages/experimental/browser-use-playwright-mcp",
+      "source": "https://github.com/microsoft/playwright-mcp",
+      "license": "Apache-2.0",
+      "requires": []
+    },
+    {
+      "id": "computer-use",
+      "capability": "Fallback for non-DOM controls",
+      "choice": "Existing DSH Computer Use provider",
+      "status": "available optional bundle; not enabled",
+      "sourcePath": "packages/experimental/cua-bundle",
+      "source": "https://github.com/deepseek-ai/deepseek-harness",
+      "license": "MIT; native components retain their licenses",
+      "requires": [
+        "macOS Accessibility and Screen Recording permissions"
+      ]
+    },
+    {
+      "id": "captcha",
+      "capability": "Supported portal challenges",
+      "choice": "2Captcha official JavaScript SDK; CapSolver alternative",
+      "status": "2Captcha SDK worker wired for reCAPTCHA v2/Turnstile with saved site grant and attempt limit; live paid solving untested",
+      "source": "https://github.com/2captcha/2captcha-javascript",
+      "license": "MIT client; paid external solving service",
+      "credentialEnv": [
+        "TWOCAPTCHA_API_KEY",
+        "CAPSOLVER_API_KEY"
+      ],
+      "requires": [
+        "solver account and saved API key",
+        "exact-origin standing grant, expiry and action/attempt limits",
+        "portal acceptance check; no dollar-price enforcement"
+      ]
+    },
+    {
+      "id": "agentmail",
+      "capability": "Employer-facing mailbox",
+      "choice": "AgentMail official MCP and Node SDK",
+      "status": "hosted plugin wired with per-user OAuth or API key; local protocol tests pass; no user connected",
+      "source": "https://github.com/agentmail-to/agentmail-mcp",
+      "endpoint": "https://mcp.agentmail.to/mcp",
+      "license": "MIT bridge/SDK; external service terms",
+      "credentialEnv": [
+        "AGENTMAIL_API_KEY"
+      ],
+      "requires": [
+        "AgentMail account and selected inbox",
+        "action broker before write tools"
+      ]
+    },
+    {
+      "id": "gmail",
+      "capability": "Legacy inbox and receipt/reply coverage",
+      "choice": "Official Google Gmail MCP; workspace-mcp fallback",
+      "status": "hosted plugin wired; app registration required before individual account consent; local protocol tests pass",
+      "source": "https://developers.google.com/workspace/guides/mcp-server-tools",
+      "endpoint": "https://gmailmcp.googleapis.com/mcp/v1",
+      "license": "Google service terms; MIT community fallback",
+      "requires": [
+        "Google Cloud AI-agent OAuth client",
+        "Google account consent",
+        "read-only scope initially",
+        "verify PKCE/callback compatibility with DSH"
+      ]
+    },
+    {
+      "id": "calendar",
+      "capability": "Availability and interview scheduling",
+      "choice": "Official Google Calendar MCP; workspace-mcp fallback",
+      "status": "hosted plugin wired read-only; app registration required before individual account consent",
+      "source": "https://developers.google.com/workspace/guides/mcp-server-tools",
+      "endpoint": "https://calendarmcp.googleapis.com/mcp/v1",
+      "license": "Google service terms; MIT community fallback",
+      "requires": [
+        "Google Calendar OAuth consent",
+        "read-only scope initially",
+        "explicit calendar write mandate for invitations"
+      ]
+    },
+    {
+      "id": "tracking",
+      "capability": "Optional human-readable tracker",
+      "choice": "Existing DSH Notion connector and official hosted Notion MCP",
+      "status": "Notion bundle loaded; each user connects workspace; projection workflow remains",
+      "sourcePath": "packages/connector/notion",
+      "source": "https://developers.notion.com/docs/mcp",
+      "endpoint": "https://mcp.notion.com/mcp",
+      "license": "MIT connector; hosted service terms",
+      "requires": [
+        "Notion workspace consent",
+        "canonical local store plus revisioned projection outbox"
+      ]
+    },
+    {
+      "id": "recording",
+      "capability": "Audio/video interview practice",
+      "choice": "Electron getUserMedia + MediaRecorder + local files",
+      "status": "sourced; recording interface not built",
+      "source": "https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder",
+      "license": "built-in platform APIs",
+      "requires": [
+        "explicit capture start/stop",
+        "microphone/camera OS permission",
+        "local recording and deletion controls",
+        "reuse existing DSH voice-input capture and device lifecycle where applicable"
+      ]
+    },
+    {
+      "id": "realtime",
+      "capability": "Live spoken mock interview",
+      "choice": "Provider-native WebRTC; OpenAI Realtime or Gemini Live; Pipecat optional",
+      "status": "sourced; realtime adapter and UI not built",
+      "source": "https://developers.openai.com/api/docs/guides/realtime",
+      "alternatives": [
+        "https://ai.google.dev/gemini-api/docs/live",
+        "https://github.com/pipecat-ai/pipecat"
+      ],
+      "license": "provider API terms; Pipecat BSD-2-Clause",
+      "requires": [
+        "audio-capable realtime provider/model",
+        "separate realtime budget and capability check",
+        "ephemeral client credentials",
+        "turn-taking and interruption handling"
+      ]
+    },
+    {
+      "id": "transcription",
+      "capability": "Record-and-review without a realtime model",
+      "choice": "Existing DSH local SenseVoice provider; whisper.cpp alternative for benchmark comparison",
+      "status": "DSH provider source exists but is not enabled; interview transcript workflow not built",
+      "source": "https://github.com/ggml-org/whisper.cpp",
+      "license": "DSH MIT; upstream runtime/model licenses require separate verification",
+      "requires": [
+        "explicit model download",
+        "transcript timestamps and recording linkage"
+      ],
+      "sourcePath": "packages/experimental/speech-to-text-sensevoice"
+    },
+    {
+      "id": "discovery",
+      "capability": "Job discovery and company research",
+      "choice": "Employer ATS feeds + ordinary HTTP; optional JobSpy and SearXNG",
+      "status": "prototype sources exist but are not migrated",
+      "source": "https://github.com/speedyapply/JobSpy",
+      "alternatives": [
+        "https://github.com/searxng/searxng"
+      ],
+      "license": "JobSpy MIT; SearXNG AGPL-3.0",
+      "requires": [
+        "source coverage and freshness accounting",
+        "exact employer/tenant/requisition normalization"
+      ]
+    },
+    {
+      "id": "documents",
+      "capability": "Source-preserving resumes and review",
+      "choice": "Existing PDF/office runtime, pdf-lib, PDF.js, original-file adapter",
+      "status": "import, verbatim paragraph selection, separate PDF generation, rasterization and exact-byte upload validation wired",
+      "sourcePath": "packages/skill/tool-workspace-dependencies",
+      "source": "https://github.com/Hopding/pdf-lib",
+      "license": "pdf-lib MIT; PDF.js Apache-2.0; PyMuPDF optional AGPL/commercial",
+      "requires": [
+        "immutable source bytes",
+        "claim/text/layout checks",
+        "exact upload hash"
+      ]
+    },
+    {
+      "id": "scheduler",
+      "capability": "Durable tasks, reminders and continuation",
+      "choice": "DSH Jobs and Schedule, plus an employment task controller",
+      "status": "generic machinery built in; domain controller not migrated",
+      "sourcePath": "packages/schedule/schedule",
+      "source": "https://github.com/deepseek-ai/deepseek-harness",
+      "license": "MIT",
+      "requires": [
+        "restart recovery",
+        "task-local blockers",
+        "laptop awake or always-on worker for continuous delivery"
+      ]
+    },
+    {
+      "id": "storage",
+      "capability": "Candidate facts, actions and evidence",
+      "choice": "Local SQLite and immutable file storage; OS-backed secret storage",
+      "status": "encrypted secret vault and bounded intent journal wired; full fact/task store remains",
+      "source": "https://www.sqlite.org/",
+      "license": "SQLite public domain; Electron MIT",
+      "requires": [
+        "exact IDs",
+        "versioned facts",
+        "transactional action journal and unknown-outcome reconciliation"
+      ]
+    },
+    {
+      "id": "contacts",
+      "capability": "Optional contact enrichment",
+      "choice": "Public employer sources first; Apollo API when entitled",
+      "status": "sourced; application connector not built",
+      "source": "https://docs.apollo.io/",
+      "license": "commercial API terms",
+      "requires": [
+        "provider entitlement",
+        "separate address/remit evidence",
+        "suppression and freshness checks"
+      ]
+    },
+    {
+      "id": "notifications",
+      "capability": "Desktop reminders and work needing attention",
+      "choice": "Electron Notification API with a durable local notification outbox",
+      "status": "sourced; employment reminder delivery not built",
+      "source": "https://www.electronjs.org/docs/latest/api/notification",
+      "license": "Electron MIT",
+      "requires": [
+        "OS notification permission",
+        "deduplication and quiet hours",
+        "resume-time catch-up",
+        "laptop awake or always-on worker for timely delivery"
+      ]
+    }
+  ]
+}

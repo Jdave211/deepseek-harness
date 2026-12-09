@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/connector/gmail/README.md
+/:
+  en: 93049b346d7fe455
+  zh: 93049b346d7fe455
+/deepseek-ai-dsh-gmail:
+  en: aff6390977c01307
+  zh: 9d792f4df8c571d0
+/deepseek-ai-dsh-gmail/summary:
+  en: ad30a4f4b4b90f5f
+  zh: 7543e2642ff2184d
+/deepseek-ai-dsh-gmail/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 7689a02c9ab2d52d
+/deepseek-ai-dsh-gmail/use-this-package:
+  en: d48c5c19bda8d572
+  zh: 67cac7d81224d524
+/deepseek-ai-dsh-gmail/understand-the-implementation:
+  en: 9450a5f6ceb07980
+  zh: 174fad25e0d03b92
+/deepseek-ai-dsh-gmail/further-exploration:
+  en: 30d6bc2e5bdfdbd8
+  zh: d379716cdc6c349a
+/deepseek-ai-dsh-gmail/model-experience:
+  en: 20dca8fc796d4769
+  zh: 33c6aa91497fb011
+/deepseek-ai-dsh-gmail/model-experience/kv-cache-effect:
+  en: 1a33e9a2bb334139
+  zh: 0eb252c7dc5977d6
+/deepseek-ai-dsh-gmail/known-limitations-and-deferred-work:
+  en: fd329a02d06a7ab5
+  zh: 585310bb15b0cf62
+/deepseek-ai-dsh-gmail/known-limitations-and-deferred-work/dev-note:
+  en: b7fbf1f393752f9b
+  zh: 7aeea62eda52b83b

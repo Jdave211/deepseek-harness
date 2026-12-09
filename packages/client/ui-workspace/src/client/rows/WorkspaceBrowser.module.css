@@ -647,3 +647,14 @@
     transition: none;
   }
 }
+
+.sessionPartitions {
+  flex: none;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0 0 8px;
+}
+
+.sessionPartitions [role='tab'] {
+  min-width: 0;
+  padding-inline: 4px;
+}

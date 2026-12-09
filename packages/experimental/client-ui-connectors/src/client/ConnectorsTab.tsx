@@ -3,7 +3,7 @@
  * with an Install action or its enable switch, above the custom servers section.
  */
 import { useCallback, useEffect, type ReactNode } from 'react'
-import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Switch, IconCordisPluginOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
@@ -21,7 +21,7 @@ import type { ConnectorsLocaleKey } from './locales.ts'
 import css from './ConnectorsTab.module.css'
 
 /** Each connector's brand icon, the same file its bundle declares. */
-const ICONS: Readonly<Record<ConnectorId, string>> = {
+const ICONS: Readonly<Partial<Record<ConnectorId, string>>> = {
   'feishu': feishu, 'wecom': wecom, 'dingtalk': dingtalk, 'tencent-meeting': tencentMeeting, 'notion': notion,
   'tencent-docs': tencentDocs, 'linear': linear,
 }
@@ -125,7 +125,7 @@ function ConnectorRow({ connector, status, busy, version, t, install, openPackag
   }, [install, packageName, title, version])
   return (
     <li className={installed ? `${css.row} ${css.link}` : css.row} data-connector={id}>
-      <span className={css.icon} aria-hidden="true"><img src={ICONS[id]} width={36} height={36} alt="" /></span>
+      <span className={css.icon} aria-hidden="true">{ICONS[id] === undefined ? <IconCordisPluginOutlineRegular size={28} /> : <img src={ICONS[id]} width={36} height={36} alt="" />}</span>
       <div className={css.main}>
         {installed
           ? (

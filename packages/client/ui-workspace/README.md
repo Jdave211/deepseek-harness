@@ -55,6 +55,10 @@ Hierarchy uses registered canonical paths only. It does not scan for projects or
 
 On devices without hover, expanded Workspace rows keep their menu and New Session controls visible, and archived search results keep the Unarchive control visible.
 
+### Preset partitions
+
+`sessionPartitions` configures an ordered list of `{ preset, label }` choices below Sessions. An empty list keeps the ordinary browser. Each choice filters the flat list and search by the Session's durable `agentPreset` projection; legacy or unlisted presets appear in the first partition. New Session inherits the selected partition unless its caller explicitly chooses another preset. The partition selection is a browser viewing preference; Session identities, logs, pinning, archives, and shared manual order remain unchanged. Labels are deployment-provided display data.
+
 ### Search
 
 The search shortcut expands a closed sidebar, including a drawer that retains its wide content, before focusing the search field.

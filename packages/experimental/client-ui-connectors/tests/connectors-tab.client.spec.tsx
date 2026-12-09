@@ -63,7 +63,7 @@ it('lists every official connector with its brand icon before its state is known
   // The actions share the first heading's row.
   expect(screen.getByRole('heading', { name: en.official }).parentElement?.querySelector('[data-actions-slot]')).not.toBeNull()
   expect([...document.querySelectorAll('[data-connector]')].map(item => item.getAttribute('data-connector')))
-    .toEqual(['feishu', 'wecom', 'dingtalk', 'tencent-meeting', 'notion', 'tencent-docs', 'linear'])
+    .toEqual(['agentmail', 'gmail', 'google-calendar', 'feishu', 'wecom', 'dingtalk', 'tencent-meeting', 'notion', 'tencent-docs', 'linear'])
   expect(within(row('feishu')).getByText(en['feishu.title'])).toBeTruthy()
   expect(within(row('tencent-docs')).getByText(en['tencent-docs.description'])).toBeTruthy()
   const icons = [...document.querySelectorAll('[data-connector] img')].map(icon => icon.getAttribute('src'))

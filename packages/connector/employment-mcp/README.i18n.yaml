@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/connector/employment-mcp/README.md
+/:
+  en: a1eadf6d61d84a60
+  zh: a1eadf6d61d84a60
+/deepseek-ai-dsh-employment-mcp:
+  en: 50f43c7b9a93b363
+  zh: 9628c5261e694b05
+/deepseek-ai-dsh-employment-mcp/summary:
+  en: 0882fd8706206d3a
+  zh: e11477149b5c77ca
+/deepseek-ai-dsh-employment-mcp/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 7689a02c9ab2d52d
+/deepseek-ai-dsh-employment-mcp/use-this-package:
+  en: d48c5c19bda8d572
+  zh: 67cac7d81224d524
+/deepseek-ai-dsh-employment-mcp/understand-the-implementation:
+  en: 54744de0b8894c4b
+  zh: f46ed54680526515
+/deepseek-ai-dsh-employment-mcp/further-exploration:
+  en: 30d6bc2e5bdfdbd8
+  zh: d379716cdc6c349a
+/deepseek-ai-dsh-employment-mcp/model-experience:
+  en: 20dca8fc796d4769
+  zh: 33c6aa91497fb011
+/deepseek-ai-dsh-employment-mcp/model-experience/kv-cache-effect:
+  en: 1a33e9a2bb334139
+  zh: 0eb252c7dc5977d6
+/deepseek-ai-dsh-employment-mcp/known-limitations-and-deferred-work:
+  en: fd329a02d06a7ab5
+  zh: 585310bb15b0cf62
+/deepseek-ai-dsh-employment-mcp/known-limitations-and-deferred-work/dev-note:
+  en: b7fbf1f393752f9b
+  zh: 7aeea62eda52b83b

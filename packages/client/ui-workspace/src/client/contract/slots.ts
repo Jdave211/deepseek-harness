@@ -55,6 +55,7 @@ import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/cli
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
 import type { StartSessionOptions } from '../navigation.ts'
 import type {} from './toast.ts'
+import type { SessionPartition } from '../../types.ts'
 import type { createWorkspaceViewStore } from '../stores.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
@@ -291,6 +292,8 @@ export type WorkspaceBrowserInjected = {
      */
     hostInfo: HostObservable<RemoteHostFacts>
     workspaceShortcuts: HostObservable<WorkspaceShortcutState>
+    /** Deployment-defined preset partitions, or undefined before Config arrives. */
+    sessionPartitions: HostObservable<readonly SessionPartition[] | undefined>
     shortcuts: HostObservable<readonly ShortcutCatalogEntry[]>
   }
   /** Open the browser search and focus its input. */

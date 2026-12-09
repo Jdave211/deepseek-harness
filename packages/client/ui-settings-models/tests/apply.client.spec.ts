@@ -73,6 +73,29 @@ function automaticSource(slots: SlotRegistry): ObservableSnapshot<boolean> {
 }
 
 describe('ui-settings-models apply', () => {
+  it('withdraws stock onboarding when the deployment disables it while retaining Models settings', async () => {
+    const { ctx, slots } = await bench()
+    declare(slots)
+    const value = createSnapshotStore<boolean | undefined>(false)
+    const read = (): boolean | undefined => value.getSnapshot()
+    const ref = { get: read, getSnapshot: read, subscribe: (fn: () => void) => value.subscribe(fn) }
+    try {
+      const plugin = ctx.plugin({ inject: [...inject], apply }, {
+        ...syncedConfig({ credentialOnboarding: false }), productOnboarding: ref,
+      })
+      await plugin.await()
+      expect(slots.entries('settings.onboarding')).toEqual([])
+      expect(slots.entries('settings.section').map(entry => entry.options.id)).toEqual(['models'])
+      value.set(true)
+      expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['welcome-notice', 'deepseek-official'])
+      value.set(false)
+      expect(slots.entries('settings.onboarding')).toEqual([])
+      await plugin.dispose()
+      value.set(true)
+      expect(slots.entries('settings.onboarding')).toEqual([])
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('declares a live credential-onboarding switch without Host behavior', () => {
     expect(hostPlugin.Config({}).credentialOnboarding.get()).toBe(true)
     expect(hostPlugin.Config({ credentialOnboarding: false }).credentialOnboarding.get()).toBe(false)
@@ -84,7 +107,7 @@ describe('ui-settings-models apply', () => {
     const { ctx, slots } = await bench()
     declare(slots)
     try {
-      const plugin = ctx.plugin({ inject: [...inject], apply }, syncedConfig({ credentialOnboarding: false }))
+      const plugin = ctx.plugin({ inject: [...inject], apply }, syncedConfig({ productOnboarding: true, credentialOnboarding: false }))
       await plugin.await()
       expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['welcome-notice', 'deepseek-official'])
       expect(automaticSource(slots).getSnapshot()).toBe(false)
@@ -103,7 +126,7 @@ describe('ui-settings-models apply', () => {
       const value = createSnapshotStore<boolean | undefined>(undefined)
       const read = (): boolean | undefined => value.getSnapshot()
       const ref = { get: read, getSnapshot: read, subscribe: (fn: () => void) => value.subscribe(fn) }
-      await ctx.plugin({ inject: [...inject], apply }, { credentialOnboarding: ref }).await()
+      await ctx.plugin({ inject: [...inject], apply }, { ...syncedConfig({ productOnboarding: true }), credentialOnboarding: ref }).await()
       const source = automaticSource(slots)
       expect(source.getSnapshot()).toBe(true)
       const listener = vi.fn()
@@ -122,7 +145,7 @@ describe('ui-settings-models apply', () => {
     const { ctx, slots } = await bench()
     declare(slots)
     try {
-      await ctx.plugin({ inject: [...inject], apply }, syncedConfig({ credentialOnboarding: true })).await()
+      await ctx.plugin({ inject: [...inject], apply }, syncedConfig({ productOnboarding: true, credentialOnboarding: true })).await()
       expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['deepseek-official'])
       expect(automaticSource(slots).getSnapshot()).toBe(false)
     } finally {

@@ -51,6 +51,7 @@ it('reads each connector as missing, installed, or on, once, and only after the 
   await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('ready') })
   expect(listBundles).toHaveBeenCalledOnce()
   expect(face.hooks.connectors.getSnapshot().connectors).toEqual({
+    '@deepseek-ai/dsh-agentmail': 'missing', '@deepseek-ai/dsh-gmail': 'missing', '@deepseek-ai/dsh-google-calendar': 'missing',
     '@deepseek-ai/dsh-feishu': 'missing', '@deepseek-ai/dsh-wecom': 'missing', '@deepseek-ai/dsh-dingtalk': 'missing',
     '@deepseek-ai/dsh-tencent-meeting': 'missing', [NOTION]: 'enabled', [TENCENT_DOCS]: 'installed',
     '@deepseek-ai/dsh-linear': 'missing',
@@ -146,4 +147,13 @@ it('publishes nothing once disposed during a switch\'s write or its read back', 
   readBack.resolve({ ok: true, value: [bundle(NOTION, true, true)] })
   await settled()
   expect(reading.face.hooks.connectors.getSnapshot()).toMatchObject({ status: 'loading', busy: [NOTION], failed: null, connectors: {} })
+})
+
+
+it('opens installation-carried connectors without asking to install them again', async () => {
+  const carried = { ...bundle('@deepseek-ai/dsh-gmail', false, true), availability: 'installation' as const }
+  const { face } = bench(Promise.resolve({ ok: true, value: [carried] }))
+  face.ensure()
+  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('ready') })
+  expect(face.hooks.connectors.getSnapshot().connectors['@deepseek-ai/dsh-gmail']).toBe('enabled')
 })

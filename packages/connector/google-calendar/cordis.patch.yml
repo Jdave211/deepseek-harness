@@ -1,0 +1,3 @@
+- insert:
+    - id: google-calendar
+      name: '@deepseek-ai/dsh-google-calendar'

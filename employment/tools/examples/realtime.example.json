@@ -1,0 +1,14 @@
+{
+  "stage": "Design example only; no realtime runtime consumes this file yet",
+  "enabled": false,
+  "provider": null,
+  "model": null,
+  "credentialRef": null,
+  "transport": "webrtc",
+  "maxSessionSeconds": 900,
+  "maxSpendUSD": null,
+  "microphone": { "explicitStartRequired": true },
+  "camera": { "enabled": false, "requiresSeparateVisionCapability": true },
+  "recording": { "localByDefault": true, "explicitStartRequired": true, "deletionControlRequired": true },
+  "fallback": "record-transcribe-review"
+}

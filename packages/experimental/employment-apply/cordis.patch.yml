@@ -1,0 +1,3 @@
+- insert:
+    - id: employment-apply
+      name: '@deepseek-ai/dsh-employment-apply'

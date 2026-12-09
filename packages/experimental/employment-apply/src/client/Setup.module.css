@@ -1,0 +1,11 @@
+.setup { display: grid; gap: 12px; font-size: 13px; }
+.setup h3 { margin: 16px 0 0; font-size: 14px; font-weight: 500; }
+.setup p { margin: 0; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
+.fields { display: grid; gap: 12px; }
+.field { display: grid; gap: 6px; }
+.limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 10px; border-bottom: 1px solid var(--dsw-alias-separator); }
+.row > span { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.row small, .row code { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.import { display: grid; gap: 8px; }
+@media (max-width: 520px) { .limits { grid-template-columns: 1fr; } }

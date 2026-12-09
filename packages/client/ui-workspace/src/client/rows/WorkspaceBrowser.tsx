@@ -24,7 +24,7 @@ import {
   IconChevronsUpDownOutlineRegular, IconClockOutlineRegular, IconCloseFillRegular,
   IconFlatListOutlineRegular, IconFolderCloseRegular, IconProjectAddOutlineRegular,
   IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
-  IconWorkspaceTreeOutlineRegular, Menu, Tooltip,
+  IconWorkspaceTreeOutlineRegular, Menu, Tooltip, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   SessionListState, SessionSearchResultItem,
@@ -43,6 +43,8 @@ import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
 import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
+import { selectedPartition, matchesPartition, mergePartitionOrder } from '../partitions.ts'
+import type { SessionPartition } from '../../types.ts'
 
 /**
  * Column slide length (--ds-transition-duration-slow): rail-search focus waits it out —
@@ -819,6 +821,7 @@ interface RemoteSearchState {
 
 /** Flat search body: local metadata matches plus the current Host result page. */
 function SearchResults({
+  partition, partitions,
   useSessions,
   useSessionStatus,
   open,
@@ -833,6 +836,8 @@ function SearchResults({
   useSessionAccess,
   t,
 }: Pick<WorkspaceBrowserProps, 'useSessions' | 'useSessionStatus' | 'open' | 't' | 'usePanelInfo' | 'useSessionAccess'> & {
+  partition: string | undefined
+  partitions: readonly SessionPartition[]
   workspaces: readonly WorkspaceView[]
   archivedSessionIds: readonly SessionNode['id'][]
   /** Search matches follow the archived filter selected for the list. */
@@ -844,7 +849,12 @@ function SearchResults({
   resultLimit: number
 }) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
-  const list = useSessions(s => s)
+  const catalog = useSessions(s => s)
+  const list = useMemo(() => {
+    const ids = catalog.ids.filter(id => matchesPartition(catalog.byId[id], partition, partitions))
+    const byId = Object.fromEntries(Object.entries(catalog.byId).filter(([, session]) => matchesPartition(session, partition, partitions)))
+    return { ...catalog, ids, byId }
+  }, [catalog, partition, partitions])
   const statuses = useSessionStatus(s => s)
   const currentRemote = remote.query === query
     ? remote
@@ -875,6 +885,10 @@ function SearchResults({
     ),
     [list, workspaces, query, archivedSessionIds, archivedFilter, statuses, currentRemote, resultLimit, index],
   )
+  const visibleResults = results.items.filter((result) => {
+    const session = list.byId[result.id]
+    return session !== undefined && matchesPartition(session, partition, partitions)
+  })
   const pending = currentRemote.status === 'loading'
   const currentId = panelActive
     ? undefined
@@ -884,7 +898,7 @@ function SearchResults({
     <div className={clsx(css.treeBody, css.wide)}>
       <div className={css.list}>
         <div className={css.searchTree} role="tree" aria-label={t('search.results.aria')}>
-          {results.items.map(result => (
+          {visibleResults.map(result => (
             <SearchResultItem
               key={result.id}
               result={result}
@@ -900,7 +914,7 @@ function SearchResults({
           /* Two skeleton rows on an empty list, one when local matches already
              show and only the content hits are outstanding. */
           <div role="status" aria-label={t('search.pending')}>
-            {(results.items.length === 0 ? [0, 1] : [0]).map(i => (
+            {(visibleResults.length === 0 ? [0, 1] : [0]).map(i => (
               <div key={i} className={css.skeletonRow} aria-hidden="true">
                 <span className={css.skeletonDot} />
                 <span className={css.skeletonBars}>
@@ -911,7 +925,7 @@ function SearchResults({
             ))}
           </div>
         )}
-        {!pending && results.items.length === 0 && (
+        {!pending && visibleResults.length === 0 && (
           <div className={css.empty}>{t('search.noMatches')}</div>
         )}
         {results.hasMore && (
@@ -956,6 +970,7 @@ export function WorkspaceBrowser({
   useHostInfo,
   useShortcuts,
   useWorkspaceShortcuts,
+  useSessionPartitions,
   requestSearch,
   requestAddWorkspace,
   closeAddWorkspace,
@@ -970,6 +985,11 @@ export function WorkspaceBrowser({
   const shortcutState = useWorkspaceShortcuts(state => state)
   // Ordering remains live while the rail or search replaces the list body.
   const list = useSessions(state => state)
+  const configuredPartitions = useSessionPartitions(value => value)
+  const partitions = configuredPartitions ?? []
+  const savedPartition = useStore(state => state.partitionPreset)
+  const partition = selectedPartition(partitions, savedPartition)
+  const partitionOptions = partitions.map(item => ({ value: item.preset, label: item.label }))
   const storedWorkspaces = useWorkspaces(state => state.items)
   // The resolved name, not `t`, is the memo dependency: the bound seat keeps
   // its identity across a language switch.
@@ -1102,8 +1122,10 @@ export function WorkspaceBrowser({
     workspaceReady,
   ])
   const saveSessionOrder = useCallback((accountKey: string, order: readonly string[]): void => {
-    actions.setSessionOrder(accountKey, order, activeSessionOrders)
-  }, [actions, activeSessionOrders])
+    let next = order
+    if (partition !== undefined) next = mergePartitionOrder(activeSessionOrders[accountKey] ?? [], order)
+    actions.setSessionOrder(accountKey, next, activeSessionOrders)
+  }, [actions, activeSessionOrders, partition])
   // The query outlives the tree and the input (both wide-only) so collapsing
   // does not silently drop an in-progress filter.
   const [query, setQuery] = useState('')
@@ -1268,7 +1290,7 @@ export function WorkspaceBrowser({
       <div className={clsx(css.sectionHeader, wide && searchSpacingMotionEnabled && css.searchSpacingMotion)} data-sidebar-workspace-header="">
         {wide && (
           <span className={clsx(css.sectionLabel, css.wide, searchExpanded && css.sectionLabelHidden)}>
-            {groupBy === 'flat' ? t('section.sessions') : t('section.workspaces')}
+            {partition !== undefined || groupBy === 'flat' ? t('section.sessions') : t('section.workspaces')}
           </span>
         )}
         {wide && (
@@ -1377,6 +1399,12 @@ export function WorkspaceBrowser({
         />
       </div>
 
+      {wide && partition !== undefined && (
+        <SegmentedControl id="session-partition" value={partition}
+          options={partitionOptions} onChange={actions.setPartitionPreset}
+          label={t('section.sessions')} className={css.sessionPartitions} />
+      )}
+
       {/* The collapsed rail keeps search as its own 36px control. */}
       {!wide && <div className={css.search}>
         <Tooltip label={t('search')} shortcutKeys={searchShortcut?.keys} portal>
@@ -1396,10 +1424,14 @@ export function WorkspaceBrowser({
 
       {/* Always-mounted seat keeps the region's flex slot while the list
           itself is wide-only. */}
-      <div ref={wide ? bindScrollerRef : undefined} className={css.listArea} data-sidebar-list-area="">
+      <div ref={wide ? bindScrollerRef : undefined} className={css.listArea} data-sidebar-list-area=""
+        id={partition === undefined ? undefined : `session-partition-${partition}-panel`}
+        role={partition === undefined ? undefined : 'tabpanel'}
+        aria-labelledby={partition === undefined ? undefined : `session-partition-${partition}`}>
         {wide && (normalizedQuery !== ''
           ? (
             <SearchResults
+              partition={partition} partitions={partitions}
               usePanelInfo={usePanelInfo}
               useSessionAccess={useSessionAccess}
               useSessions={useSessions}
@@ -1415,17 +1447,17 @@ export function WorkspaceBrowser({
               t={t}
             />
           )
-          : groupBy === 'flat'
+          : partition !== undefined || groupBy === 'flat'
             ? (
               <FlatList
                 useSessionAccess={useSessionAccess}
                 usePanelInfo={usePanelInfo}
                 list={list}
-                sessionIds={orderedFlatSessionIds}
+                sessionIds={orderedFlatSessionIds.filter(id => matchesPartition(list.byId[id], partition, partitions))}
                 rowState={rowState}
                 onLeaveArchivedOnly={leaveArchivedOnly}
                 workspaceReady={workspaceReady}
-                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
+                animationResetKey={`${partition ?? ''}/${groupBy}/${orderBy}/${archivedFilter}`}
                 useSessionStatus={useSessionStatus}
                 open={guardedOpen}
                 onSessionRenameRequest={requestSessionRename}

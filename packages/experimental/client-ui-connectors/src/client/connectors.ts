@@ -1,7 +1,7 @@
 /** The official connectors the Connectors tab offers, in display order. */
 
 /** Dictionary prefix of one connector's title and description: its package name without the scope prefix. */
-export type ConnectorId = 'feishu' | 'wecom' | 'dingtalk' | 'tencent-meeting' | 'notion' | 'tencent-docs' | 'linear'
+export type ConnectorId = 'agentmail' | 'gmail' | 'google-calendar' | 'feishu' | 'wecom' | 'dingtalk' | 'tencent-meeting' | 'notion' | 'tencent-docs' | 'linear'
 
 /** One official connector bundle. */
 export interface Connector {
@@ -13,6 +13,9 @@ export interface Connector {
 
 /** Every official connector, in display order. */
 export const CONNECTORS: readonly Connector[] = [
+  { id: 'agentmail', packageName: '@deepseek-ai/dsh-agentmail' },
+  { id: 'gmail', packageName: '@deepseek-ai/dsh-gmail' },
+  { id: 'google-calendar', packageName: '@deepseek-ai/dsh-google-calendar' },
   { id: 'feishu', packageName: '@deepseek-ai/dsh-feishu' },
   { id: 'wecom', packageName: '@deepseek-ai/dsh-wecom' },
   { id: 'dingtalk', packageName: '@deepseek-ai/dsh-dingtalk' },

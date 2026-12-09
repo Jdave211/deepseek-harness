@@ -342,6 +342,13 @@
     "scripts/client-bundle-purity.spec.ts"
   ],
   "references": [
+    { "path": "./packages/experimental/employment-resume" },
+    { "path": "./packages/experimental/employment-apply-protected" },
+    { "path": "./packages/experimental/employment-apply/tsconfig.host.json" },
+    { "path": "./packages/connector/employment-mcp" },
+    { "path": "./packages/connector/agentmail" },
+    { "path": "./packages/connector/gmail" },
+    { "path": "./packages/connector/google-calendar" },
     { "path": "./packages/boot/remote-config" },
     { "path": "./packages/experimental/im-bundle" },
     { "path": "./packages/experimental/im" },
@@ -651,6 +658,7 @@
     { "path": "./packages/acp/acp" },
     { "path": "./packages/bundle/acp-app" },
     { "path": "./packages/bundle/base" },
+    { "path": "./packages/bundle/employment" },
     { "path": "./packages/bundle/headless" },
     { "path": "./packages/bundle/sdk-app" },
     { "path": "./packages/bundle/sdk-minimal" },

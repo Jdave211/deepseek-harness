@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/employment-apply/README.md
+/:
+  en: df998001570efe1c
+  zh: df998001570efe1c
+/deepseek-ai-dsh-employment-apply:
+  en: ff1f5fbf51d1468f
+  zh: 1d60cc2041add9b6
+/deepseek-ai-dsh-employment-apply/summary:
+  en: bd80111d64216c36
+  zh: 6119899d5bed90e4
+/deepseek-ai-dsh-employment-apply/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 7689a02c9ab2d52d
+/deepseek-ai-dsh-employment-apply/use-this-package:
+  en: d48c5c19bda8d572
+  zh: 67cac7d81224d524
+/deepseek-ai-dsh-employment-apply/understand-the-implementation:
+  en: dcf9d8c5eaa8e957
+  zh: fbe0971acdc4b467
+/deepseek-ai-dsh-employment-apply/further-exploration:
+  en: 30d6bc2e5bdfdbd8
+  zh: d379716cdc6c349a
+/deepseek-ai-dsh-employment-apply/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-employment-apply/model-experience/tool-calls-and-results:
+  en: c6e5f487b71385cb
+  zh: 36748550a0b4c0dd
+/deepseek-ai-dsh-employment-apply/model-experience/tool-calls-and-results/what-the-model-sees:
+  en: 26b0d7cd4b257b4b
+  zh: 1bf1df52bd168e52
+/deepseek-ai-dsh-employment-apply/model-experience/tool-calls-and-results/token-effect:
+  en: bb4b6f0db311babc
+  zh: b4b6e8b0f59dc0a6
+/deepseek-ai-dsh-employment-apply/model-experience/tool-calls-and-results/kv-cache-effect:
+  en: fd2c70d444fda0b6
+  zh: dde7a8928a3e1412
+/deepseek-ai-dsh-employment-apply/known-limitations-and-deferred-work:
+  en: 4d51acff1d05df9b
+  zh: 311757435d1a02e0
+/deepseek-ai-dsh-employment-apply/known-limitations-and-deferred-work/dev-note:
+  en: b7fbf1f393752f9b
+  zh: 7aeea62eda52b83b

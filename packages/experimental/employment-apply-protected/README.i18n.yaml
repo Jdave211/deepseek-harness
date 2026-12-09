@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/employment-apply-protected/README.md
+/:
+  en: 87a9c9f6e514d243
+  zh: 87a9c9f6e514d243
+/deepseek-ai-dsh-employment-apply-protected:
+  en: c565e865980a53bb
+  zh: 08ecdde505ca40f1
+/deepseek-ai-dsh-employment-apply-protected/summary:
+  en: c63440ed067fb25d
+  zh: 9867d8978b84ab74
+/deepseek-ai-dsh-employment-apply-protected/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 7689a02c9ab2d52d
+/deepseek-ai-dsh-employment-apply-protected/use-this-package:
+  en: d48c5c19bda8d572
+  zh: 67cac7d81224d524
+/deepseek-ai-dsh-employment-apply-protected/understand-the-implementation:
+  en: 89f9c9d25ead1c50
+  zh: bcb31f66343b25e9
+/deepseek-ai-dsh-employment-apply-protected/further-exploration:
+  en: 30d6bc2e5bdfdbd8
+  zh: d379716cdc6c349a
+/deepseek-ai-dsh-employment-apply-protected/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-employment-apply-protected/model-experience/tool-calls-and-results:
+  en: c6e5f487b71385cb
+  zh: 36748550a0b4c0dd
+/deepseek-ai-dsh-employment-apply-protected/model-experience/tool-calls-and-results/what-the-model-sees:
+  en: b72a5d93903b83b5
+  zh: cbdef948724e54b1
+/deepseek-ai-dsh-employment-apply-protected/model-experience/tool-calls-and-results/token-effect:
+  en: bb4b6f0db311babc
+  zh: b4b6e8b0f59dc0a6
+/deepseek-ai-dsh-employment-apply-protected/model-experience/tool-calls-and-results/kv-cache-effect:
+  en: fd2c70d444fda0b6
+  zh: dde7a8928a3e1412
+/deepseek-ai-dsh-employment-apply-protected/known-limitations-and-deferred-work:
+  en: fd329a02d06a7ab5
+  zh: 585310bb15b0cf62
+/deepseek-ai-dsh-employment-apply-protected/known-limitations-and-deferred-work/dev-note:
+  en: b7fbf1f393752f9b
+  zh: 7aeea62eda52b83b

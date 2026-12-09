@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/connector/google-calendar/README.md
+/:
+  en: 864b7c59748332e1
+  zh: 864b7c59748332e1
+/deepseek-ai-dsh-google-calendar:
+  en: 1f5aac3cc07e2b90
+  zh: 5f4b979f45e901eb
+/deepseek-ai-dsh-google-calendar/summary:
+  en: 47354d42e9af13b0
+  zh: f86b2f41d38eedc2
+/deepseek-ai-dsh-google-calendar/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 7689a02c9ab2d52d
+/deepseek-ai-dsh-google-calendar/use-this-package:
+  en: d48c5c19bda8d572
+  zh: 67cac7d81224d524
+/deepseek-ai-dsh-google-calendar/understand-the-implementation:
+  en: cc71a9e2f33c5197
+  zh: f83cb76676c9b981
+/deepseek-ai-dsh-google-calendar/further-exploration:
+  en: 30d6bc2e5bdfdbd8
+  zh: d379716cdc6c349a
+/deepseek-ai-dsh-google-calendar/model-experience:
+  en: 20dca8fc796d4769
+  zh: 33c6aa91497fb011
+/deepseek-ai-dsh-google-calendar/model-experience/kv-cache-effect:
+  en: 1a33e9a2bb334139
+  zh: 0eb252c7dc5977d6
+/deepseek-ai-dsh-google-calendar/known-limitations-and-deferred-work:
+  en: fd329a02d06a7ab5
+  zh: 585310bb15b0cf62
+/deepseek-ai-dsh-google-calendar/known-limitations-and-deferred-work/dev-note:
+  en: b7fbf1f393752f9b
+  zh: 7aeea62eda52b83b

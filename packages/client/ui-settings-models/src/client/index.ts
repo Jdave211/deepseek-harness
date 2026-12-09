@@ -151,17 +151,26 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
       'settings.models.footer': { kind: 'list', scope: 'root' },
     },
   }, ModelsSection))
-  if (!nativeShell) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
-    name: 'settings.onboarding',
-    id: 'welcome-notice',
-    order: -100,
-    inject: welcomeInjected,
-  }, WelcomeNotice))
-  ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
-    name: 'settings.onboarding',
-    id: 'deepseek-official',
-    children: { 'settings.models.sign-in': { kind: 'single', scope: 'root' } },
-    order: 0,
-    inject: deepSeekOnboardingInjected,
-  }, DeepSeekOnboardingDialog))
+  const mountOnboarding = (): (() => void) => {
+    if (config.productOnboarding.get() === false) return () => {}
+    const welcome = !nativeShell ? ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
+      name: 'settings.onboarding',
+      id: 'welcome-notice',
+      order: -100,
+      inject: welcomeInjected,
+    }, WelcomeNotice)) : undefined
+    const credentials = ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
+      name: 'settings.onboarding',
+      id: 'deepseek-official',
+      children: { 'settings.models.sign-in': { kind: 'single', scope: 'root' } },
+      order: 0,
+      inject: deepSeekOnboardingInjected,
+    }, DeepSeekOnboardingDialog))
+    return () => { welcome?.(); credentials() }
+  }
+  ctx.effect(() => {
+    let unmount = mountOnboarding()
+    const unsubscribe = config.productOnboarding.subscribe(() => { unmount(); unmount = mountOnboarding() })
+    return () => { unsubscribe(); unmount() }
+  }, 'ui-settings-models: product onboarding')
 }

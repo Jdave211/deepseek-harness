@@ -2,6 +2,13 @@
 
 /** Simplified Chinese dictionary and key source of truth. */
 export const zh = {
+  'agentmail.title': 'AgentMail',
+  'agentmail.description': '通过自己的 AgentMail 账号处理求职邮件。',
+  'gmail.title': 'Gmail',
+  'gmail.description': '查阅申请回执及招聘人员回复。',
+  'google-calendar.title': 'Google Calendar',
+  'google-calendar.description': '查看空闲时间和面试日程。',
+
   title: '连接器',
   official: '官方连接器',
   loadFailed: '无法读取连接器状态',
@@ -100,6 +107,13 @@ export type ConnectorsLocaleKey = keyof typeof zh
 
 /** English dictionary. */
 export const en: Record<ConnectorsLocaleKey, string> = {
+  'agentmail.title': 'AgentMail',
+  'agentmail.description': 'Use your own AgentMail account for job-search mail.',
+  'gmail.title': 'Gmail',
+  'gmail.description': 'Read application receipts and recruiter replies.',
+  'google-calendar.title': 'Google Calendar',
+  'google-calendar.description': 'Check availability and interview appointments.',
+
   title: 'Connectors',
   official: 'Official connectors',
   loadFailed: 'Couldn’t read connector status.',
@@ -195,6 +209,13 @@ export const en: Record<ConnectorsLocaleKey, string> = {
 
 /** Japanese dictionary. */
 export const ja: Record<ConnectorsLocaleKey, string> = {
+  'agentmail.title': 'AgentMail',
+  'agentmail.description': '自分の AgentMail アカウントで求職メールを扱います。',
+  'gmail.title': 'Gmail',
+  'gmail.description': '応募確認と採用担当者の返信を確認します。',
+  'google-calendar.title': 'Google Calendar',
+  'google-calendar.description': '空き時間と面接予定を確認します。',
+
   title: 'コネクタ',
   official: '公式コネクタ',
   loadFailed: 'コネクタの状態を読み込めませんでした。',
@@ -290,6 +311,13 @@ export const ja: Record<ConnectorsLocaleKey, string> = {
 
 /** Spanish dictionary. */
 export const es: Record<ConnectorsLocaleKey, string> = {
+  'agentmail.title': 'AgentMail',
+  'agentmail.description': 'Usa tu propia cuenta de AgentMail para correos de búsqueda de empleo.',
+  'gmail.title': 'Gmail',
+  'gmail.description': 'Lee confirmaciones de solicitudes y respuestas de reclutadores.',
+  'google-calendar.title': 'Google Calendar',
+  'google-calendar.description': 'Consulta disponibilidad y citas de entrevistas.',
+
   title: 'Conectores',
   official: 'Conectores oficiales',
   loadFailed: 'No se pudo leer el estado de los conectores.',
@@ -385,6 +413,13 @@ export const es: Record<ConnectorsLocaleKey, string> = {
 
 /** French dictionary. */
 export const fr: Record<ConnectorsLocaleKey, string> = {
+  'agentmail.title': 'AgentMail',
+  'agentmail.description': 'Utilisez votre compte AgentMail pour les courriels de recherche d’emploi.',
+  'gmail.title': 'Gmail',
+  'gmail.description': 'Consultez les confirmations de candidature et les réponses des recruteurs.',
+  'google-calendar.title': 'Google Calendar',
+  'google-calendar.description': 'Consultez les disponibilités et les entretiens.',
+
   title: 'Connecteurs',
   official: 'Connecteurs officiels',
   loadFailed: 'Impossible de lire l’état des connecteurs.',
@@ -480,6 +515,13 @@ export const fr: Record<ConnectorsLocaleKey, string> = {
 
 /** German dictionary. */
 export const de: Record<ConnectorsLocaleKey, string> = {
+  'agentmail.title': 'AgentMail',
+  'agentmail.description': 'Nutzen Sie Ihr eigenes AgentMail-Konto für Bewerbungsnachrichten.',
+  'gmail.title': 'Gmail',
+  'gmail.description': 'Lesen Sie Bewerbungsbestätigungen und Antworten von Personalvermittlern.',
+  'google-calendar.title': 'Google Calendar',
+  'google-calendar.description': 'Prüfen Sie Verfügbarkeit und Vorstellungstermine.',
+
   title: 'Konnektoren',
   official: 'Offizielle Konnektoren',
   loadFailed: 'Der Status der Konnektoren konnte nicht gelesen werden.',
@@ -575,6 +617,13 @@ export const de: Record<ConnectorsLocaleKey, string> = {
 
 /** Russian dictionary. */
 export const ru: Record<ConnectorsLocaleKey, string> = {
+  'agentmail.title': 'AgentMail',
+  'agentmail.description': 'Используйте свой аккаунт AgentMail для писем о поиске работы.',
+  'gmail.title': 'Gmail',
+  'gmail.description': 'Читайте подтверждения заявок и ответы рекрутеров.',
+  'google-calendar.title': 'Google Calendar',
+  'google-calendar.description': 'Проверяйте свободное время и встречи для собеседований.',
+
   title: 'Коннекторы',
   official: 'Официальные коннекторы',
   loadFailed: 'Не удалось прочитать состояние коннекторов.',
@@ -670,6 +719,13 @@ export const ru: Record<ConnectorsLocaleKey, string> = {
 
 /** Portuguese dictionary. */
 export const pt: Record<ConnectorsLocaleKey, string> = {
+  'agentmail.title': 'AgentMail',
+  'agentmail.description': 'Use sua própria conta AgentMail para mensagens da busca de emprego.',
+  'gmail.title': 'Gmail',
+  'gmail.description': 'Leia confirmações de candidaturas e respostas de recrutadores.',
+  'google-calendar.title': 'Google Calendar',
+  'google-calendar.description': 'Consulte disponibilidade e entrevistas.',
+
   title: 'Conectores',
   official: 'Conectores oficiais',
   loadFailed: 'Não foi possível ler o status dos conectores.',

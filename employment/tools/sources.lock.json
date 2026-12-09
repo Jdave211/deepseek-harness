@@ -1,0 +1,182 @@
+{
+  "sourcedOn": "2026-12-06",
+  "repositories": [
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": null,
+      "license": "MIT",
+      "name": "agentmail-to/agentmail-mcp",
+      "pushed_at": "2026-11-26T19:17:53Z",
+      "url": "https://github.com/agentmail-to/agentmail-mcp",
+      "reviewedCommit": "cecf51f6e0edd1481315f4d44003105992b75176"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": null,
+      "license": "MIT",
+      "name": "agentmail-to/agentmail-node",
+      "pushed_at": "2026-11-26T16:43:18Z",
+      "url": "https://github.com/agentmail-to/agentmail-node",
+      "reviewedCommit": "11db0248191e7b88b654dec617b0112cc615afcf"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "Control Gmail, Google Calendar, Docs, Sheets, Slides, Chat, Forms, Tasks, Search & Drive with AI - Comprehensive Google Workspace MCP Server & CLI Tool",
+      "license": "MIT",
+      "name": "taylorwilsdon/google_workspace_mcp",
+      "pushed_at": "2026-12-03T22:53:47Z",
+      "url": "https://github.com/taylorwilsdon/google_workspace_mcp",
+      "reviewedCommit": "f0f4a836df8d371cd8fa16c4280c3cf759b5033e"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "MCP integration for Google Calendar to manage events.",
+      "license": "MIT",
+      "name": "nspady/google-calendar-mcp",
+      "pushed_at": "2026-10-29T20:51:00Z",
+      "url": "https://github.com/nspady/google-calendar-mcp",
+      "reviewedCommit": "29a7090d17175745c2b3a9aa10d0ff464432f3ca"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "Official Notion MCP Server",
+      "license": "MIT",
+      "name": "makenotion/notion-mcp-server",
+      "pushed_at": "2026-10-29T16:10:22Z",
+      "url": "https://github.com/makenotion/notion-mcp-server",
+      "reviewedCommit": "cf16e5c20bfbfb98ecec1227f210ef0ae3abebe5"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "Playwright MCP server",
+      "license": "Apache-2.0",
+      "name": "microsoft/playwright-mcp",
+      "pushed_at": "2026-12-01T22:33:59Z",
+      "url": "https://github.com/microsoft/playwright-mcp",
+      "reviewedCommit": "1c3292069e5e04b6f206734eaa64464c6fc10cea"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "Browser Use: open source browser agent infrastructure",
+      "license": "MIT",
+      "name": "browser-use/browser-use",
+      "pushed_at": "2026-12-06T04:32:56Z",
+      "url": "https://github.com/browser-use/browser-use",
+      "reviewedCommit": "30dffbb9285e7bd8d2c81698d8a4712d5953ada5"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "The SDK to extract data and interact with any site on the web. Get started with Claude Code, Codex, Eve, Mastra, and more.",
+      "license": "MIT",
+      "name": "browserbase/stagehand",
+      "pushed_at": "2026-12-05T00:04:19Z",
+      "url": "https://github.com/browserbase/stagehand",
+      "reviewedCommit": "e9c01b35120b944ed9fd92c5b86d1797ec577c87"
+    },
+    {
+      "archived": false,
+      "default_branch": "master",
+      "description": "JavaScript library for easy integration with the API of 2captcha captcha solving service to bypass reCAPTCHA, funcaptcha, geetest and solve any other captchas.",
+      "license": "MIT",
+      "name": "2captcha/2captcha-javascript",
+      "pushed_at": "2026-10-20T10:39:00Z",
+      "url": "https://github.com/2captcha/2captcha-javascript",
+      "reviewedCommit": "d3587e36ebe883e5ceb8af3908ccca0501ed2544"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "Open Source framework for voice agents, multimodal apps, and realtime AI. Maintained by Daily and the community.",
+      "license": "BSD-2-Clause",
+      "name": "pipecat-ai/pipecat",
+      "pushed_at": "2026-12-06T04:42:10Z",
+      "url": "https://github.com/pipecat-ai/pipecat",
+      "reviewedCommit": "8ffe55125d16cd5260fb4decd8cab3857f5b2879"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "A framework for building realtime voice AI agents \ud83e\udd16\ud83c\udf99\ufe0f\ud83d\udcf9 ",
+      "license": "Apache-2.0",
+      "name": "livekit/agents",
+      "pushed_at": "2026-12-06T08:04:01Z",
+      "url": "https://github.com/livekit/agents",
+      "reviewedCommit": "1f5b37096ad5d05eeee6795a8079488219b6e5c5"
+    },
+    {
+      "archived": false,
+      "default_branch": "master",
+      "description": "Port of OpenAI's Whisper model in C/C++",
+      "license": "MIT",
+      "name": "ggml-org/whisper.cpp",
+      "pushed_at": "2026-12-01T06:11:25Z",
+      "url": "https://github.com/ggml-org/whisper.cpp",
+      "reviewedCommit": "197887742188b0ca0368e350b6815e57a80e1375"
+    },
+    {
+      "archived": false,
+      "default_branch": "master",
+      "description": "Faster Whisper transcription with CTranslate2",
+      "license": "MIT",
+      "name": "SYSTRAN/faster-whisper",
+      "pushed_at": "2026-11-25T18:03:50Z",
+      "url": "https://github.com/SYSTRAN/faster-whisper",
+      "reviewedCommit": "6cb639e70786aea42b9233006ae60eaf07190bdb"
+    },
+    {
+      "archived": false,
+      "default_branch": "master",
+      "description": "SearXNG is a free internet metasearch engine which aggregates results from various search services and databases. Users are neither tracked nor profiled.",
+      "license": "AGPL-3.0",
+      "name": "searxng/searxng",
+      "pushed_at": "2026-12-06T08:10:24Z",
+      "url": "https://github.com/searxng/searxng",
+      "reviewedCommit": "8db8dcca1d56edcc537a5094384b6d32fa264ae4"
+    },
+    {
+      "archived": false,
+      "default_branch": "main",
+      "description": "Jobs scraper library for LinkedIn, Indeed, ZipRecruiter, Glassdoor, SEEK, Naukri, HelloWork, Bayt & BDJobs",
+      "license": "MIT",
+      "name": "speedyapply/JobSpy",
+      "pushed_at": "2026-11-20T18:30:36Z",
+      "url": "https://github.com/speedyapply/JobSpy",
+      "reviewedCommit": "c1be997b61d6acefec8328f5f56c968ceef7e28a"
+    }
+  ],
+  "packages": {
+    "workspace-mcp": {
+      "version": "2.8.0",
+      "license": null,
+      "requires_python": ">=3.11",
+      "source": "https://pypi.org/pypi/workspace-mcp/json"
+    },
+    "agentmail-mcp": {
+      "version": "1.1.0",
+      "license": "MIT",
+      "requires_python": null,
+      "source": "https://registry.npmjs.org/agentmail-mcp/latest"
+    },
+    "agentmail": {
+      "version": "0.5.54",
+      "license": "MIT",
+      "requires_python": null,
+      "source": "https://registry.npmjs.org/agentmail/latest"
+    },
+    "2captcha": {
+      "version": "1.4.0",
+      "license": "MIT",
+      "requires_python": null,
+      "source": "https://registry.npmjs.org/@2captcha/captcha-solver/latest"
+    }
+  },
+  "note": "Pins identify reviewed sources, not authenticated or end-to-end integrations."
+}

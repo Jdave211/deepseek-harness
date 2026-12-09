@@ -223,6 +223,31 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-tool-presentation -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-agentmail -->
+<a id="deepseek-aidsh-agentmail"></a>
+
+## `@deepseek-ai/dsh-agentmail`
+
+- `inject`: `mcpManager` · `systemPrompt`
+- `source`: [`packages/connector/agentmail/src/index.ts:7`](../packages/connector/agentmail/src/index.ts)
+
+```ts config-catalog
+/** Connector endpoint, optional registered OAuth client, and tool loading. */
+export interface Config {
+  /** Hosted MCP endpoint. */
+  url: string
+  /** Public OAuth client ID; Google requires a registered desktop client when dynamic registration is unavailable. */
+  clientId: string
+  /** Account connection method. */
+  authMode: 'oauth' | 'api-key'
+  /** Initially requested OAuth permissions. */
+  scope: string
+  /** Agent tool loading policy. */
+  toolLoading: 'eager' | 'on-demand'
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-agentmail -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-api-gateway -->
 <a id="deepseek-aidsh-api-gateway"></a>
 
@@ -715,6 +740,28 @@ export interface ContextMenuConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-context-menu -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-employment -->
+<a id="deepseek-aidsh-client-ui-employment"></a>
+
+## `@deepseek-ai/dsh-client-ui-employment`
+
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/client/ui-employment/src/index.ts:7`](../packages/client/ui-employment/src/index.ts)
+
+```ts config-catalog
+/** Public identity projected to the browser through synced Config. */
+export type Config = EmploymentBrandConfig
+
+/** Public, live application identity; contains no credentials. */
+export interface EmploymentBrandConfig {
+  /** Name shown in the sidebar. */
+  productName: Volatile<string>
+  /** Short text mark replacing upstream artwork. */
+  monogram: Volatile<string>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-employment -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-office-frame-forwarding -->
 <a id="deepseek-aidsh-client-ui-office-frame-forwarding"></a>
 
@@ -852,6 +899,8 @@ export type Config = ModelsConfig
 
 /** Credential-onboarding choice; the browser receives it through its synced Config. */
 export interface ModelsConfig {
+  /** Mount stock product welcome and provider onboarding steps; absent means enabled. */
+  productOnboarding: Volatile<boolean>
   /** Offer the browser API-key step automatically when no native shell owns credential onboarding. */
   credentialOnboarding: Volatile<boolean>
 }
@@ -1272,6 +1321,27 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-dingtalk -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-resume -->
+<a id="deepseek-aidsh-employment-resume"></a>
+
+## `@deepseek-ai/dsh-employment-resume`
+
+- `inject`: `tools` · `subprocess` · `attachments`
+- `source`: [`packages/experimental/employment-resume/src/index.ts:16`](../packages/experimental/employment-resume/src/index.ts)
+
+```ts config-catalog
+/** PDF layout and bounded processing configuration. */
+export interface Config {
+  /** Maximum generated pages; overflowing content fails rather than truncates. */
+  maxPages: number
+  /** Body font size in points. */
+  fontSize: number
+  /** Owned worker deadline in milliseconds. */
+  timeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-resume -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-environment -->
 <a id="deepseek-aidsh-environment"></a>
@@ -2186,6 +2256,31 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-fs-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-gmail -->
+<a id="deepseek-aidsh-gmail"></a>
+
+## `@deepseek-ai/dsh-gmail`
+
+- `inject`: `mcpManager` · `systemPrompt`
+- `source`: [`packages/connector/gmail/src/index.ts:7`](../packages/connector/gmail/src/index.ts)
+
+```ts config-catalog
+/** Connector endpoint, optional registered OAuth client, and tool loading. */
+export interface Config {
+  /** Hosted MCP endpoint. */
+  url: string
+  /** Public OAuth client ID; Google requires a registered desktop client when dynamic registration is unavailable. */
+  clientId: string
+  /** Credential-store reference for an optional registered client secret. */
+  clientSecretRef: string
+  /** Initially requested OAuth permissions. */
+  scope: string
+  /** Agent tool loading policy. */
+  toolLoading: 'eager' | 'on-demand'
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-gmail -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-goal -->
 <a id="deepseek-aidsh-goal"></a>
 
@@ -2202,6 +2297,31 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-goal -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-google-calendar -->
+<a id="deepseek-aidsh-google-calendar"></a>
+
+## `@deepseek-ai/dsh-google-calendar`
+
+- `inject`: `mcpManager` · `systemPrompt`
+- `source`: [`packages/connector/google-calendar/src/index.ts:7`](../packages/connector/google-calendar/src/index.ts)
+
+```ts config-catalog
+/** Connector endpoint, optional registered OAuth client, and tool loading. */
+export interface Config {
+  /** Hosted MCP endpoint. */
+  url: string
+  /** Public OAuth client ID; Google requires a registered desktop client when dynamic registration is unavailable. */
+  clientId: string
+  /** Credential-store reference for an optional registered client secret. */
+  clientSecretRef: string
+  /** Initially requested OAuth permissions. */
+  scope: string
+  /** Agent tool loading policy. */
+  toolLoading: 'eager' | 'on-demand'
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-google-calendar -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-headless -->
 <a id="deepseek-aidsh-headless"></a>
@@ -3329,6 +3449,8 @@ export interface McpOAuthConfig {
   credentialKey: string
   /** Pre-registered public client; omission enables explicit dynamic registration. */
   clientId?: string
+  /** Credential reference for a registered client's secret; omit for public PKCE clients. */
+  clientSecretRef?: string
   /** Requested scope; omission uses the server's challenge. */
   scope?: string
   /** Deadline for each authorization-server request, in milliseconds (default 10000). */
@@ -6435,6 +6557,8 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-deepseek-auth` | — | [`packages/account/deepseek-auth/src/index.ts`](../packages/account/deepseek-auth/src/index.ts) |
 | `@deepseek-ai/dsh-deepseek-llm-api-extensions` | — | [`packages/llm/deepseek-llm-api-extensions/src/index.ts`](../packages/llm/deepseek-llm-api-extensions/src/index.ts) |
 | `@deepseek-ai/dsh-deliverable-file-references` | `systemPrompt` | [`packages/deliverables/deliverable-file-references/src/index.ts`](../packages/deliverables/deliverable-file-references/src/index.ts) |
+| `@deepseek-ai/dsh-employment-apply` | `tools` | [`packages/experimental/employment-apply/src/index.ts`](../packages/experimental/employment-apply/src/index.ts) |
+| `@deepseek-ai/dsh-employment-apply-protected` | `tools` | [`packages/experimental/employment-apply-protected/src/index.ts`](../packages/experimental/employment-apply-protected/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-stats` | — | [`packages/experimental/client-ui-stats/src/index.ts`](../packages/experimental/client-ui-stats/src/index.ts) |
@@ -6530,6 +6654,8 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-cmdline` | — | [`packages/boot/cmdline/src/index.ts`](../packages/boot/cmdline/src/index.ts) |
 | `@deepseek-ai/dsh-cua-bundle` | — | [`packages/experimental/cua-bundle/src/index.ts`](../packages/experimental/cua-bundle/src/index.ts) |
 | `@deepseek-ai/dsh-deque` | — | [`packages/util/deque/src/index.ts`](../packages/util/deque/src/index.ts) |
+| `@deepseek-ai/dsh-employment` | — | [`packages/bundle/employment/src/index.ts`](../packages/bundle/employment/src/index.ts) |
+| `@deepseek-ai/dsh-employment-mcp` | — | [`packages/connector/employment-mcp/src/index.ts`](../packages/connector/employment-mcp/src/index.ts) |
 | `@deepseek-ai/dsh-error` | — | [`packages/util/error/src/index.ts`](../packages/util/error/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-badge-skill-bundle` | — | [`packages/experimental/badge-skill-bundle/src/index.ts`](../packages/experimental/badge-skill-bundle/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-browser-use-runtime` | — | [`packages/experimental/browser-use-runtime/src/index.ts`](../packages/experimental/browser-use-runtime/src/index.ts) |

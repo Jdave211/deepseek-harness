@@ -1,0 +1,21 @@
+# Employment
+
+[English](README.md) | 中文
+
+此部署从源码运行原 DeepSeek Harness 桌面应用，保留其侧栏、对话、输入框、设置、模型控件、后台任务、浏览器功能与原生外壳。
+
+会话区分为 Apply、Outbound 与 Interviewing 三个分区。每个分区使用独立且持久化的 DSH 智能体预设，新会话继承所选分区。搜索仅覆盖当前分区。会话日志仍使用 DSH 日志。
+
+使用仓库支持的 Node 版本，通过 `pnpm install --frozen-lockfile` 安装依赖，再运行 `pnpm run dev:employment` 构建与启动。构建后可用 `pnpm run start:employment` 启动现有产物。启动器会准备 DSH 捆绑运行时，因此首次启动需要额外磁盘空间。
+
+已验证源码开发启动器。从此 Desktop 目录源码进行 Finder 冷启动时，macOS 拒绝读取应用清单（`EPERM`）。生成的启动器现已保留主运行时路径，但 Finder 访问源码仍需用户授予文件夹权限，或使用包含全部运行文件的独立打包应用。此处尚未验证发布打包。
+
+Employment 将 home 与浏览器状态保存在 `apps/desktop/.desktop-dev/`。启动器将 [Employment 组合包](../packages/bundle/employment/cordis.patch.yml) 加入桌面配置，保留用户设置，并在迁移时备份原生成的 home 补丁。设置 `DSH_HOME` 或 `DSH_DESKTOP_USER_DATA_DIR` 可覆盖相应路径。
+
+应用直接进入工作区。Employment 组合禁用内置供应商账号、充值通知、托管模型和搜索适配器、推荐及遥测。开始使用智能体前，请在 Models 中配置独立模型提供商。跳过供应商欢迎页不会提供模型凭证。原包标识与许可证署名保持不变。
+
+[工具选型](tools/STACK.md)记录已选集成、授权要求与未完成工作。运行 `pnpm run tools:employment` 可查看本地源码及凭证环境变量是否存在；该命令不发送外部请求，也不验证授权。`tools/examples/` 中的示例是禁用状态的方案，应用不会加载它们。
+
+三个预设目前共享 DSH 标准工具与求职角色指令。早期原型的领域服务保存在 `archive/pre-dsh-prototype`，尚未接入此部署。
+
+在插件页连接自己的 AgentMail、Gmail、Google 日历及 Notion 账号。Google 应用注册由维护者或自部署用户配置一次，此后用户分别授权。申请能力页可输入隐藏密码、验证码服务密钥、按网站保存有限授权及导入简历 PDF。具体行为与限制见[申请能力](../packages/experimental/employment-apply/README.zh.md)及[简历工具](../packages/experimental/employment-resume/README.zh.md)。本地协议和测试网站验证不代表真实招聘网站或付费验证码服务已验证。
