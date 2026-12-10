@@ -23,11 +23,7 @@ type Props = PropsRuntime<'sidebar.workspaces.pipeline'>
 export function PipelineMini({ open, t }: Props) {
   const applications = useMemo(() => seedApplications(), [])
   return <button type="button" className={css.mini} onClick={open} aria-label={t('open')}>
-    <span className={css.miniHeader}>
-      <span>{t('miniTitle')}</span>
-      <small>{t('total', { count: applications.length })}</small>
-    </span>
+    <span className={css.miniCount}>{t('total', { count: applications.length })}</span>
     <PipelineChart applications={applications} width={252} height={112} compact t={t} />
-    <span className={css.miniHint}>{t('miniHint')}</span>
   </button>
 }

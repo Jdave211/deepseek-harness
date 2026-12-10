@@ -48,9 +48,7 @@
 .mini { display: grid; gap: 6px; width: 100%; padding: 10px; border: 1px solid var(--dsw-alias-separator); border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-card-fill); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 @media (hover: hover) { .mini:hover { border-color: var(--dsw-alias-brand-primary-new-colorprimary-new-color); } }
-.miniHeader { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; }
-.miniHeader small { color: var(--dsw-alias-label-secondary); font-size: 11px; font-weight: 400; }
-.miniHint { color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.miniCount { color: var(--dsw-alias-label-secondary); font-size: 11px; text-align: right; }
 @media (max-width: 900px) {
   .pageBody { grid-template-rows: minmax(320px, 1fr) auto; }
   .page { height: auto; }

@@ -16,7 +16,7 @@ export const en = {
   shortInitial: 'Initial', shortTooLate: 'Too late', shortTask: 'Task', shortNoTask: 'No task',
   shortRejectedByMe: 'Declined', shortRejectedInterview: 'Rejected', shortFinal: 'Final', shortOffer: 'Offer',
   shortRejectedBeforeOffer: 'No offer',
-  close: 'Close', miniTitle: 'Pipeline', miniHint: 'Interactive map',
+  close: 'Close',
 } as const
 /** Chinese copy with the same keys as English. */
 export const zh: Record<keyof typeof en, string> = {
@@ -36,7 +36,7 @@ export const zh: Record<keyof typeof en, string> = {
   shortInitial: '初面', shortTooLate: '过晚', shortTask: '任务', shortNoTask: '无任务',
   shortRejectedByMe: '我拒', shortRejectedInterview: '被拒', shortFinal: '终面', shortOffer: '录用',
   shortRejectedBeforeOffer: '未录用',
-  close: '关闭', miniTitle: '流程', miniHint: '交互地图',
+  close: '关闭',
 }
 /** Locale namespace keys for the pipeline. */
 export type PipelineLocaleKey = keyof typeof en

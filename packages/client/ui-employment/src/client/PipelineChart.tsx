@@ -19,8 +19,8 @@ const LABEL_KEYS: Readonly<Record<PipelineStage, PipelineLocaleKey>> = {
 /** Chart margins leave room for the first and last column labels. */
 const MARGIN = { top: 26, right: 150, bottom: 26, left: 118 }
 const COMPACT_MARGIN = { top: 4, right: 4, bottom: 4, left: 4 }
-const NODE_WIDTH = 10
-const COMPACT_NODE_WIDTH = 4
+const NODE_WIDTH = 6
+const COMPACT_NODE_WIDTH = 3
 const NODE_GAP = 24
 const COMPACT_NODE_GAP = 4
 const LABEL_LIMIT = 18
@@ -106,19 +106,11 @@ function layout(
         const target = nodes.get(targetId)
         const value = countLink(applications, sourceId, targetId)
         if (target === undefined || value === 0) continue
-        const slot = value * scale
-        const thickness = slot * (compact ? 0.75 : 0.4)
-        const targetSlot = cursors.get(targetId) ?? target.y
-        links.push({
-          source,
-          target,
-          value,
-          sourceY: sourceY + (slot - thickness) / 2,
-          targetY: targetSlot + (slot - thickness) / 2,
-          thickness,
-        })
-        sourceY += slot
-        cursors.set(targetId, targetSlot + slot)
+        const thickness = value * scale
+        const targetY = cursors.get(targetId) ?? target.y
+        links.push({ source, target, value, sourceY, targetY, thickness })
+        sourceY += thickness
+        cursors.set(targetId, targetY + thickness)
       }
     }
   }
@@ -197,6 +189,19 @@ export function PipelineChart({ applications, width, height, compact = false, se
   }
   const select = (node: FlowNode): void => { onSelect?.(node.id) }
 
+  const linkOpacity = (link: FlowLink): number => {
+    if (hoveredLink !== null) {
+      return link.source.id === hoveredLink.source && link.target.id === hoveredLink.target ? 0.78 : 0.07
+    }
+    if (hovered !== null) {
+      return link.source.id === hovered || link.target.id === hovered ? 0.6 : 0.08
+    }
+    if (selected !== undefined) {
+      return link.source.id === selected || link.target.id === selected ? 0.5 : 0.28
+    }
+    return 0.4
+  }
+
   const svg = <svg
     className={css.chart}
     viewBox={`0 0 ${String(width)} ${String(height)}`}
@@ -210,9 +215,10 @@ export function PipelineChart({ applications, width, height, compact = false, se
         data-link={`${link.source.id}-${link.target.id}`}
         d={ribbon(link, nodeWidth)}
         fill={STAGES[link.source.id].color}
-        opacity={compact ? 0.55 : 0.35}
+        opacity={linkOpacity(link)}
         onPointerEnter={() => { setHoveredLink({ source: link.source.id, target: link.target.id }) }}
         onPointerLeave={() => { setHoveredLink(null) }}
+        onClick={() => { onSelect?.(link.target.id) }}
         onDoubleClick={() => { onSelect?.(link.target.id) }}
       />)}
     </g>

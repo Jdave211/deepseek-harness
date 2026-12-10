@@ -48,9 +48,12 @@ it('buckets every application into exactly one calendar month', () => {
   }
 })
 
-it('opens the interactive page from the sidebar card', () => {
+it('opens the interactive page from the sidebar card without extra copy', () => {
   const open = vi.fn()
-  render(createElement(PipelineMini, { open, t } as never))
+  const { container } = render(createElement(PipelineMini, { open, t } as never))
+  expect(screen.getByText('32 applied')).toBeTruthy()
+  expect(container.textContent).not.toContain('Pipeline')
+  expect(container.textContent).not.toContain('Interactive map')
   fireEvent.click(screen.getByRole('button', { name: en.open }))
   expect(open).toHaveBeenCalledOnce()
 })
@@ -128,14 +131,18 @@ it('highlights a hovered stage and selects it on click', () => {
   expect(container.querySelector('aside')?.textContent).toContain(en.initial)
 })
 
-it('emphasizes ribbon endpoints and focuses the reached stage', () => {
+it('highlights a hovered ribbon and selects the stage it reaches', () => {
   const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
   const ribbon = container.querySelector('[data-link="applied-replied"]') as Element
+  const other = container.querySelector('[data-link="applied-no-reply"]') as Element
   fireEvent.pointerEnter(ribbon)
   expect(container.querySelector('[data-stage="applied"]')?.getAttribute('data-emphasized')).toBe('true')
   expect(container.querySelector('[data-stage="replied"]')?.getAttribute('data-emphasized')).toBe('true')
   expect(container.querySelector('[data-stage="no-reply"]')?.getAttribute('data-emphasized')).toBeNull()
+  expect(Number(ribbon.getAttribute('opacity'))).toBeGreaterThan(Number(other.getAttribute('opacity')))
   fireEvent.pointerLeave(ribbon)
+  fireEvent.click(ribbon)
+  expect(container.querySelector('aside')?.textContent).toContain(en.replied)
   fireEvent.doubleClick(ribbon)
   expect(container.querySelector('aside')?.textContent).toContain(en.replied)
 })
