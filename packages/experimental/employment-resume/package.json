@@ -18,10 +18,13 @@
     "./src/*": "./src/*"
   },
   "files": [
-    "lib",
-    "assets",
-    "locale",
-    "cordis.patch.yml"
+    "locale/*.json",
+    "lib/index.js",
+    "cordis.patch.yml",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "dsh": {
     "bundle": {

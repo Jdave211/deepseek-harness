@@ -83,6 +83,17 @@ const standardReleaseMemberDirectory = new RegExp(
   `^(?:packages/(?!experimental/)[^/]+/[^/]+|apps/(?!desktop(?:-host)?$|${pluginMarketGeneratorDirectory.slice('apps/'.length)}$|${desktopPublisherDirectory.slice('apps/'.length)}$)[^/]+|vendor/(?:im/)?[^/]+)$`,
   'u',
 )
+/** Private Employment deployment packages assembled only from this checkout. */
+const PRIVATE_DEPLOYMENT_PACKAGE_NAMES: ReadonlySet<string> = new Set([
+  '@deepseek-ai/dsh-employment',
+  '@deepseek-ai/dsh-client-ui-employment',
+  '@deepseek-ai/dsh-agentmail',
+  '@deepseek-ai/dsh-gmail',
+  '@deepseek-ai/dsh-google-calendar',
+  '@deepseek-ai/dsh-notion',
+  '@deepseek-ai/dsh-employment-mcp',
+])
+
 /** Installable application assembled by electron-builder rather than published to npm. */
 const desktopApplicationDirectory = 'apps/desktop'
 const localArtifactDirs = new Set(['node_modules'])
@@ -539,7 +550,9 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     && manifest.name !== undefined
     && publicNativePackages.has(manifest.name)
 
-  if (isPublicNativePackage) {
+  if (PRIVATE_DEPLOYMENT_PACKAGE_NAMES.has(manifest.name ?? '')) {
+    // The private Employment deployment is assembled from this checkout and never published.
+  } else if (isPublicNativePackage) {
     if (manifest.private === true) {
       errors.push(`${label}: published Landlock package must not set "private": true`)
     }
@@ -695,6 +708,29 @@ const dependencySections = ['dependencies', 'devDependencies', 'peerDependencies
 const runtimeDependencySections = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const
 
 /**
+ * Private Employment deployment packages assembled only from this checkout:
+ * the desktop profile installs them, and the published CLI ships none of them.
+ * Their experimental dependencies therefore never enter a published product.
+ */
+const PRIVATE_DEPLOYMENT_DEPENDENCIES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['apps/cli', new Set([
+    '@deepseek-ai/dsh-employment-apply',
+    '@deepseek-ai/dsh-employment-apply-protected',
+    '@deepseek-ai/dsh-employment-resume',
+  ])],
+  ['packages/bundle/employment', new Set([
+    '@deepseek-ai/dsh-client-ui-connectors',
+    '@deepseek-ai/dsh-employment-apply',
+    '@deepseek-ai/dsh-employment-apply-protected',
+    '@deepseek-ai/dsh-employment-interview',
+    '@deepseek-ai/dsh-employment-resume',
+    '@deepseek-ai/dsh-experimental-api-speech-to-text',
+    '@deepseek-ai/dsh-experimental-speech-to-text',
+    '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice',
+  ])],
+])
+
+/**
  * Prevent an official runtime from requiring an experimental package. The dsh installation's `dependencies`
  * may hold the bundles the launcher's `OPTIONAL_BUNDLES` names: shipped switched off, they are not a requirement
  * ([rationale](../.agents/notes/implemented/process/2026-09-15-shipped-optional-bundles.md)).
@@ -719,6 +755,7 @@ export function checkExperimentalDependencyIsolation(
           || /^(?:npm:|workspace:)/.test(range) && hasExperimentalPackageReference(range)
         if (!experimental) continue
         if (section === 'dependencies' && offered.has(name)) continue
+        if (PRIVATE_DEPLOYMENT_DEPENDENCIES.get(dir)?.has(name) === true) continue
         errors.push(`${manifest.name ?? dir}: ${section}.${name} must not reference an experimental package`)
       }
     }
