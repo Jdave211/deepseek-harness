@@ -8,7 +8,7 @@ import { en } from '../src/client/locales.ts'
 import type { InterviewEntry } from '../src/types.ts'
 
 const entry: InterviewEntry = {
-  id: 'r1', title: 'Panel', createdAt: 1, durationMs: 4_000, bytes: 10, sha256: 'a'.repeat(64), format: 'webm',
+  id: 'r1', title: 'Panel', createdAt: 1, durationMs: 4_000, bytes: 10, sha256: 'a'.repeat(64), format: 'webm', kind: 'audio',
 }
 const t = (key: keyof typeof en, params?: Record<string, unknown>): string => (en[key] as string)
   .replace(/\{(\w+)\}/gu, (_match: string, name: string) => {

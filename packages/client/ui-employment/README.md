@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Employment shows its name and a text mark in the existing sidebar and conversation hero. The deployment can change both values without replacing the interface. The plugin adds no model calls.
+Employment shows its name and a text mark in the existing sidebar and conversation hero, and contributes the application-pipeline overview above the Sessions list. The deployment can change the identity values without replacing the interface. The plugin adds no model calls.
 
 ## Table of Contents
 
@@ -37,6 +37,8 @@ The Employment bundle mounts this plugin and disables the upstream artwork. Its 
 | --- | --- | --- |
 | `productName` | `Employment` | Sidebar application name, the client dictionaries' `{productName}` and `{productShortName}` terms, and the desktop shell name when the launcher exports `DSH_PRODUCT_NAME`. |
 | `monogram` | `E` | Text mark in the sidebar and conversation hero. |
+
+The pipeline card above **Sessions** renders the local application flow as a compact arm chart; opening it shows the full interactive map. Click a stage to list its companies and roles, double-click to zoom, and switch the timeline between all time, five weeks, 30 days, and seven days. The seed covers 32 applications through replies, interviews, tasks, finals, offers, and one acceptance; it is local data until a durable tracker replaces it.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -69,6 +71,7 @@ None; this package assembles no model requests.
 <a id="known-limitations-and-deferred-work"></a>
 
 - The mark is text, not a native application icon.
+- The pipeline is seeded local data, not the durable candidate tracker; it has no editing or import yet.
 - Provider connections and employment workflows belong to separate components.
 
 <a id="dev-note"></a>

@@ -3,7 +3,8 @@ import type { SpeechCatalog, TranscriptionRequest } from '@deepseek-ai/dsh-exper
 import type { SpeechPreparationState, SpeechProviderId, Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  InterviewBegin, InterviewDesktopBridge, InterviewEntry, InterviewFormat, InterviewLibrary, InterviewPlayback, InterviewTranscript,
+  InterviewBegin, InterviewDesktopBridge, InterviewEntry, InterviewFormat, InterviewKind, InterviewLibrary, InterviewPlayback,
+  InterviewTranscript,
 } from '../types.ts'
 import { audioBase64, decodeToSpeechWave } from './audio.ts'
 
@@ -25,6 +26,8 @@ export interface InterviewSpeechState {
 export interface InterviewState {
   readonly phase: 'idle' | 'requesting' | 'recording' | 'saving'
   readonly startedAt?: number
+  /** Capture mode of the active recording. */
+  readonly recordingKind?: InterviewKind
   readonly recordings: readonly InterviewEntry[]
   readonly failure?: InterviewFailure
   /** Recording currently being transcribed. */
@@ -44,11 +47,18 @@ export interface InterviewSpeech {
 export type StartPractice = (prompt: string) => void
 
 /** Accepted container and the MIME type the browser records for it. */
-const RECORDER_MIME: readonly { readonly format: InterviewFormat; readonly mime: string }[] = [
-  { format: 'webm', mime: 'audio/webm;codecs=opus' },
-  { format: 'webm', mime: 'audio/webm' },
-  { format: 'm4a', mime: 'audio/mp4' },
-]
+const RECORDER_MIME: Readonly<Record<InterviewKind, readonly { readonly format: InterviewFormat; readonly mime: string }[]>> = {
+  audio: [
+    { format: 'webm', mime: 'audio/webm;codecs=opus' },
+    { format: 'webm', mime: 'audio/webm' },
+    { format: 'm4a', mime: 'audio/mp4' },
+  ],
+  video: [
+    { format: 'webm', mime: 'video/webm;codecs=vp9,opus' },
+    { format: 'webm', mime: 'video/webm;codecs=vp8,opus' },
+    { format: 'webm', mime: 'video/webm' },
+  ],
+}
 
 /** Preparation phases that already accept a recording. */
 const RECORDABLE: ReadonlySet<SpeechPreparationState['phase']> = new Set(['ready', 'standby', 'waking'])
@@ -63,7 +73,8 @@ function isLibrary(value: InterviewLibrary | InterviewPlayback | InterviewBegin)
 }
 
 /** Container MIME type for a playback blob. */
-function containerType(format: InterviewFormat): string {
+function containerType(format: InterviewFormat, kind: InterviewKind): string {
+  if (kind === 'video') return 'video/webm'
   return format === 'webm' ? 'audio/webm' : 'audio/mp4'
 }
 
@@ -149,6 +160,11 @@ export class InterviewController {
     private readonly startPractice: StartPractice | undefined,
   ) {}
 
+  /** Live microphone and camera stream while capturing, for a local preview element. */
+  get liveStream(): MediaStream | undefined {
+    return this.stream
+  }
+
   /** Load the current library and provider readiness when a desktop bridge exists. */
   async refresh(): Promise<void> {
     if (this.bridge === undefined) return
@@ -160,10 +176,11 @@ export class InterviewController {
   }
 
   /**
-   * Acquire the microphone and start a recording.
+   * Acquire the microphone (and camera in video mode) and start a recording.
    * @param title - user-visible label; Main supplies a default for an empty value.
+   * @param kind - audio-only or camera-plus-audio capture.
    */
-  async start(title: string): Promise<void> {
+  async start(title: string, kind: InterviewKind = 'audio'): Promise<void> {
     if (this.bridge === undefined || this.state.getSnapshot().phase !== 'idle') return
     this.state.set({ ...this.withoutFailure(), phase: 'requesting' })
     const devices = (navigator as Partial<Navigator>).mediaDevices
@@ -172,19 +189,19 @@ export class InterviewController {
       return
     }
     try {
-      this.stream = await devices.getUserMedia({ audio: true })
+      this.stream = await devices.getUserMedia(kind === 'video' ? { audio: true, video: true } : { audio: true })
     } catch (_error) {
       this.state.set({ ...this.state.getSnapshot(), phase: 'idle', failure: 'permission' })
       return
     }
-    const supported = RECORDER_MIME.find(candidate => MediaRecorder.isTypeSupported(candidate.mime))
+    const supported = RECORDER_MIME[kind].find(candidate => MediaRecorder.isTypeSupported(candidate.mime))
     if (supported === undefined) {
       this.release()
       this.state.set({ ...this.state.getSnapshot(), phase: 'idle', failure: 'unavailable' })
       return
     }
     try {
-      const begun = await this.bridge.user({ op: 'begin', title, format: supported.format })
+      const begun = await this.bridge.user({ op: 'begin', title, format: supported.format, kind })
       if (!('id' in begun)) throw new Error('INTERVIEW_BEGIN_FAILED')
       const startedAt = begun.startedAt
       const recorder = new MediaRecorder(this.stream, { mimeType: supported.mime })
@@ -200,7 +217,7 @@ export class InterviewController {
       })
       recorder.start(1000)
       this.timer = setInterval(() => { this.state.set({ ...this.state.getSnapshot(), startedAt }) }, 1000)
-      this.state.set({ phase: 'recording', startedAt, recordings: this.state.getSnapshot().recordings })
+      this.state.set({ phase: 'recording', startedAt, recordingKind: kind, recordings: this.state.getSnapshot().recordings })
     } catch (_error) {
       this.release()
       this.state.set({ ...this.state.getSnapshot(), phase: 'idle', failure: 'save' })
@@ -238,7 +255,7 @@ export class InterviewController {
     try {
       const result = await this.bridge.user({ op: 'read', id })
       if (!('bytes' in result) || !('format' in result)) return undefined
-      return new Blob([new Uint8Array(result.bytes)], { type: containerType(result.format) })
+      return new Blob([new Uint8Array(result.bytes)], { type: containerType(result.format, result.kind) })
     } catch (_error) { this.state.set({ ...this.state.getSnapshot(), failure: 'save' }); return undefined }
   }
 
@@ -270,7 +287,7 @@ export class InterviewController {
       const catalog = await this.preparedCatalog(abort.signal)
       const playback = await this.bridge.user({ op: 'read', id })
       if (!('bytes' in playback) || !('format' in playback)) throw new Error('INTERVIEW_READ_FAILED')
-      const blob = new Blob([new Uint8Array(playback.bytes)], { type: containerType(playback.format) })
+      const blob = new Blob([new Uint8Array(playback.bytes)], { type: containerType(playback.format, playback.kind) })
       const wave = await decodeToSpeechWave(blob, catalog.maxDurationSeconds)
       abort.signal.throwIfAborted()
       const transcript = await this.speech.transcribe({

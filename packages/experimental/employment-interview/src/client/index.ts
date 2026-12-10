@@ -7,10 +7,12 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { InterviewDesktopBridge } from '../types.ts'
 import { InterviewController, type InterviewSpeech, type StartPractice } from './controller.ts'
+import { InterviewStudio } from './InterviewStudio.tsx'
 import { InterviewRecorder } from './InterviewRecorder.tsx'
 import { InterviewLibrary } from './InterviewLibrary.tsx'
 import { PracticeRoom } from './PracticeRoom.tsx'
@@ -22,7 +24,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'employment.interview': InterviewLocaleKey }
 }
 
-export const inject = ['slots', 'locale', 'remote']
+export const inject = ['slots', 'locale', 'remote', 'uiConversation', 'modelDirectories', 'sessions']
 
 /**
  * Register the practice room, capture controls, recording library and the speech Remote they call.
@@ -78,6 +80,35 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
     name: 'plugins.detail.section', id: 'employment-interview', locale: 'employment.interview', order: -19, inject: injectFace,
   }, InterviewLibrary))
+  // The studio replaces the chat tab for an Interviewing Session; its conversation
+  // stays in the right-hand rail.
+  ctx.slots.inject('conversation.view', () => ctx.slots.register({
+    name: 'conversation.view', id: 'interview', order: -10,
+    label: () => ctx.locale.bind('employment.interview')('studioTitle'),
+    locale: 'employment.interview',
+    inject: (sessionId) => {
+      const directory = ctx.modelDirectories.directoryFor(sessionId)
+      return {
+        controller,
+        chooseModel: (provider, model) => { void directory.select({ provider, model }) },
+        hooks: { interview: controller.state, models: directory.store },
+      }
+    },
+  }, InterviewStudio))
+  // Select the studio once per Interviewing Session instead of forcing it back
+  // when the user later chooses Chat.
+  const selectedStudios = new Set<string>()
+  const selectStudio = (): void => {
+    const list = ctx.sessions.list.getSnapshot()
+    const main = list.ids.find(id => (list.byId[id]?.retainedBy.mainView ?? 0) > 0)
+    if (main === undefined || selectedStudios.has(main)) return
+    const preset: unknown = list.byId[main]?.projectionValues?.agentPreset
+    if (preset !== 'interviewing') return
+    selectedStudios.add(main)
+    ctx.uiConversation.selectView(main, 'interview')
+  }
+  ctx.effect(() => ctx.sessions.list.subscribe(selectStudio), 'employment.interview: studio view selection')
+  selectStudio()
   return async () => {
     controller.dispose()
     await disposeRemote()

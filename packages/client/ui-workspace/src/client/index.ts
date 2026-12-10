@@ -455,6 +455,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     {
       name: 'sidebar.workspaces',
       children: {
+        'sidebar.workspaces.pipeline': { kind: 'single', scope: 'root' },
         'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
         'sidebar.workspaces.session.row.action': { kind: 'list', scope: 'root' },
         'sidebar.session.row.leading': { kind: 'list', scope: 'root', inline: true },

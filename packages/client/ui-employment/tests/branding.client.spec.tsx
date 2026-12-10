@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { screen, cleanup } from '@testing-library/react'
 import { SlotTestRuntime, syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -17,6 +17,7 @@ it('shows deployment identity in the real slot renderer and removes it on unload
   const runtime = await SlotTestRuntime.create()
   try {
     runtime.ctx.provide('locale', new LocaleRuntime(runtime.ctx))
+    runtime.ctx.provide('layout', { selectPanel: vi.fn() } as never)
     await runtime.root.declare({
       'sidebar.brand.name': { kind: 'single', scope: 'root' },
       'sidebar.brand.mark': { kind: 'single', scope: 'root' },

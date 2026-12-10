@@ -23,6 +23,7 @@ const FORMAT_FILE = { webm: 'recording.webm', m4a: 'recording.m4a' } as const
 
 const recordingId = z.uuid()
 const format = z.enum(['webm', 'm4a'])
+const kind = z.enum(['audio', 'video'])
 const transcriptSegment = z.object({
   text: z.string().max(MAX_TRANSCRIPT_CHARS),
   startMs: z.number().int().nonnegative(),
@@ -44,10 +45,11 @@ const entryRecord = z.object({
   bytes: z.number().int().nonnegative(),
   sha256: z.string().regex(/^[a-f0-9]{64}$/u),
   format,
+  kind: kind.default('audio'),
 })
 const userRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('list') }).strict(),
-  z.object({ op: z.literal('begin'), title: z.string().max(200), format }).strict(),
+  z.object({ op: z.literal('begin'), title: z.string().max(200), format, kind }).strict(),
   z.object({ op: z.literal('append'), id: recordingId,
     chunk: z.array(z.number().int().min(0).max(255)).max(MAX_CHUNK_BYTES) }).strict(),
   z.object({ op: z.literal('finish'), id: recordingId, durationMs: z.number().int().nonnegative().max(MAX_DURATION_MS) }).strict(),
@@ -62,6 +64,7 @@ interface ActiveRecording {
   readonly id: string
   readonly title: string
   readonly format: keyof typeof FORMAT_FILE
+  readonly kind: 'audio' | 'video'
   readonly createdAt: number
   readonly stream: WriteStream
   readonly sha256: ReturnType<typeof createHash>
@@ -99,7 +102,7 @@ export class DesktopEmploymentInterview {
     if (!parsed.success) throw new Error('INTERVIEW_INVALID_REQUEST')
     switch (parsed.data.op) {
       case 'list': return { recordings: this.list() }
-      case 'begin': return this.begin(parsed.data.title, parsed.data.format)
+      case 'begin': return this.begin(parsed.data.title, parsed.data.format, parsed.data.kind)
       case 'append': return this.append(parsed.data.id, parsed.data.chunk)
       case 'finish': return await this.finish(parsed.data.id, parsed.data.durationMs)
       case 'discard': this.discard(parsed.data.id); return { recordings: this.list() }
@@ -119,7 +122,7 @@ export class DesktopEmploymentInterview {
     this.removeDirectory(active.id)
   }
 
-  private begin(title: string, container: keyof typeof FORMAT_FILE): InterviewBegin {
+  private begin(title: string, container: keyof typeof FORMAT_FILE, kind: 'audio' | 'video'): InterviewBegin {
     if (this.active !== undefined) throw new Error('INTERVIEW_ALREADY_RECORDING')
     const id = randomUUID()
     const directory = this.directory(id)
@@ -127,8 +130,9 @@ export class DesktopEmploymentInterview {
     const createdAt = Date.now()
     const active: ActiveRecording = {
       id,
-      title: title.trim() === '' ? 'Interview recording' : title.trim(),
+      title: title.trim() === '' ? (kind === 'video' ? 'Video interview' : 'Interview recording') : title.trim(),
       format: container,
+      kind,
       createdAt,
       stream: createWriteStream(join(directory, FORMAT_FILE[container])),
       sha256: createHash('sha256'),
@@ -169,6 +173,7 @@ export class DesktopEmploymentInterview {
       bytes: active.bytes,
       sha256: active.sha256.digest('hex'),
       format: active.format,
+      kind: active.kind,
     }
     await new Promise<void>((resolve, reject) => { active.stream.once('error', reject); active.stream.end(() => { resolve() }) })
     writeFileSync(join(this.directory(active.id), 'recording.json'), JSON.stringify({ version: 1, ...entry }), { mode: 0o600 })
@@ -184,7 +189,11 @@ export class DesktopEmploymentInterview {
     const entry = this.entries().find(candidate => candidate.id === id)
     if (entry === undefined) throw new Error('INTERVIEW_UNKNOWN_RECORDING')
     if (entry.bytes > MAX_PLAYBACK_BYTES) throw new Error('INTERVIEW_PLAYBACK_TOO_LARGE')
-    return { bytes: [...readFileSync(join(this.directory(id), FORMAT_FILE[entry.format]))], format: entry.format }
+    return {
+      bytes: [...readFileSync(join(this.directory(id), FORMAT_FILE[entry.format]))],
+      format: entry.format,
+      kind: entry.kind,
+    }
   }
 
   private delete(id: string): void {

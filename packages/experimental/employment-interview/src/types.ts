@@ -3,6 +3,9 @@
 /** Container written by the renderer's MediaRecorder. */
 export type InterviewFormat = 'webm' | 'm4a'
 
+/** Capture mode: audio only or camera plus audio. */
+export type InterviewKind = 'audio' | 'video'
+
 /** One VAD-delimited phrase with its offset in the recording. */
 export interface InterviewTranscriptSegment {
   /** Recognized text for this interval. */
@@ -32,6 +35,8 @@ export interface InterviewEntry {
   readonly bytes: number
   readonly sha256: string
   readonly format: InterviewFormat
+  /** Whether the recording carries camera video as well as audio. */
+  readonly kind: InterviewKind
   /** Derived transcript, present after transcription and removed with the recording. */
   readonly transcript?: InterviewTranscript
 }
@@ -50,7 +55,7 @@ export interface InterviewBegin {
 /** Trusted product-UI operations; no operation returns another session's path. */
 export type InterviewUserRequest =
   | { readonly op: 'list' }
-  | { readonly op: 'begin'; readonly title: string; readonly format: InterviewFormat }
+  | { readonly op: 'begin'; readonly title: string; readonly format: InterviewFormat; readonly kind: InterviewKind }
   | { readonly op: 'append'; readonly id: string; readonly chunk: readonly number[] }
   | { readonly op: 'finish'; readonly id: string; readonly durationMs: number }
   | { readonly op: 'discard'; readonly id: string }
@@ -62,6 +67,7 @@ export type InterviewUserRequest =
 export interface InterviewPlayback {
   readonly bytes: readonly number[]
   readonly format: InterviewFormat
+  readonly kind: InterviewKind
 }
 
 /** Desktop methods available only to the application's trusted top-level renderer. */

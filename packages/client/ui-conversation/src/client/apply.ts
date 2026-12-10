@@ -463,15 +463,20 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       'conversation.session.header.views.actions': { kind: 'list', scope: 'root' },
     },
     store: conversationStore,
-    inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => ({
-      hooks: { conversationViews, entryPins: viewPins.unpinned, entryActions: viewActions },
-      setPinned: viewPins.setPinned,
-      open: (id) => { workspaceNavigation.openSession(id) },
-      selectView: (view) => {
+    inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => {
+      const selectView = (view: string): void => {
         activateView(sessionId, view)
         actions.setView(view)
-      },
-    }),
+      }
+      const binding = ctx.sessions.binding(sessionId)
+      if (binding !== undefined) ctx.uiConversation.registerViewSelection(binding, selectView)
+      return {
+        hooks: { conversationViews, entryPins: viewPins.unpinned, entryActions: viewActions },
+        setPinned: viewPins.setPinned,
+        open: (id) => { workspaceNavigation.openSession(id) },
+        selectView,
+      }
+    },
   }, ConversationSessionHeader)
 
   const fileIntake = createComposerFileIntake()

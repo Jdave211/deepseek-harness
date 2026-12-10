@@ -34,9 +34,12 @@ function EntryRow({ entry, controller, t, transcribing }: {
   const [url, setUrl] = useState<string | undefined>(undefined)
   useEffect(() => () => { if (url !== undefined) URL.revokeObjectURL(url) }, [url])
   const busy = transcribing === entry.id
+  const player = entry.kind === 'video'
+    ? <video controls autoPlay src={url} aria-label={entry.title} />
+    : <audio controls autoPlay src={url} aria-label={entry.title} />
   const playback = url === undefined
     ? <Button onClick={() => { void controller.playback(entry.id).then((blob) => { if (blob !== undefined) setUrl(URL.createObjectURL(blob)) }) }}>{t('play')}</Button>
-    : <audio controls autoPlay src={url} aria-label={entry.title} />
+    : player
   const transcribeLabel = busy ? t('transcribing') : t('transcribe')
   const transcript = entry.transcript === undefined
     ? <Button disabled={busy || transcribing !== undefined} onClick={() => { void controller.transcribe(entry.id) }}>

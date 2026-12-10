@@ -20,6 +20,13 @@ export const en = {
   speechUnavailable: 'Survey transcription is not configured in this deployment.', prepare: 'Prepare transcription',
   preparing: 'Preparing…', recordingHint: 'Recording stays on this computer; a transcript is derived beside it.',
   recordStatus: 'Saved recordings read back through Main. Deleting a recording deletes its transcript.',
+  studioTitle: 'Interview studio', studioIntro: 'Start a full video interview or a voice-only session, then work through one question at a time. The conversation stays in the sidebar.',
+  videoMode: 'Full video interview', videoModeHint: 'Camera and microphone, recorded locally. Suggested vision or realtime models appear below.',
+  voiceMode: 'Voice interview', voiceModeHint: 'Microphone only, recorded locally. Suggested audio or realtime models appear below.',
+  noModels: 'Configure a model in Models first.', startVideo: 'Start video interview', startVoice: 'Start voice interview',
+  recordingLive: 'Recording locally', stageIdle: 'Choose a mode to begin.',
+  chatRail: 'Conversation', chatEmpty: 'The coach’s questions and your feedback appear here.',
+  chatHint: 'Use the composer below the studio to answer.',
 } as const
 /** Chinese copy with the same keys as English. */
 export const zh: Record<keyof typeof en, string> = {
@@ -43,6 +50,13 @@ export const zh: Record<keyof typeof en, string> = {
   speechUnavailable: '此部署未配置转录功能。', prepare: '准备转录',
   preparing: '正在准备…', recordingHint: '录音保存在本机，转录文本随之保存。',
   recordStatus: '已保存的录音由主进程读回；删除录音会同时删除其转录。',
+  studioTitle: '面试练习室', studioIntro: '开始完整的视频面试或纯语音练习，然后一次回答一个问题。对话保留在侧栏中。',
+  videoMode: '完整视频面试', videoModeHint: '使用摄像头与麦克风，在本地录制。下方显示建议的视觉或实时模型。',
+  voiceMode: '语音面试', voiceModeHint: '仅使用麦克风，在本地录制。下方显示建议的音频或实时模型。',
+  noModels: '请先在“模型”中配置模型。', startVideo: '开始视频面试', startVoice: '开始语音面试',
+  recordingLive: '正在本地录制', stageIdle: '选择一种模式开始。',
+  chatRail: '对话', chatEmpty: '教练的问题与你的反馈会显示在这里。',
+  chatHint: '使用练习室下方的输入框作答。',
 }
 /** Locale namespace keys for this package. */
 export type InterviewLocaleKey = keyof typeof en

@@ -1406,6 +1406,8 @@ export function WorkspaceBrowser({
         />
       </div>
 
+      {wide && <div className={css.pipelineSeat}>{renderSlot('sidebar.workspaces.pipeline', {})}</div>}
+
       {wide && partition !== undefined && (
         <SegmentedControl id="session-partition" value={partition}
           options={partitionOptions} onChange={selectPartition}

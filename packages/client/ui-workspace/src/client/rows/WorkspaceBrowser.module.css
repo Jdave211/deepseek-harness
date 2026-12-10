@@ -648,6 +648,8 @@
   }
 }
 
+.pipelineSeat { padding: 0 8px 8px; }
+
 .sessionPartitions {
   flex: none;
   grid-auto-columns: minmax(0, 1fr);

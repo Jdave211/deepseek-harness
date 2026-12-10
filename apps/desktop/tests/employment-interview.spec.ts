@@ -35,22 +35,22 @@ function library(value: InterviewBegin | InterviewLibrary | { readonly bytes: re
 it('stores the exact captured bytes and returns them for playback until deletion', async () => {
   const root = fixture()
   const store = new DesktopEmploymentInterview(root)
-  const id = begun(await store.user({ op: 'begin', title: 'Panel interview', format: 'webm' }))
+  const id = begun(await store.user({ op: 'begin', title: 'Panel interview', format: 'webm', kind: 'audio' }))
   await store.user({ op: 'append', id, chunk: [1, 2, 3] })
   await store.user({ op: 'append', id, chunk: [4, 5] })
   const finished = library(await store.user({ op: 'finish', id, durationMs: 65_000 }))
   expect(finished).toHaveLength(1)
   expect(finished[0]).toMatchObject({ id, title: 'Panel interview', bytes: 5, durationMs: 65_000 })
   expect(finished[0]?.sha256).toBe(createHash('sha256').update(Buffer.from([1, 2, 3, 4, 5])).digest('hex'))
-  expect(await store.user({ op: 'read', id })).toEqual({ bytes: [1, 2, 3, 4, 5], format: 'webm' })
+  expect(await store.user({ op: 'read', id })).toEqual({ bytes: [1, 2, 3, 4, 5], format: 'webm', kind: 'audio' })
   expect(library(await store.user({ op: 'delete', id }))).toHaveLength(0)
   await expect(store.user({ op: 'read', id })).rejects.toThrow('INTERVIEW_UNKNOWN_RECORDING')
 })
 
 it('refuses a second recording, unknown identities and deleting an active recording', async () => {
   const store = new DesktopEmploymentInterview(fixture())
-  const id = begun(await store.user({ op: 'begin', title: '', format: 'm4a' }))
-  await expect(store.user({ op: 'begin', title: 'Second', format: 'webm' })).rejects.toThrow('INTERVIEW_ALREADY_RECORDING')
+  const id = begun(await store.user({ op: 'begin', title: '', format: 'm4a', kind: 'audio' }))
+  await expect(store.user({ op: 'begin', title: 'Second', format: 'webm', kind: 'audio' })).rejects.toThrow('INTERVIEW_ALREADY_RECORDING')
   await expect(store.user({ op: 'append', id: randomUUID(), chunk: [1] })).rejects.toThrow('INTERVIEW_NOT_RECORDING')
   await expect(store.user({ op: 'append', id, chunk: [256] })).rejects.toThrow('INTERVIEW_INVALID_REQUEST')
   await expect(store.user({ op: 'delete', id })).rejects.toThrow('INTERVIEW_ALREADY_RECORDING')
@@ -58,10 +58,19 @@ it('refuses a second recording, unknown identities and deleting an active record
   await expect(store.user({ op: 'finish', id, durationMs: 1 })).rejects.toThrow('INTERVIEW_NOT_RECORDING')
 })
 
+it('stores a camera recording and reports its kind for playback', async () => {
+  const store = new DesktopEmploymentInterview(fixture())
+  const id = begun(await store.user({ op: 'begin', title: 'Video interview', format: 'webm', kind: 'video' }))
+  await store.user({ op: 'append', id, chunk: [7, 8] })
+  const finished = library(await store.user({ op: 'finish', id, durationMs: 1_000 }))
+  expect(finished[0]).toMatchObject({ id, title: 'Video interview', kind: 'video' })
+  expect(await store.user({ op: 'read', id })).toEqual({ bytes: [7, 8], format: 'webm', kind: 'video' })
+})
+
 it('stores a derived transcript beside the audio and removes it with the recording', async () => {
   const root = fixture()
   const store = new DesktopEmploymentInterview(root)
-  const id = begun(await store.user({ op: 'begin', title: 'Panel', format: 'webm' }))
+  const id = begun(await store.user({ op: 'begin', title: 'Panel', format: 'webm', kind: 'audio' }))
   await store.user({ op: 'append', id, chunk: [1] })
   await store.user({ op: 'finish', id, durationMs: 4_000 })
   const transcript = {
