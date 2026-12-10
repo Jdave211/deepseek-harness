@@ -3453,6 +3453,8 @@ export interface McpOAuthConfig {
   clientSecretRef?: string
   /** Requested scope; omission uses the server's challenge. */
   scope?: string
+  /** Human-readable client name sent to the authorization server and shown on the callback page (default "DeepSeek Harness"). */
+  clientName: string
   /** Deadline for each authorization-server request, in milliseconds (default 10000). */
   requestTimeoutMs: number
   /** Deadline through the browser callback and token exchange, in milliseconds (default 600000). */
@@ -3548,6 +3550,8 @@ export interface Config {
   url: string
   /** `on-demand` (default) keeps Notion's tools hidden from each agent until it loads them; `eager` sends all of them. */
   toolLoading: 'eager' | 'on-demand'
+  /** Product name Notion shows on consent and callback pages. */
+  clientName: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-notion -->
@@ -6559,6 +6563,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-deliverable-file-references` | `systemPrompt` | [`packages/deliverables/deliverable-file-references/src/index.ts`](../packages/deliverables/deliverable-file-references/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply` | `tools` | [`packages/experimental/employment-apply/src/index.ts`](../packages/experimental/employment-apply/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply-protected` | `tools` | [`packages/experimental/employment-apply-protected/src/index.ts`](../packages/experimental/employment-apply-protected/src/index.ts) |
+| `@deepseek-ai/dsh-employment-interview` | — | [`packages/experimental/employment-interview/src/index.ts`](../packages/experimental/employment-interview/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-stats` | — | [`packages/experimental/client-ui-stats/src/index.ts`](../packages/experimental/client-ui-stats/src/index.ts) |

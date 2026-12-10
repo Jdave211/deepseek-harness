@@ -5,6 +5,7 @@ import { stubConfigForm, type StubConfigForm } from '@deepseek-ai/dsh-client-tes
 import type { LocaleSettings, LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
 import { zh, en, ja } from '../src/locales/settings.ts'
 import { FALLBACK_LOCALE, LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 const make = (host?: StubConfigForm<LocaleSettings>): {
   ctx: Context
   svc: LocaleRuntime
@@ -67,6 +68,25 @@ describe('LocaleRuntime', () => {
     svc.setLocale('en')
     expect(t('hello')).toBe('Hello')
     expect(t('missing.key')).toBe('missing.key')
+  })
+
+  it('substitutes deployment terms into every template until the provider unloads', () => {
+    const { svc } = make()
+    svc.register('ns', 'zh', { greet: '欢迎来到 {productName}（{productShortName}）' })
+    const t = svc.bind('ns')
+    expect(t('greet')).toBe('欢迎来到 DeepSeek Harness（DSH）')
+    // An explicit call value wins over the deployment term.
+    expect(t('greet', { productName: 'Acme' })).toBe('欢迎来到 Acme（DSH）')
+    const terms = createSnapshotStore({ productName: 'Employment', productShortName: 'Employment' })
+    const dispose = svc.provideTerms(terms)
+    expect(t('greet')).toBe('欢迎来到 Employment（Employment）')
+    terms.set({ productName: 'Acme Careers', productShortName: 'AC' })
+    expect(t('greet')).toBe('欢迎来到 Acme Careers（AC）')
+    expect(() => svc.provideTerms(terms)).toThrow('already provided')
+    dispose()
+    expect(t('greet')).toBe('欢迎来到 DeepSeek Harness（DSH）')
+    // A repeat disposal is idempotent.
+    dispose()
   })
 
   it('falls through to the common vocabulary after the namespace misses (production keys)', () => {
