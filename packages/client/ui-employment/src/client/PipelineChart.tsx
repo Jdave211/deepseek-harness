@@ -106,11 +106,19 @@ function layout(
         const target = nodes.get(targetId)
         const value = countLink(applications, sourceId, targetId)
         if (target === undefined || value === 0) continue
-        const thickness = value * scale
-        const targetY = cursors.get(targetId) ?? target.y
-        links.push({ source, target, value, sourceY, targetY, thickness })
-        sourceY += thickness
-        cursors.set(targetId, targetY + thickness)
+        const slot = value * scale
+        const thickness = slot * (compact ? 0.75 : 0.4)
+        const targetSlot = cursors.get(targetId) ?? target.y
+        links.push({
+          source,
+          target,
+          value,
+          sourceY: sourceY + (slot - thickness) / 2,
+          targetY: targetSlot + (slot - thickness) / 2,
+          thickness,
+        })
+        sourceY += slot
+        cursors.set(targetId, targetSlot + slot)
       }
     }
   }
@@ -188,29 +196,6 @@ export function PipelineChart({ applications, width, height, compact = false, se
     })
   }
   const select = (node: FlowNode): void => { onSelect?.(node.id) }
-  const zoomTo = (node: FlowNode): void => {
-    const rect = canvasRef.current?.getBoundingClientRect()
-    const drawWidth = rect?.width ?? width
-    const drawHeight = rect?.height ?? height
-    const targetX = ((node.x + nodeWidth / 2) / width) * drawWidth
-    const targetY = ((node.y + node.height / 2) / height) * drawHeight
-    const scale = 1.8
-    setView({ scale, x: drawWidth / 2 - targetX * scale, y: drawHeight / 2 - targetY * scale })
-    onSelect?.(node.id)
-  }
-
-  const linkOpacity = (link: FlowLink): number => {
-    if (hoveredLink !== null) {
-      return link.source.id === hoveredLink.source && link.target.id === hoveredLink.target ? 0.78 : 0.07
-    }
-    if (hovered !== null) {
-      return link.source.id === hovered || link.target.id === hovered ? 0.6 : 0.08
-    }
-    if (selected !== undefined) {
-      return link.source.id === selected || link.target.id === selected ? 0.5 : 0.28
-    }
-    return 0.4
-  }
 
   const svg = <svg
     className={css.chart}
@@ -225,10 +210,10 @@ export function PipelineChart({ applications, width, height, compact = false, se
         data-link={`${link.source.id}-${link.target.id}`}
         d={ribbon(link, nodeWidth)}
         fill={STAGES[link.source.id].color}
-        opacity={linkOpacity(link)}
+        opacity={compact ? 0.55 : 0.35}
         onPointerEnter={() => { setHoveredLink({ source: link.source.id, target: link.target.id }) }}
         onPointerLeave={() => { setHoveredLink(null) }}
-        onDoubleClick={() => { zoomTo(link.target) }}
+        onDoubleClick={() => { onSelect?.(link.target.id) }}
       />)}
     </g>
     {data.nodes.map((node) => {
@@ -249,7 +234,7 @@ export function PipelineChart({ applications, width, height, compact = false, se
         onPointerEnter={() => { setHovered(node.id); setHoveredLink(null) }}
         onPointerLeave={() => { setHovered(null) }}
         onClick={() => { select(node) }}
-        onDoubleClick={() => { zoomTo(node) }}
+        onDoubleClick={() => { select(node) }}
       >
         <rect
           x={node.x} y={node.y} width={nodeWidth} height={node.height} rx={2}

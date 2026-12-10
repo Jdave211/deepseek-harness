@@ -85,7 +85,7 @@ it('falls back to a monogram when the logo sources fail', () => {
   expect(container.querySelectorAll('span[class*="logoFallback"]').length).toBeGreaterThan(0)
 })
 
-it('zooms with the controls and fits a double-clicked stage', () => {
+it('zooms with the controls and selects a double-clicked stage without zooming', () => {
   const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
   const inner = container.querySelector('div[class*="canvasInner"]') as HTMLElement
   expect(inner.style.transform).toContain('scale(1)')
@@ -95,7 +95,8 @@ it('zooms with the controls and fits a double-clicked stage', () => {
   expect(inner.style.transform).toContain('scale(1)')
   const bar = container.querySelector('[data-stage="final"] rect')
   fireEvent.doubleClick(bar!)
-  expect(inner.style.transform).toContain('scale(1.8)')
+  expect(inner.style.transform).toContain('scale(1)')
+  expect(container.querySelector('aside')?.textContent).toContain(en.final)
 })
 
 it('pans the canvas from the background and ignores node and control presses', () => {
