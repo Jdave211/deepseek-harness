@@ -656,7 +656,11 @@
   margin: 0 0 8px;
 }
 
-.sessionPartitions [role='tab'] {
+.sessionPartitions[data-icon-mode] {
+  align-self: flex-start;
+}
+
+.sessionPartitions:not([data-icon-mode]) [role='tab'] {
   min-width: 0;
   padding-inline: 4px;
 }

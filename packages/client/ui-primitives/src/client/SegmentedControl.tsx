@@ -84,6 +84,7 @@ export function SegmentedControl<Value extends string>({
 }) {
   const list = useRef<HTMLDivElement>(null)
   const selected = options.findIndex(option => option.value === value)
+  const iconMode = options.some(option => option.icon !== undefined)
 
   // A walk key reports the next value and the owner re-renders with it; the
   // keyboard then follows the selection so the roving tabindex stays usable.
@@ -112,10 +113,11 @@ export function SegmentedControl<Value extends string>({
       ref={list}
       role="tablist"
       aria-label={label}
-      className={clsx(css.control, className)}
+      data-icon-mode={iconMode || undefined}
+      className={clsx(css.control, iconMode && css.iconMode, className)}
       style={indicator}
     >
-      <span aria-hidden="true" className={css.indicator} />
+      {iconMode ? null : <span aria-hidden="true" className={css.indicator} />}
       {options.map((option) => {
         const active = option.value === value
         return (
@@ -130,7 +132,7 @@ export function SegmentedControl<Value extends string>({
             disabled={disabled || option.disabled === true}
             aria-label={option.label}
             title={option.title ?? (option.icon !== undefined && !active ? option.label : undefined)}
-            className={css.tab}
+            className={clsx(css.tab, option.icon !== undefined && !active && css.iconTab)}
             onClick={() => { if (!active) onChange(option.value) }}
             onKeyDown={onKeyDown}
           >

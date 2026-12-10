@@ -19,6 +19,23 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+.iconMode {
+  display: inline-flex;
+}
+
+.iconMode .tab {
+  padding: 0 12px;
+}
+
+.iconMode .iconTab {
+  padding: 0 9px;
+}
+
+.iconMode .tab[aria-selected='true'] {
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
 .indicator {
   position: absolute;
   top: 4px;

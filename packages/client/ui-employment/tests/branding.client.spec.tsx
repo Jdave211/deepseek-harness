@@ -29,6 +29,13 @@ it('shows deployment identity in the real slot renderer and removes it on unload
     expect(screen.getAllByText('E')).toHaveLength(2)
     await fiber.dispose()
     expect(screen.queryByText('Employment')).toBeNull()
+    const phraseFiber = await runtime.mount({ apply, inject: [...inject] }, syncedConfig({
+      productName: 'the harness for your jobs', monogram: '',
+    }))
+    runtime.renderRoot()
+    expect(screen.getAllByText('the harness for your jobs').length).toBeGreaterThan(0)
+    expect(screen.queryByText('E')).toBeNull()
+    await phraseFiber.dispose()
   } finally {
     cleanup()
     await runtime.dispose()

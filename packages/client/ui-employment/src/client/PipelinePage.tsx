@@ -89,7 +89,8 @@ export function PipelinePage({ close, t }: Props) {
           </p>
         </div>
         {selectedApplications.length === 0 ? <p className={css.hint}>{t('emptySelection')}</p>
-          : <ul className={css.applicationList}>
+          : <ul className={css.applicationList} tabIndex={0}
+            onWheel={(event) => { event.currentTarget.scrollLeft += event.deltaY }}>
             {selectedApplications.map(application => <li key={application.id} className={css.application} data-application>
               <CompanyLogo company={application.company} domain={application.domain} />
               <span className={css.applicationText}>

@@ -2917,6 +2917,15 @@ describe('preset partitions', () => {
     expect(screen.getByText('Interview session')).toBeTruthy()
   })
 
+  it('seats the pipeline contribution above the Sessions header', () => {
+    mount({ useSessionPartitions: hook([]), useSessions: hook(sessionState([])) })
+    const seat = document.querySelector('[data-sidebar-pipeline-seat]')
+    const header = document.querySelector('[data-sidebar-workspace-header]')
+    expect(seat).not.toBeNull()
+    expect(header).not.toBeNull()
+    expect(seat!.compareDocumentPosition(header!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('draws unselected partitions as icons and keeps the selected partition named', () => {
     const iconPartitions = [
       { preset: 'apply', label: 'Apply', icon: 'document' as const },

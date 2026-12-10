@@ -171,6 +171,7 @@ export function PipelineChart({ applications, width, height, compact = false, se
   const nodeWidth = compact ? COMPACT_NODE_WIDTH : NODE_WIDTH
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
   const [hovered, setHovered] = useState<PipelineStage | null>(null)
+  const [hoveredLink, setHoveredLink] = useState<{ source: PipelineStage; target: PipelineStage } | null>(null)
   const drag = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number } | null>(null)
 
   const zoomBy = (factor: number): void => {
@@ -199,6 +200,9 @@ export function PipelineChart({ applications, width, height, compact = false, se
   }
 
   const linkOpacity = (link: FlowLink): number => {
+    if (hoveredLink !== null) {
+      return link.source.id === hoveredLink.source && link.target.id === hoveredLink.target ? 0.78 : 0.07
+    }
     if (hovered !== null) {
       return link.source.id === hovered || link.target.id === hovered ? 0.6 : 0.08
     }
@@ -218,9 +222,13 @@ export function PipelineChart({ applications, width, height, compact = false, se
     <g>
       {data.links.map(link => <path
         key={`${link.source.id}-${link.target.id}`}
+        data-link={`${link.source.id}-${link.target.id}`}
         d={ribbon(link, nodeWidth)}
         fill={STAGES[link.source.id].color}
         opacity={linkOpacity(link)}
+        onPointerEnter={() => { setHoveredLink({ source: link.source.id, target: link.target.id }) }}
+        onPointerLeave={() => { setHoveredLink(null) }}
+        onDoubleClick={() => { zoomTo(link.target) }}
       />)}
     </g>
     {data.nodes.map((node) => {
@@ -229,12 +237,16 @@ export function PipelineChart({ applications, width, height, compact = false, se
       const value = String(node.value)
       const lines = compact ? [] : labelLines(name, value)
       const labelX = onLeft ? node.x - 10 : node.x + nodeWidth + 8
+      const endpoint = hoveredLink !== null && (node.id === hoveredLink.source || node.id === hoveredLink.target)
+      const emphasized = endpoint || hovered === node.id
+      const dimmed = hoveredLink !== null ? !endpoint : hovered !== null && hovered !== node.id
       return <g
         key={node.id}
         data-stage={node.id}
         data-selected={selected === node.id || undefined}
-        opacity={hovered !== null && hovered !== node.id ? 0.45 : 1}
-        onPointerEnter={() => { setHovered(node.id) }}
+        data-emphasized={emphasized || undefined}
+        opacity={dimmed ? 0.45 : 1}
+        onPointerEnter={() => { setHovered(node.id); setHoveredLink(null) }}
         onPointerLeave={() => { setHovered(null) }}
         onClick={() => { select(node) }}
         onDoubleClick={() => { zoomTo(node) }}
@@ -253,7 +265,7 @@ export function PipelineChart({ applications, width, height, compact = false, se
           y={onLeft ? node.y + node.height / 2 : node.y + 4}
           textAnchor={onLeft ? 'end' : 'start'}
           dominantBaseline={onLeft ? 'central' : 'hanging'}
-          className={css.flowLabel}
+          className={emphasized ? `${css.flowLabel} ${css.flowLabelActive}` : css.flowLabel}
         >
           {lines.map((line, index) => <tspan key={`${node.id}-${line}`} x={labelX} dy={index === 0 ? 0 : 17}>
             {line}{index === lines.length - 1 ? <tspan className={css.flowValue}> · {value}</tspan> : null}

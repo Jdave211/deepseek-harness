@@ -1306,6 +1306,7 @@ export function WorkspaceBrowser({
   const closePicker = useCallback((): void => { closeAddWorkspace() }, [closeAddWorkspace])
   return (
     <div className={clsx(css.root, !wide && css.rail)}>
+      {wide && <div className={css.pipelineSeat} data-sidebar-pipeline-seat="">{renderSlot('sidebar.workspaces.pipeline', {})}</div>}
       <div className={clsx(css.sectionHeader, wide && searchSpacingMotionEnabled && css.searchSpacingMotion)} data-sidebar-workspace-header="">
         {wide && (
           <span className={clsx(css.sectionLabel, css.wide, searchExpanded && css.sectionLabelHidden)}>
@@ -1417,8 +1418,6 @@ export function WorkspaceBrowser({
           onClose={closePicker}
         />
       </div>
-
-      {wide && <div className={css.pipelineSeat}>{renderSlot('sidebar.workspaces.pipeline', {})}</div>}
 
       {wide && partition !== undefined && (
         <SegmentedControl id="session-partition" value={partition}

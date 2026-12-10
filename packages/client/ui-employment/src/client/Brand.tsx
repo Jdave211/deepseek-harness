@@ -10,6 +10,7 @@ export interface BrandInjected {
 /** Render the configured mark at the size requested by its existing host. */
 export function EmploymentMark({ size, useMonogram }: PropsRuntime<'sidebar.brand.mark'> & InjectFace<BrandInjected>) {
   const mark = useMonogram(value => value)
+  if (mark === undefined || mark.trim() === '') return null
   return <span aria-hidden="true" style={{ display: 'inline-grid', placeItems: 'center', width: size, height: size,
     fontSize: size, lineHeight: 1, fontWeight: 500 }}>{mark}</span>
 }

@@ -126,3 +126,22 @@ it('highlights a hovered stage and selects it on click', () => {
   fireEvent.click(bar)
   expect(container.querySelector('aside')?.textContent).toContain(en.initial)
 })
+
+it('emphasizes ribbon endpoints and focuses the reached stage', () => {
+  const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
+  const ribbon = container.querySelector('[data-link="applied-replied"]') as Element
+  fireEvent.pointerEnter(ribbon)
+  expect(container.querySelector('[data-stage="applied"]')?.getAttribute('data-emphasized')).toBe('true')
+  expect(container.querySelector('[data-stage="replied"]')?.getAttribute('data-emphasized')).toBe('true')
+  expect(container.querySelector('[data-stage="no-reply"]')?.getAttribute('data-emphasized')).toBeNull()
+  fireEvent.pointerLeave(ribbon)
+  fireEvent.doubleClick(ribbon)
+  expect(container.querySelector('aside')?.textContent).toContain(en.replied)
+})
+
+it('scrolls the application rail with the wheel', () => {
+  const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
+  const list = container.querySelector('aside ul') as HTMLElement
+  fireEvent.wheel(list, { deltaY: 240 })
+  expect(list.scrollLeft).toBe(240)
+})
