@@ -44,22 +44,24 @@ it('opens with the camera off and requests no media on mount', () => {
   const media = navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
   expect(media.getUserMedia).not.toHaveBeenCalled()
   expect(screen.getAllByText(en.cameraOff).length).toBeGreaterThan(0)
-  expect(view.container.textContent).toContain(en.startVoice)
+  expect(view.container.textContent).toContain(en.joinNow)
 })
 
 it('turns the preview on and hands video mode to capture', async () => {
   const { start } = room()
   const media = navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
   fireEvent.click(screen.getByRole('button', { name: en.camera }))
-  await waitFor(() => { expect(screen.getByRole('button', { name: en.startVideo })).toBeTruthy() })
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
+  })
   expect(media.getUserMedia).toHaveBeenCalledWith({ video: true })
-  fireEvent.click(screen.getByRole('button', { name: en.startVideo }))
+  fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Video interview', 'video', { muted: false })
 })
 
 it('starts voice mode without the camera', () => {
   const { start } = room()
-  fireEvent.click(screen.getByRole('button', { name: en.startVoice }))
+  fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Voice interview', 'audio', { muted: false })
 })
 
@@ -69,7 +71,7 @@ it('reports denied camera access and stays on voice', async () => {
   room()
   fireEvent.click(screen.getByRole('button', { name: en.camera }))
   await waitFor(() => { expect(screen.getAllByText(en.cameraDenied).length).toBeGreaterThan(0) })
-  expect(screen.getByRole('button', { name: en.startVoice })).toBeTruthy()
+  expect(screen.getByRole('button', { name: en.joinNow })).toBeTruthy()
 })
 
 it('renders the conversation rail in a session room', () => {

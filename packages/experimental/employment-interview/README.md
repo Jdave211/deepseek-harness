@@ -30,8 +30,9 @@ The [Employment bundle](../../bundle/employment/README.md) installs this private
 | Control | Effect |
 | --- | --- |
 | Camera | Starts a camera preview without opening the microphone. Video mode costs more because video uses a vision-capable Session model. |
-| Microphone and camera selects | Choose the input device before starting. The default option follows the operating system. |
-| Start voice / Start video | Starts capture in the selected mode and streams one-second chunks to Main. |
+| Microphone, speaker, camera and background picks | Choose the input or output device before starting. The default option follows the operating system. Backgrounds affect the camera-off tile only. |
+| Join now | Starts capture in the current mode and streams one-second chunks to Main. |
+| Other ways to join | Starts with voice only, turns the camera on, or reloads the device lists. |
 | Stop and save | Finishes the file, records its duration and hash, and lists it in the Session panel and Plugins. |
 | Play | Reads the stored container back into the browser and plays it. |
 | Transcribe | Converts the recording to 16 kHz mono WAV, transcribes it locally, and stores the timestamped transcript beside the audio. |
