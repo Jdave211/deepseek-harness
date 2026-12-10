@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-The Interviewing partition opens a practice room instead of the Apply home: one question, the local capture control, elapsed time and readiness. Recordings stay on this machine; a saved recording can be transcribed into timestamped segments and reviewed against a job listing in a new Interviewing session. The package adds no model tool.
+The Interviewing partition opens a camera-off pre-join room instead of the Apply home: one question, the local capture control, elapsed time and readiness. Turning the camera on starts a video interview; leaving it off starts voice-only practice. Both modes record locally, and a saved recording can be transcribed into timestamped segments and reviewed against a job listing in a new Interviewing session. The package adds no model tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -29,7 +29,9 @@ The [Employment bundle](../../bundle/employment/README.md) installs this private
 
 | Control | Effect |
 | --- | --- |
-| Record interview | Starts capture and streams one-second chunks to Main. |
+| Camera | Starts a camera preview without opening the microphone. Video mode costs more because it recommends a vision model. |
+| Microphone and camera selects | Choose the input device before starting. The default option follows the operating system. |
+| Start voice / Start video | Starts capture in the selected mode and streams one-second chunks to Main. |
 | Stop and save | Finishes the file, records its duration and hash, and lists it in the Session panel and Plugins. |
 | Play | Reads the stored container back into the browser and plays it. |
 | Transcribe | Converts the recording to 16 kHz mono WAV, transcribes it locally, and stores the timestamped transcript beside the audio. |
@@ -70,7 +72,7 @@ None; this package assembles no model requests.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Audio only; camera capture stays an explicit later opt-in.
+- Video mode records the local camera stream and recommends a vision-capable model, but there is no live video interviewer; the conversation still runs through the Session model.
 - Transcription needs the SenseVoice model download on first use and CPU inference near real time. There is no live transcription or live interviewer.
 - Segment boundaries come from the provider's VAD; a long unbroken answer stays one segment.
 - The debrief expects the job listing in the new session's conversation and asks for it when absent.
