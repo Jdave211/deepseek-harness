@@ -2,10 +2,8 @@
 /** Interview room: camera-off pre-join, preview toggle and start-mode handoff. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type { InterviewController, InterviewState } from '../src/client/controller.ts'
 import { InterviewRoom } from '../src/client/InterviewRoom.tsx'
-import { recommendedModels } from '../src/client/suggestions.ts'
 import { en } from '../src/client/locales.ts'
 
 const t = (key: keyof typeof en): string => en[key]
@@ -80,18 +78,4 @@ it('renders the conversation rail in a session room', () => {
     messages={[{ role: 'assistant', text: 'Tell me about yourself.' }]} t={t} />)
   expect(screen.getByText(en.chatRail)).toBeTruthy()
   expect(screen.getByText('Tell me about yourself.')).toBeTruthy()
-})
-
-it('recommends a live video model first and a live audio model first', () => {
-  expect(recommendedModels(undefined, 'video')[0]).toMatchObject({ name: 'Gemini Live', recommended: true })
-  expect(recommendedModels(undefined, 'audio')[0]).toMatchObject({ name: 'OpenAI Realtime audio', recommended: true })
-  const models = {
-    groups: [
-      { id: 'google', name: 'Google', models: [{ id: 'gemini-live', name: 'Gemini Live', description: 'real-time video and audio' }] },
-      { id: 'openai', name: 'OpenAI', models: [{ id: 'realtime', name: 'OpenAI Realtime audio', description: 'voice conversation' }] },
-      { id: 'text', name: 'Text only', models: [{ id: 'chat', name: 'Chat model', description: 'text' }] },
-    ],
-  } as unknown as ModelDirectoryState
-  expect(recommendedModels(models, 'video')[0]).toMatchObject({ name: 'Gemini Live', recommended: true })
-  expect(recommendedModels(models, 'audio')[0]).toMatchObject({ name: 'OpenAI Realtime audio', recommended: true })
 })

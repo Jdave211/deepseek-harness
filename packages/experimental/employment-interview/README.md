@@ -25,11 +25,11 @@ The Interviewing partition opens a camera-off pre-join room instead of the Apply
 <a id="use-this-package"></a>
 ## Use this package
 
-The [Employment bundle](../../bundle/employment/README.md) installs this private package. Start the deployment with `pnpm run dev:employment`, select Interviewing, then use the record control in the rehearsal card or the composer dock. Grant microphone access when the operating system asks.
+The [Employment bundle](../../bundle/employment/README.md) installs this private package. Start the deployment with `pnpm run dev:employment`, select Interviewing, then use the camera-off room: turn the camera on for video or start voice directly. Grant microphone and camera access when the operating system asks.
 
 | Control | Effect |
 | --- | --- |
-| Camera | Starts a camera preview without opening the microphone. Video mode costs more because it recommends a vision model. |
+| Camera | Starts a camera preview without opening the microphone. Video mode costs more because video uses a vision-capable Session model. |
 | Microphone and camera selects | Choose the input device before starting. The default option follows the operating system. |
 | Start voice / Start video | Starts capture in the selected mode and streams one-second chunks to Main. |
 | Stop and save | Finishes the file, records its duration and hash, and lists it in the Session panel and Plugins. |
@@ -72,7 +72,7 @@ None; this package assembles no model requests.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Video mode records the local camera stream and recommends a vision-capable model, but there is no live video interviewer; the conversation still runs through the Session model.
+- Video mode records the local camera stream; the conversation still runs through the Session model selected in the composer, and there is no live video interviewer.
 - Transcription needs the SenseVoice model download on first use and CPU inference near real time. There is no live transcription or live interviewer.
 - Segment boundaries come from the provider's VAD; a long unbroken answer stays one segment.
 - The debrief expects the job listing in the new session's conversation and asks for it when absent.

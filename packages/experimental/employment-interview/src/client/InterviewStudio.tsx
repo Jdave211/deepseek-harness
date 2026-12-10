@@ -1,7 +1,6 @@
 /** Interviewing Session surface: the camera-off room with the conversation as a sidebar. */
 import { useMemo } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type { ChatNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InterviewController, InterviewState } from './controller.ts'
@@ -10,11 +9,7 @@ import { InterviewRoom, type RoomMessage } from './InterviewRoom.tsx'
 /** Dependencies injected by the client registration. */
 export interface InterviewStudioInjected {
   readonly controller: InterviewController
-  readonly chooseModel: (provider: string, model: string) => void
-  readonly hooks: {
-    readonly interview: HostObservable<InterviewState>
-    readonly models: HostObservable<ModelDirectoryState>
-  }
+  readonly hooks: { readonly interview: HostObservable<InterviewState> }
 }
 
 type Props = PropsRuntime<'conversation.view'> & PropsLocale<'employment.interview'> & InjectFace<InterviewStudioInjected>
@@ -37,21 +32,12 @@ function transcript(chat: { readonly order: readonly string[]; readonly nodes: {
 }
 
 /**
- * Render the Interviewing studio: the camera-off pre-join room, model choices and conversation rail.
- * @param props - Session view props plus the capture and model faces.
+ * Render the Interviewing studio: the camera-off room and conversation rail.
+ * @param props - Session view props plus the capture face.
  */
-export function InterviewStudio({ controller, chooseModel, useInterview, useModels, useChat, t }: Props) {
+export function InterviewStudio({ controller, useInterview, useChat, t }: Props) {
   const state = useInterview(value => value)
-  const models = useModels(value => value)
   const chat = useChat(value => value)
   const messages = useMemo(() => transcript(chat), [chat])
-  return <InterviewRoom
-    controller={controller}
-    state={state}
-    models={models}
-    chooseModel={chooseModel}
-    messages={messages}
-    variant="session"
-    t={t}
-  />
+  return <InterviewRoom controller={controller} state={state} messages={messages} variant="session" t={t} />
 }

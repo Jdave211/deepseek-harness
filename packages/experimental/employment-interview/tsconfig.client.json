@@ -39,9 +39,6 @@
       "path": "../../client/ui-workspace/tsconfig.client.json"
     },
     {
-      "path": "../../client/ui-model-selection"
-    },
-    {
       "path": "../../client/ui-chat/tsconfig.client.json"
     },
     {

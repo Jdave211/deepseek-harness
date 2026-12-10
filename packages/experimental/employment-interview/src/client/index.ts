@@ -7,7 +7,6 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { InterviewDesktopBridge } from '../types.ts'
@@ -24,7 +23,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'employment.interview': InterviewLocaleKey }
 }
 
-export const inject = ['slots', 'locale', 'remote', 'uiConversation', 'modelDirectories', 'sessions']
+export const inject = ['slots', 'locale', 'remote', 'uiConversation', 'sessions']
 
 /**
  * Register the practice room, capture controls, recording library and the speech Remote they call.
@@ -86,14 +85,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     name: 'conversation.view', id: 'interview', order: -10,
     label: () => ctx.locale.bind('employment.interview')('studioTitle'),
     locale: 'employment.interview',
-    inject: (sessionId) => {
-      const directory = ctx.modelDirectories.directoryFor(sessionId)
-      return {
-        controller,
-        chooseModel: (provider, model) => { void directory.select({ provider, model }) },
-        hooks: { interview: controller.state, models: directory.store },
-      }
-    },
+    inject: () => ({
+      controller,
+      hooks: { interview: controller.state },
+    }),
   }, InterviewStudio))
   // Select the studio once per Interviewing Session instead of forcing it back
   // when the user later chooses Chat.
