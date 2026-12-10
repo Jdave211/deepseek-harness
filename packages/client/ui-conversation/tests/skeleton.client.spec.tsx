@@ -439,7 +439,7 @@ describe('Hero chrome', () => {
     const renderSlot = vi.fn<(key: string, owner: object, opts?: { fallback?: ReactNode }) => ReactNode>(() => null)
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
     expect(view.getByText('Your next role')).toBeTruthy()
-    expect(view.getByText('Employment')).toBeTruthy()
+    expect(view.getByText('DeepSeek Harness')).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledOnce()
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
     // The occupant receives only the requested edge; it styles its own mark.
@@ -451,7 +451,7 @@ describe('Hero chrome', () => {
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={(() => null) as never} headline="Review demo #42" />)
     expect(view.getByText('Review demo #42')).toBeTruthy()
     expect(view.queryByText('Your next role')).toBeNull()
-    expect(view.queryByText('Employment')).toBeNull()
+    expect(view.queryByText('DeepSeek Harness')).toBeNull()
   })
 })
 
@@ -620,7 +620,7 @@ describe('ConversationRoot resident composer', () => {
     expect(b.headerFactory).not.toHaveBeenCalled()
     expect(b.slotCalls).not.toContain('conversation.session.header.actions')
     expect(b.view.getByText('下一份工作')).toBeTruthy()
-    expect(b.view.getByText('Employment')).toBeTruthy()
+    expect(b.view.getByText('DeepSeek Harness')).toBeTruthy()
     expect(b.view.queryByTestId('view-chat')).toBeNull()
     // The same machine-backed textarea is live in the hero, and the
     // persistence mirror stays bound (ConversationSession mounts chrome-hidden

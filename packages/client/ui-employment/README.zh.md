@@ -35,7 +35,7 @@ Employment 组合包挂载此插件并禁用上游装饰。已验证的配置为
 
 | 字段 | 默认值 | 含义 |
 | --- | --- | --- |
-| `productName` | `Employment` | 侧栏中的应用名称。 |
+| `productName` | `Employment` | 侧栏应用名称、客户端字典中的 `{productName}` 与 `{productShortName}` 词条，以及启动器导出 `DSH_PRODUCT_NAME` 时的桌面外壳名称。 |
 | `monogram` | `E` | 侧栏与对话首页的文字标记。 |
 
 <a id="understand-the-implementation"></a>
@@ -44,7 +44,7 @@ Employment 组合包挂载此插件并禁用上游装饰。已验证的配置为
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-同步配置为现有品牌槽位提供实时值。槽位注册管理其生命周期；插件卸载会移除所有填充。现有布局独立管理文档标题。参见[浏览器注册](src/client/index.ts)与[组合测试](tests/branding.client.spec.tsx)。
+同步配置为现有品牌槽位提供实时值。插件还通过 `ctx.locale.provideTerms` 提供 `productName` 与 `productShortName`，让每个功能字典都能命名该部署而无需硬编码；内置语言默认值保证未加载此插件的组合仍显示上游文案。槽位与词条注册管理各自的生命周期，插件卸载会同时移除两者。桌面启动器通过 `DSH_PRODUCT_NAME` 同步 Electron 自有菜单的名称，Employment 连接器则将其用作 MCP OAuth 客户端名称。参见[浏览器注册](src/client/index.ts)与[组合测试](tests/branding.client.spec.tsx)。
 
 </details>
 

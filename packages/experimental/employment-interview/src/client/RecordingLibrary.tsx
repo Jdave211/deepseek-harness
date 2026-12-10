@@ -34,18 +34,24 @@ function EntryRow({ entry, controller, t, transcribing }: {
   const [url, setUrl] = useState<string | undefined>(undefined)
   useEffect(() => () => { if (url !== undefined) URL.revokeObjectURL(url) }, [url])
   const busy = transcribing === entry.id
+  const playback = url === undefined
+    ? <Button onClick={() => { void controller.playback(entry.id).then((blob) => { if (blob !== undefined) setUrl(URL.createObjectURL(blob)) }) }}>{t('play')}</Button>
+    : <audio controls autoPlay src={url} aria-label={entry.title} />
+  const transcribeLabel = busy ? t('transcribing') : t('transcribe')
+  const transcript = entry.transcript === undefined
+    ? <Button disabled={busy || transcribing !== undefined} onClick={() => { void controller.transcribe(entry.id) }}>
+      {transcribeLabel}</Button>
+    : <Button onClick={() => { controller.debrief(entry) }}>{t('debrief')}</Button>
+  const transcriptSummary = entry.transcript === undefined
+    ? t('transcriptMissing')
+    : t('transcriptReady', { count: entry.transcript.segments.length })
   return <div className={css.row}>
     <span><strong>{entry.title}</strong>
       <small>{new Date(entry.createdAt).toLocaleString()} · {duration(entry.durationMs)} · {size(entry.bytes)}</small>
-      <small>{entry.transcript === undefined ? t('transcriptMissing') : t('transcriptReady', { count: entry.transcript.segments.length })}</small></span>
+      <small>{transcriptSummary}</small></span>
     <span className={css.actions}>
-      {url === undefined
-        ? <Button onClick={() => { void controller.playback(entry.id).then((blob) => { if (blob !== undefined) setUrl(URL.createObjectURL(blob)) }) }}>{t('play')}</Button>
-        : <audio controls autoPlay src={url} aria-label={entry.title} />}
-      {entry.transcript === undefined
-        ? <Button disabled={busy || transcribing !== undefined} onClick={() => { void controller.transcribe(entry.id) }}>
-          {busy ? t('transcribing') : t('transcribe')}</Button>
-        : <Button onClick={() => { controller.debrief(entry) }}>{t('debrief')}</Button>}
+      {playback}
+      {transcript}
       <Button onClick={() => { void controller.remove(entry.id) }}>{t('delete')}</Button>
     </span>
   </div>

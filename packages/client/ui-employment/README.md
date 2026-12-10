@@ -35,7 +35,7 @@ The Employment bundle mounts this plugin and disables the upstream artwork. Its 
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `productName` | `Employment` | Sidebar application name. |
+| `productName` | `Employment` | Sidebar application name, the client dictionaries' `{productName}` and `{productShortName}` terms, and the desktop shell name when the launcher exports `DSH_PRODUCT_NAME`. |
 | `monogram` | `E` | Text mark in the sidebar and conversation hero. |
 
 <a id="understand-the-implementation"></a>
@@ -44,7 +44,7 @@ The Employment bundle mounts this plugin and disables the upstream artwork. Its 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-Synced configuration supplies live values to the existing brand slots. Slot registration owns their lifetime; plugin disposal removes all occupants. The existing layout owns the document title independently. See [browser registration](src/client/index.ts) and the [composition test](tests/branding.client.spec.tsx).
+Synced configuration supplies live values to the existing brand slots. The plugin also provides `productName` and `productShortName` through `ctx.locale.provideTerms`, so every feature dictionary can name the deployment without hardcoding it; the built-in locale defaults keep upstream text for compositions without this plugin. Slot and term registrations own their lifetimes, and plugin disposal removes both. The desktop launcher mirrors the name through `DSH_PRODUCT_NAME` for Electron-owned menus, while Employment connectors pass it as the MCP OAuth client name. See [browser registration](src/client/index.ts) and the [composition test](tests/branding.client.spec.tsx).
 
 </details>
 

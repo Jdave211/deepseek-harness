@@ -20,19 +20,34 @@ import type { McpCloseResult, McpOAuthAttemptId, McpOAuthAttemptView } from './t
 const CLEANUP_FAILED = 'MCP OAuth cleanup failed'
 const CLEANUP_UNSETTLED = 'MCP OAuth cleanup did not settle'
 
-const CALLBACK_PAGE = (lines: readonly string[]): string => '<!doctype html><html><head><meta charset="utf-8">'
-  + '<meta name="viewport" content="width=device-width"><title>Employment</title>'
-  + '<style>body{font:15px/1.6 system-ui,sans-serif;max-width:32em;margin:20vh auto;padding:0 1em}</style></head><body>'
-  + lines.map(line => '<p>' + line + '</p>').join('') + '</body></html>'
-const CALLBACK_PAGES = {
-  received: CALLBACK_PAGE([
-    '已收到授权。可以关闭此页，回到 Employment 查看连接结果。',
-    'Authorization received. You can close this page and check the connection in Employment.',
-  ]),
-  incomplete: CALLBACK_PAGE([
-    '授权未完成。请回到 Employment 重试。',
-    'Authorization was not completed. Return to DSH to try again.',
-  ]),
+/** Escape one configured client name for insertion into the callback page. */
+function escapeHtml(value: string): string {
+  return value.replaceAll(/[&<>"']/gu, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character] ?? character)
+}
+
+/** Build one callback page for the configured client name. */
+function callbackPage(clientName: string, lines: readonly string[]): string {
+  return '<!doctype html><html><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width"><title>' + clientName + '</title>'
+    + '<style>body{font:15px/1.6 system-ui,sans-serif;max-width:32em;margin:20vh auto;padding:0 1em}</style></head><body>'
+    + lines.map(line => '<p>' + line + '</p>').join('') + '</body></html>'
+}
+
+/** Callback copy in the deployment's product name. */
+function callbackPages(clientName: string): { readonly received: string; readonly incomplete: string } {
+  const name = escapeHtml(clientName)
+  return {
+    received: callbackPage(name, [
+      `已收到授权。可以关闭此页，回到 ${name} 查看连接结果。`,
+      `Authorization received. You can close this page and check the connection in ${name}.`,
+    ]),
+    incomplete: callbackPage(name, [
+      `授权未完成。请回到 ${name} 重试。`,
+      `Authorization was not completed. Return to ${name} to try again.`,
+    ]),
+  }
 }
 
 interface Attempt {
@@ -190,6 +205,7 @@ export class McpOAuthAuthorization {
     let verifier: string | undefined
     let consumed = false
     const state = randomBytes(32).toString('base64url')
+    const pages = callbackPages(this.config.oauth.clientName)
     const path = '/mcp/oauth/callback/' + createHash('sha256').update(this.credentials.key).digest('hex')
     try {
       const redirectUri = webServer.getOrigin() + path
@@ -202,12 +218,12 @@ export class McpOAuthAuthorization {
           try { received = new URL(req.url ?? '/', `${redirect.protocol}//${req.headers.host ?? ''}`) }
           catch { await next(); return }
           if (received.origin !== redirect.origin || received.pathname !== redirect.pathname) { await next(); return }
-          const reply = (status: number, page: keyof typeof CALLBACK_PAGES = 'incomplete'): void => {
+          const reply = (status: number, page: keyof typeof pages = 'incomplete'): void => {
             res.writeHead(status, {
               'cache-control': 'no-store',
               'content-type': 'text/html; charset=utf-8',
               'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
-            }).end(CALLBACK_PAGES[page])
+            }).end(pages[page])
           }
           const parameters = received.searchParams
           const receivedState = parameters.get('state') ?? ''
@@ -254,7 +270,7 @@ export class McpOAuthAuthorization {
         challengeResponse = await fetch(serverUrl, { method: 'POST',
           headers: { ...resolved.headers, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize',
-            params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'Employment', version: '1' } } }),
+            params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: this.config.oauth.clientName, version: '1' } } }),
         })
       }
       const challenge = extractWWWAuthenticateParams(challengeResponse)
@@ -268,7 +284,7 @@ export class McpOAuthAuthorization {
       this.binding.remember(clientSecret)
       const provider: OAuthClientProvider = {
         redirectUrl: redirectUri,
-        clientMetadata: { client_name: 'Employment', redirect_uris: [redirectUri],
+        clientMetadata: { client_name: this.config.oauth.clientName, redirect_uris: [redirectUri],
           grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
           token_endpoint_auth_method: clientSecret === undefined ? 'none' : 'client_secret_post',
           ...this.config.oauth.scope === undefined ? {} : { scope: this.config.oauth.scope },

@@ -17,6 +17,7 @@ const child = spawn(process.execPath, [manager, 'run', script], {
   env: {
     ...process.env,
     DSH_HOME: home,
+    DSH_PRODUCT_NAME: process.env.DSH_PRODUCT_NAME ?? 'Employment',
     DSH_DESKTOP_ACCOUNT_ONBOARDING: '0',
     DSH_DESKTOP_USER_DATA_DIR: process.env.DSH_DESKTOP_USER_DATA_DIR ?? join(state, 'employment-browser'),
     DSH_DESKTOP_OPEN_DEVTOOLS: process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '0',

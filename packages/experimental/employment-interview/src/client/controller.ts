@@ -364,20 +364,16 @@ export class InterviewController {
   private publishSpeech(catalog: SpeechCatalog): void {
     const provider = catalog.providers.find(candidate => candidate.id === catalog.selection.providerId)
     const preparation = provider?.preparation
-    this.state.set({
-      ...this.state.getSnapshot(),
-      speech: {
-        phase: preparation?.phase ?? 'unavailable',
-        providerId: catalog.selection.providerId,
-        ...provider === undefined ? {} : { provider: provider.name },
-        ...preparation?.phase === 'downloading'
-          ? {
-            completedBytes: preparation.completedBytes,
-            ...preparation.totalBytes === undefined ? {} : { totalBytes: preparation.totalBytes },
-          }
-          : {},
-      },
-    })
+    let speech: InterviewSpeechState = {
+      phase: preparation?.phase ?? 'unavailable',
+      providerId: catalog.selection.providerId,
+      ...provider === undefined ? {} : { provider: provider.name },
+    }
+    if (preparation?.phase === 'downloading') {
+      speech = { ...speech, completedBytes: preparation.completedBytes }
+      if (preparation.totalBytes !== undefined) speech = { ...speech, totalBytes: preparation.totalBytes }
+    }
+    this.state.set({ ...this.state.getSnapshot(), speech })
   }
 
   private release(): void {

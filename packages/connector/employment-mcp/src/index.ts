@@ -14,6 +14,8 @@ export interface McpConnectorOptions {
   readonly url: string
   readonly clientId: string
   readonly scope: string
+  /** Product name the provider shows on consent and callback pages; this deployment's brand. */
+  readonly clientName?: string
   readonly toolLoading: 'eager' | 'on-demand'
   readonly apiKeyRef?: string
   readonly clientSecretRef?: string
@@ -52,12 +54,18 @@ export function connectorCopy(label: string): McpAccountCopy {
  */
 export function mountMcpConnector(ctx: Context, options: McpConnectorOptions): void {
   const apiKey = options.apiKeyRef !== undefined
+  const oauth: { credentialKey: string; clientName: string; clientId?: string; clientSecretRef?: string; scope?: string } = {
+    credentialKey: `mcp-client/${options.server}`,
+    clientName: options.clientName ?? 'Employment',
+  }
+  if (options.clientId !== '') oauth.clientId = options.clientId
+  if (options.clientSecretRef !== undefined && options.clientSecretRef !== '') oauth.clientSecretRef = options.clientSecretRef
+  if (options.scope !== '') oauth.scope = options.scope
+  const auth = apiKey
+    ? { headers: { 'x-api-key': '${credential:' + options.apiKeyRef + '}' } }
+    : { oauth }
   ctx.mcpManager.register(options.server, {
-    transport: 'streamable-http', url: options.url, toolLoading: options.toolLoading,
-    ...apiKey ? { headers: { 'x-api-key': '${credential:' + options.apiKeyRef + '}' } } : { oauth: { credentialKey: `mcp-client/${options.server}`,
-      ...options.clientId === '' ? {} : { clientId: options.clientId },
-      ...options.clientSecretRef === undefined || options.clientSecretRef === '' ? {} : { clientSecretRef: options.clientSecretRef },
-      ...options.scope === '' ? {} : { scope: options.scope } } },
+    transport: 'streamable-http', url: options.url, toolLoading: options.toolLoading, ...auth,
   })
   ctx.systemPrompt.section({ name: `employment-${options.server}`, order: ctx.systemPrompt.getSectionOrder('MCP_SERVERS'),
     text: `Tools named mcp__${options.server}__* belong to ${options.label}. If unavailable, connect ${options.label} in Plugins. Connection alone does not authorize sending mail, creating accounts, or inviting attendees.` })

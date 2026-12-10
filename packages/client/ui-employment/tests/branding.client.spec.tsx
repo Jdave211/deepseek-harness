@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest'
 import { screen, cleanup } from '@testing-library/react'
 import { SlotTestRuntime, syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
+import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -15,6 +16,7 @@ function Frame({ renderSlot }: FrameProps) {
 it('shows deployment identity in the real slot renderer and removes it on unload', async () => {
   const runtime = await SlotTestRuntime.create()
   try {
+    runtime.ctx.provide('locale', new LocaleRuntime(runtime.ctx))
     await runtime.root.declare({
       'sidebar.brand.name': { kind: 'single', scope: 'root' },
       'sidebar.brand.mark': { kind: 'single', scope: 'root' },

@@ -1,5 +1,5 @@
 import { SHIPPED_LOCALE_IDS } from '../../../scripts/shipped-locales.ts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { en, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale, ja, zh, es, fr, de, ru, pt } from '../src/locale.ts'
 
 describe('desktop locale dictionaries', () => {
@@ -12,17 +12,25 @@ describe('desktop locale dictionaries', () => {
   it('ships baseline and Japanese keys and falls back for unsupported languages', () => {
     expect(Object.keys(zh)).toEqual(Object.keys(en))
     expect(Object.keys(ja)).toEqual(Object.keys(en))
-    expect(resolveDesktopLocale('JA-jp')).toEqual({ id: 'ja', messages: ja })
-    expect(resolveDesktopLocale('zh-Hans-CN').messages).toEqual(zh)
-    expect(resolveDesktopLocale('en-US').messages).toEqual(en)
-    expect(resolveDesktopLocale('it-IT').messages).toEqual(en)
+    expect(resolveDesktopLocale('JA-jp')).toEqual(resolveDesktopLocale('ja'))
+    expect(resolveDesktopLocale('zh-Hans-CN')).toEqual(resolveDesktopLocale('zh'))
+    expect(resolveDesktopLocale('en-US')).toEqual(resolveDesktopLocale('en'))
+    expect(resolveDesktopLocale('it-IT')).toEqual(resolveDesktopLocale('en'))
+  })
+
+  it('fills the deployment product name from the launcher environment', () => {
+    vi.stubEnv('DSH_PRODUCT_NAME', 'Acme Careers')
+    expect(resolveDesktopLocale('en').messages.aboutProduct).toBe('Acme Careers')
+    expect(resolveDesktopLocale('zh').messages.aboutProduct).toBe('Acme Careers')
+    vi.unstubAllEnvs()
+    expect(resolveDesktopLocale('en').messages.aboutProduct).toBe('DeepSeek Harness')
   })
 
   it.each([
     ['es', 'es-MX', es], ['fr', 'fr-CA', fr], ['de', 'de-DE', de],
     ['ru', 'ru-RU', ru], ['pt', 'pt-BR', pt],
   ] as const)('resolves %s, preserves placeholders, and honors saved preferences', (id, tag, messages) => {
-    expect(resolveDesktopLocale(tag.toUpperCase())).toEqual({ id, messages })
+    expect(resolveDesktopLocale(tag.toUpperCase())).toEqual(resolveDesktopLocale(id))
     expect(resolveDesktopStartupLocale(id, ['zh-CN']).id).toBe(id)
     expect(resolveDesktopStartupLocale(null, ['it-IT', tag, 'en-US']).id).toBe(id)
     expect(Object.keys(messages)).toEqual(Object.keys(en))

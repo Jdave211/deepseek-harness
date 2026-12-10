@@ -31,12 +31,15 @@ export interface Config {
   url: string
   /** `on-demand` (default) keeps Notion's tools hidden from each agent until it loads them; `eager` sends all of them. */
   toolLoading: 'eager' | 'on-demand'
+  /** Product name Notion shows on consent and callback pages. */
+  clientName: string
 }
 
 /** Runtime configuration schema for the Notion plugin. */
 export const Config: z<Partial<Config>, Config> = z.object({
   url: z.string().default('https://mcp.notion.com/mcp'),
   toolLoading: z.union(['eager', 'on-demand']).default('on-demand'),
+  clientName: z.string().default('Employment'),
 })
 
 /**
@@ -50,7 +53,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.mcpManager.register(SERVER_NAME, {
     transport: 'streamable-http',
     url: config.url,
-    oauth: { credentialKey: CREDENTIAL_KEY },
+    oauth: { credentialKey: CREDENTIAL_KEY, clientName: config.clientName },
     toolLoading: config.toolLoading,
   })
   // Sections at one order sort by name, so `notion` follows every `mcp…` server section.

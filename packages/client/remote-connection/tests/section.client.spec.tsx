@@ -10,6 +10,7 @@ import { RemoteConnectionSection, type RemoteConnectionSectionProps } from '../s
 import type { RemoteConnectionState } from '../src/client/remote-connection-controller.ts'
 import type { LoginLinkState } from '../src/client/login-link-controller.ts'
 import type { RemoteLoginId } from '../src/types.ts'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en, zh } from '../src/client/locales.ts'
 import type {} from '../src/client/index.ts'
 import { PairingApproval } from '../src/client/pairing-approval.ts'
@@ -65,9 +66,10 @@ describe('Remote connection section', () => {
     expect(within(section).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent))
       .toEqual([copy.addressTitle, copy.qrTitle, copy['pairing.title']])
     expect(within(section).getAllByRole('region')).toHaveLength(3)
-    const description = within(section).getByText(copy.addressDescription)
+    const addressDescription = makeTranslate(copy)('addressDescription')
+    const description = within(section).getByText(addressDescription)
     for (const card of within(section).getAllByRole('region')) {
-      expect(within(card).queryByText(copy.addressDescription)).toBeNull()
+      expect(within(card).queryByText(addressDescription)).toBeNull()
       expect(description.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
   })

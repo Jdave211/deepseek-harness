@@ -32,16 +32,20 @@ export function RecordingControl({ controller, state, t }: RecordingControlProps
     const timer = setInterval(() => { setNow(Date.now()) }, 1000)
     return () => { clearInterval(timer) }
   }, [busy])
+  const idle = state.phase === 'idle'
+  const recordLabel = idle
+    ? <><IconMicrophoneOutlineRegular /><span>{t('record')}</span></>
+    : <span>{t('starting')}</span>
+  const action = state.phase === 'recording'
+    ? <><span className={css.timer} aria-live="off">{elapsed(state.startedAt, now)}</span>
+      <Button aria-label={t('stop')} onClick={() => { void controller.stop() }}><IconStopFillRegular /></Button></>
+    : <Button disabled={!idle} onClick={() => { void controller.start('') }}>{recordLabel}</Button>
+  const failure = state.failure === undefined
+    ? null
+    : <span className={css.failure} role="alert">{failureText(state.failure, t)}</span>
   return <div className={css.dock} role="group" aria-label={t('recording')}>
-    {state.phase === 'recording'
-      ? <><span className={css.timer} aria-live="off">{elapsed(state.startedAt, now)}</span>
-        <Button aria-label={t('stop')} onClick={() => { void controller.stop() }}><IconStopFillRegular /></Button></>
-      : <Button disabled={state.phase !== 'idle'} onClick={() => { void controller.start('') }}>
-        {state.phase === 'idle' ? <IconMicrophoneOutlineRegular /> : null}
-        <span>{state.phase === 'idle' ? t('record') : t('starting')}</span>
-      </Button>}
-    {state.failure === undefined ? null
-      : <span className={css.failure} role="alert">{failureText(state.failure, t)}</span>}
+    {action}
+    {failure}
   </div>
 }
 
