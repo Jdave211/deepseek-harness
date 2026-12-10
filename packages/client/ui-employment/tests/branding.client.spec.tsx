@@ -35,6 +35,7 @@ it('shows deployment identity in the real slot renderer and removes it on unload
     runtime.renderRoot()
     expect(screen.getAllByText('the harness for your jobs').length).toBeGreaterThan(0)
     expect(screen.queryByText('E')).toBeNull()
+    expect(document.querySelector('[data-stone-mark]')).not.toBeNull()
     await phraseFiber.dispose()
   } finally {
     cleanup()

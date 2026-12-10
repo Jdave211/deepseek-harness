@@ -215,7 +215,9 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
     {showVideo
       ? <video ref={videoRef} className={css.preview} muted autoPlay playsInline aria-label={t('camera')} />
       : <div className={css.previewPlaceholder}>
-        <span className={css.avatar}>{recording && kind === 'audio' ? <IconMicrophoneOutlineRegular size={34} /> : <IconUserOutlineRegular size={34} />}</span>
+        <span className={css.avatar}>
+          <span className={css.avatarCore}>{recording && kind === 'audio' ? <IconMicrophoneOutlineRegular size={34} /> : <IconUserOutlineRegular size={34} />}</span>
+        </span>
         <strong>{placeholder.title}</strong>
         {placeholder.hint === '' ? null : <span>{placeholder.hint}</span>}
       </div>}

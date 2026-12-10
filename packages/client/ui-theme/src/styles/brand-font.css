@@ -22,3 +22,12 @@
   font-display: swap;
   src: url(./montserrat-medium.woff2) format('woff2');
 }
+
+/* Inter; SIL Open Font License in Inter-OFL.txt. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(./inter-latin.woff2) format('woff2');
+}
