@@ -290,6 +290,10 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
 
   if (variant === 'home') {
     return <div className={css.meetRoom}>
+      <header className={css.meetHeader}>
+        <span className={css.meetMark}><IconScreenshotOutlineRegular size={16} /></span>
+        <span>{t('studioTitle')}</span>
+      </header>
       <div className={css.meetLeft}>{previewTile}{deviceBar}</div>
       <aside className={css.joinPanel}>
         <h2>{t('readyTitle')}</h2>

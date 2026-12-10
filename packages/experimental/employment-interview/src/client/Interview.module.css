@@ -22,6 +22,10 @@
 .practiceSidebar p { margin: 0; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
 .meetRoom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); gap: 24px; align-items: center;
   width: min(1080px, 100%); margin-inline: auto; padding: 24px 8px; box-sizing: border-box; }
+.meetHeader { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; color: var(--dsw-alias-label-primary);
+  font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.meetMark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
+  background: var(--dsw-alias-card-fill); color: var(--dsw-alias-label-primary); }
 .meetLeft { display: grid; gap: 12px; min-width: 0; }
 .previewTile { position: relative; width: 100%; aspect-ratio: 16 / 10; min-height: 300px; border-radius: 12px;
   background: var(--dsw-alias-card-fill); border: 1px solid var(--dsw-alias-separator); overflow: hidden; }
