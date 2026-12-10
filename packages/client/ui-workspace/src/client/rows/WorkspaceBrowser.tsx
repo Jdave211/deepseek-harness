@@ -988,6 +988,13 @@ export function WorkspaceBrowser({
   const configuredPartitions = useSessionPartitions(value => value)
   const partitions = configuredPartitions ?? []
   const savedPartition = useStore(state => state.partitionPreset)
+  // A partition switch is an interface switch: open that partition's blank
+  // Session (or its New Session home) instead of leaving another partition's
+  // active conversation on screen.
+  const selectPartition = useCallback((preset: string): void => {
+    actions.setPartitionPreset(preset)
+    startSession()
+  }, [actions, startSession])
   const partition = selectedPartition(partitions, savedPartition)
   const partitionOptions = partitions.map(item => ({ value: item.preset, label: item.label }))
   const storedWorkspaces = useWorkspaces(state => state.items)
@@ -1401,7 +1408,7 @@ export function WorkspaceBrowser({
 
       {wide && partition !== undefined && (
         <SegmentedControl id="session-partition" value={partition}
-          options={partitionOptions} onChange={actions.setPartitionPreset}
+          options={partitionOptions} onChange={selectPartition}
           label={t('section.sessions')} className={css.sessionPartitions} />
       )}
 

@@ -2903,6 +2903,9 @@ describe('preset partitions', () => {
     expect(screen.getByText('Application session')).toBeTruthy()
     expect(screen.queryByText('Outreach session')).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Outbound' }))
+    // Switching the partition opens that partition's Session instead of
+    // leaving the previous partition's conversation on screen.
+    expect(vi.mocked(browser.props.startSession)).toHaveBeenCalled()
     expect(screen.getByText('Outreach session')).toBeTruthy()
     expect(screen.queryByText('Application session')).toBeNull()
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Outbound' }), { key: 'ArrowRight' })
