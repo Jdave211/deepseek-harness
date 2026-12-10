@@ -256,6 +256,7 @@ export function PipelineChart({ applications, width, height, compact = false, se
           y={onLeft ? node.y + node.height / 2 : node.y + 4}
           textAnchor={onLeft ? 'end' : 'start'}
           dominantBaseline={onLeft ? 'central' : 'hanging'}
+          pointerEvents="none"
           className={emphasized ? `${css.flowLabel} ${css.flowLabelActive}` : css.flowLabel}
         >
           {lines.map((line, index) => <tspan key={`${node.id}-${line}`} x={labelX} dy={index === 0 ? 0 : 17}>

@@ -131,6 +131,12 @@ it('highlights a hovered stage and selects it on click', () => {
   expect(container.querySelector('aside')?.textContent).toContain(en.initial)
 })
 
+it('lets ribbon clicks pass through stage labels', () => {
+  const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
+  const label = container.querySelector('[data-stage="applied"] text') as SVGTextElement
+  expect(label.getAttribute('pointer-events')).toBe('none')
+})
+
 it('highlights a hovered ribbon and selects the stage it reaches', () => {
   const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
   const ribbon = container.querySelector('[data-link="applied-replied"]') as Element
