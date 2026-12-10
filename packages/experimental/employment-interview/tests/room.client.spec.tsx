@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-/** Interview room: camera-off pre-join, preview toggle and start-mode handoff. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+/** Interview room: Meet-style auto camera, join modes, backgrounds and the interviewer picker. */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { InterviewController, InterviewState } from '../src/client/controller.ts'
 import { InterviewRoom } from '../src/client/InterviewRoom.tsx'
@@ -26,6 +26,10 @@ function room(): {
   return { start, stop, view }
 }
 
+function media(): { getUserMedia: ReturnType<typeof vi.fn> } {
+  return navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
+}
+
 beforeEach(() => {
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
@@ -39,39 +43,103 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-it('opens with the camera off and requests no media on mount', () => {
+it('launches the camera preview when the room opens', async () => {
   const { view } = room()
-  const media = navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
-  expect(media.getUserMedia).not.toHaveBeenCalled()
-  expect(screen.getAllByText(en.cameraOff).length).toBeGreaterThan(0)
-  expect(view.container.textContent).toContain(en.joinNow)
-})
-
-it('turns the preview on and hands video mode to capture', async () => {
-  const { start } = room()
-  const media = navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
-  fireEvent.click(screen.getByRole('button', { name: en.camera }))
   await waitFor(() => {
     expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
   })
-  expect(media.getUserMedia).toHaveBeenCalledWith({ video: true })
+  expect(media().getUserMedia).toHaveBeenCalledWith({ video: true })
+  expect(view.container.textContent).toContain(en.joinNow)
+})
+
+it('hands video mode to capture after the preview starts', async () => {
+  const { start } = room()
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
+  })
   fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Video interview', 'video', { muted: false })
 })
 
-it('starts voice mode without the camera', () => {
+it('joins with voice after the camera is turned off', async () => {
   const { start } = room()
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
+  })
+  fireEvent.click(screen.getByRole('button', { name: en.camera }))
+  expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Voice interview', 'audio', { muted: false })
 })
 
-it('reports denied camera access and stays on voice', async () => {
-  const media = navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
-  media.getUserMedia.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
-  room()
-  fireEvent.click(screen.getByRole('button', { name: en.camera }))
+it('keeps the studio template and joins with voice when camera access is denied', async () => {
+  media().getUserMedia.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+  const { start, view } = room()
   await waitFor(() => { expect(screen.getAllByText(en.cameraDenied).length).toBeGreaterThan(0) })
-  expect(screen.getByRole('button', { name: en.joinNow })).toBeTruthy()
+  expect(view.container.querySelector('[data-background="studio"]')).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
+  expect(start).toHaveBeenCalledWith('Voice interview', 'audio', { muted: false })
+})
+
+it('retries the camera from the studio template after a denial', async () => {
+  media().getUserMedia.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+  room()
+  await waitFor(() => { expect(screen.getAllByText(en.cameraDenied).length).toBeGreaterThan(0) })
+  fireEvent.click(screen.getByRole('button', { name: en.tryCamera }))
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
+  })
+  expect(media().getUserMedia).toHaveBeenCalledTimes(2)
+})
+
+it('adds an interviewer, links an interview application and removes the interviewer', async () => {
+  const { start, view } = room()
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: en.addInterviewer }))
+  const picker = screen.getByRole('dialog', { name: en.addInterviewerTitle })
+  fireEvent.click(within(picker).getByRole('radio', { name: /Daniel Okafor/ }))
+  fireEvent.click(within(picker).getByRole('radio', { name: /Stripe/ }))
+  fireEvent.click(within(picker).getByRole('button', { name: en.addInterviewerConfirm }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  expect(view.container.textContent).toContain('Daniel Okafor')
+  expect(view.container.textContent).toContain('Stripe')
+  expect(view.container.textContent).toContain('Product Engineer')
+  fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
+  expect(start).toHaveBeenCalledWith('Daniel Okafor · Product Engineer at Stripe', 'video', { muted: false })
+
+  fireEvent.click(screen.getByRole('button', { name: en.changeInterviewer }))
+  const editor = screen.getByRole('dialog', { name: en.addInterviewerTitle })
+  expect(within(editor).getByRole('button', { name: en.saveInterviewerConfirm })).toBeTruthy()
+  fireEvent.click(within(editor).getByRole('radio', { name: /Priya Raman/ }))
+  fireEvent.click(within(editor).getByRole('radio', { name: /Supabase/ }))
+  fireEvent.click(within(editor).getByRole('radio', { name: new RegExp(en.noJobOption) }))
+  fireEvent.click(within(editor).getByRole('button', { name: en.saveInterviewerConfirm }))
+  expect(view.container.textContent).toContain('Priya Raman')
+  expect(view.container.textContent).toContain(en.noApplication)
+
+  fireEvent.click(screen.getByRole('button', { name: en.removeInterviewer }))
+  expect(screen.getByRole('button', { name: en.addInterviewer })).toBeTruthy()
+})
+
+it('switches the camera-off template background', async () => {
+  const { view } = room()
+  const tile = (): Element | null => view.container.querySelector('[data-background]')
+  expect(tile()?.getAttribute('data-background')).toBe('studio')
+  fireEvent.click(screen.getByText(en.backgrounds))
+  const choices = [
+    [en.backgroundNone, 'none'],
+    [en.backgroundSoft, 'soft'],
+    [en.backgroundGrid, 'grid'],
+    [en.backgroundStudio, 'studio'],
+  ] as const
+  for (const [label, value] of choices) {
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    expect(tile()?.getAttribute('data-background')).toBe(value)
+  }
 })
 
 it('renders the conversation rail in a session room', () => {

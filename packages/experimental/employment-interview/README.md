@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-The Interviewing partition opens a camera-off pre-join room instead of the Apply home: one question, the local capture control, elapsed time and readiness. Turning the camera on starts a video interview; leaving it off starts voice-only practice. Both modes record locally, and a saved recording can be transcribed into timestamped segments and reviewed against a job listing in a new Interviewing session. The package adds no model tool.
+The Interviewing partition opens a Meet-style pre-join room instead of the Apply home. It launches the camera preview on open, shares its device picks, falls back to a studio template, and can add a video or voice interviewer linked to an applied job, suggesting applications already in interview. Camera on starts video; camera off starts voice-only practice. Both record locally, and a saved recording can be transcribed into timestamped segments and reviewed against a job listing in a new Interviewing session. The package adds no model tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -25,13 +25,14 @@ The Interviewing partition opens a camera-off pre-join room instead of the Apply
 <a id="use-this-package"></a>
 ## Use this package
 
-The [Employment bundle](../../bundle/employment/README.md) installs this private package. Start the deployment with `pnpm run dev:employment`, select Interviewing, then use the camera-off room: turn the camera on for video or start voice directly. Grant microphone and camera access when the operating system asks.
+The [Employment bundle](../../bundle/employment/README.md) installs this private package. Start the deployment with `pnpm run dev:employment`, select Interviewing, then use the pre-join room: the camera preview starts immediately, and the mic, speaker, camera and background picks sit under the preview. Grant microphone and camera access when the operating system asks.
 
 | Control | Effect |
 | --- | --- |
-| Camera | Starts a camera preview without opening the microphone. Video mode costs more because video uses a vision-capable Session model. |
-| Microphone, speaker, camera and background picks | Choose the input or output device before starting. The default option follows the operating system. Backgrounds affect the camera-off tile only. |
-| Join now | Starts capture in the current mode and streams one-second chunks to Main. |
+| Camera | Launches the preview when the room opens and returns to the same preview after a call. Turning it off keeps voice practice; video mode costs more because video uses a vision-capable Session model. |
+| Microphone, speaker, camera and background picks | Choose the input or output device before starting. The default option follows the operating system. The studio template, soft gradient, grid and no-background options affect the camera-off tile only. |
+| Add an interviewer | Adds a video or voice interview agent to the call and links one applied job. Suggested applications are the ones already moved to an initial, take-home, final or offer stage. |
+| Join now | Starts capture in the current mode and streams one-second chunks to Main. The recording title names the linked interviewer and job. |
 | Other ways to join | Starts with voice only, turns the camera on, or reloads the device lists. |
 | Stop and save | Finishes the file, records its duration and hash, and lists it in the Session panel and Plugins. |
 | Play | Reads the stored container back into the browser and plays it. |
@@ -49,7 +50,7 @@ The renderer acquires the microphone with `getUserMedia`, records WebM/Opus or M
 
 Transcription reads the stored container back through Main, decodes it with `AudioContext.decodeAudioData`, resamples it with `OfflineAudioContext`, and encodes canonical PCM16 WAV in the renderer. The speech Remote then calls the composition's SenseVoice provider, whose Silero VAD reports each recognized segment's start and end. The renderer stores the transcript in the recording directory; it is derived data, so deleting the recording deletes it too.
 
-The blank-home `conversation.hero.home` chain slot supplies the practice card, and the Session-scoped `useSessionPartition` hook keeps the dock and Session panel contributions to Interviewing. The dock shows readiness and the recording count; the Session panel shows the library, transcription state and debrief action. The generic composer recorder hides for Interviewing so one capture control owns the practice surface.
+The blank-home `conversation.hero.home` chain slot supplies the practice room, and the Session-scoped `useSessionPartition` hook keeps the dock and Session panel contributions to Interviewing. The room owns the preview stream, device picks, background choice, interviewer selection and the picker modal; the shared capture controller owns recording, transcription and the library. The dock shows readiness and the recording count; the Session panel shows the library, transcription state and debrief action. The generic composer recorder hides for Interviewing so one capture control owns the practice surface.
 
 </details>
 
@@ -73,7 +74,8 @@ None; this package assembles no model requests.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Video mode records the local camera stream; the conversation still runs through the Session model selected in the composer, and there is no live video interviewer.
+- The interviewer and linked application are room context for the practice call; the conversation still runs through the Session model selected in the composer, and there is no live video or voice interviewer.
+- The picker mirrors the seeded Employment applications; it does not yet read a live application tracker.
 - Transcription needs the SenseVoice model download on first use and CPU inference near real time. There is no live transcription or live interviewer.
 - Segment boundaries come from the provider's VAD; a long unbroken answer stays one segment.
 - The debrief expects the job listing in the new session's conversation and asks for it when absent.
