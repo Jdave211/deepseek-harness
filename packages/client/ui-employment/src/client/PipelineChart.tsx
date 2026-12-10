@@ -17,13 +17,13 @@ const LABEL_KEYS: Readonly<Record<PipelineStage, PipelineLocaleKey>> = {
 }
 
 /** Chart margins leave room for the first and last column labels. */
-const MARGIN = { top: 26, right: 168, bottom: 26, left: 148 }
+const MARGIN = { top: 26, right: 150, bottom: 26, left: 118 }
 const COMPACT_MARGIN = { top: 4, right: 4, bottom: 4, left: 4 }
 const NODE_WIDTH = 10
 const COMPACT_NODE_WIDTH = 4
 const NODE_GAP = 24
 const COMPACT_NODE_GAP = 4
-const LABEL_LIMIT = 15
+const LABEL_LIMIT = 18
 
 /** One laid-out stage bar. */
 interface FlowNode {
@@ -131,11 +131,11 @@ function ribbon(link: FlowLink, nodeWidth: number): string {
     + `C${String(curve)},${String(y1 + thickness)} ${String(curve)},${String(y0 + thickness)} ${String(x0)},${String(y0 + thickness)}Z`
 }
 
-/** Split a long stage label at the word nearest its midpoint. */
-function labelLines(text: string): readonly string[] {
-  const words = text.split(' ')
-  if (text.length <= LABEL_LIMIT || words.length < 2) return [text]
-  const middle = text.length / 2
+/** Split a stage name at the word nearest its midpoint so the count can follow the last line. */
+function labelLines(name: string, value: string): readonly string[] {
+  const words = name.split(' ')
+  if (name.length + value.length + 3 <= LABEL_LIMIT || words.length < 2) return [name]
+  const middle = name.length / 2
   let offset = 0
   let split = 1
   let closest = Infinity
@@ -225,9 +225,10 @@ export function PipelineChart({ applications, width, height, compact = false, se
     </g>
     {data.nodes.map((node) => {
       const onLeft = node.x <= MARGIN.left + 1
-      const text = `${t(LABEL_KEYS[node.id])}: ${String(node.value)}`
-      const lines = compact ? [] : labelLines(text)
-      const labelX = onLeft ? node.x - 12 : node.x + nodeWidth + 12
+      const name = t(LABEL_KEYS[node.id])
+      const value = String(node.value)
+      const lines = compact ? [] : labelLines(name, value)
+      const labelX = onLeft ? node.x - 10 : node.x + nodeWidth + 8
       return <g
         key={node.id}
         data-stage={node.id}
@@ -254,7 +255,9 @@ export function PipelineChart({ applications, width, height, compact = false, se
           dominantBaseline={onLeft ? 'central' : 'hanging'}
           className={css.flowLabel}
         >
-          {lines.map((line, index) => <tspan key={line} x={labelX} dy={index === 0 ? 0 : 17}>{line}</tspan>)}
+          {lines.map((line, index) => <tspan key={`${node.id}-${line}`} x={labelX} dy={index === 0 ? 0 : 17}>
+            {line}{index === lines.length - 1 ? <tspan className={css.flowValue}> · {value}</tspan> : null}
+          </tspan>)}
         </text>}
       </g>
     })}

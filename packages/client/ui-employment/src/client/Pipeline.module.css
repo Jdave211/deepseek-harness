@@ -17,6 +17,7 @@
 .chart { display: block; width: 100%; height: 100%; }
 .node { cursor: pointer; }
 .flowLabel { fill: var(--dsw-alias-label-primary); font-size: 15px; font-weight: 500; }
+.flowValue { fill: var(--dsw-alias-label-secondary); font-weight: 500; font-variant-numeric: tabular-nums; }
 .compactChart { width: 100%; height: 108px; pointer-events: none; }
 .compactChart svg { display: block; width: 100%; height: 100%; }
 .zoomControls { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
