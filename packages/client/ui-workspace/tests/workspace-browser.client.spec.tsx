@@ -2916,4 +2916,23 @@ describe('preset partitions', () => {
     expect(screen.getByRole('tab', { name: 'Interviewing' }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getByText('Interview session')).toBeTruthy()
   })
+
+  it('draws unselected partitions as icons and keeps the selected partition named', () => {
+    const iconPartitions = [
+      { preset: 'apply', label: 'Apply', icon: 'document' as const },
+      { preset: 'outbound', label: 'Outbound', icon: 'paper-plane' as const },
+      { preset: 'interviewing', label: 'Interviewing', icon: 'microphone' as const },
+    ]
+    mount({ useSessionPartitions: hook(iconPartitions), useSessions: hook(sessionState([])) })
+    const apply = screen.getByRole('tab', { name: 'Apply' })
+    const outbound = screen.getByRole('tab', { name: 'Outbound' })
+    expect(apply.textContent).toBe('Apply')
+    expect(apply.querySelector('svg')).toBeNull()
+    expect(outbound.textContent).toBe('')
+    expect(outbound.querySelector('svg')).not.toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Interviewing' }))
+    expect(screen.getByRole('tab', { name: 'Interviewing' }).textContent).toBe('Interviewing')
+    expect(screen.getByRole('tab', { name: 'Apply' }).textContent).toBe('')
+    expect(screen.getByRole('tab', { name: 'Apply' }).querySelector('svg')).not.toBeNull()
+  })
 })

@@ -4,7 +4,7 @@ English | [中文](README.zh.md)
 
 This deployment runs the original DeepSeek Harness desktop application from this source checkout. Its existing sidebar, conversation, composer, settings, model controls, background jobs, browser features, and native shell remain DSH's implementations.
 
-The Sessions section has three partitions: Apply, Outbound, and Interviewing. Each partition uses a distinct durable DSH agent preset, and New Session inherits the selected partition. Search stays within the selected partition. Session logs remain DSH logs.
+The Sessions section has three partitions: Apply, Outbound, and Interviewing. The selected partition keeps its name and the other two collapse to their glyphs (document, paper plane, microphone), so the current workspace stays obvious. Each partition uses a distinct durable DSH agent preset, and New Session inherits the selected partition. Search stays within the selected partition. Session logs remain DSH logs.
 
 Use the repository's supported Node version, install dependencies with `pnpm install --frozen-lockfile`, and run `pnpm run dev:employment` to build and launch. After building, `pnpm run start:employment` launches the existing artifacts. The launcher prepares DSH's bundled runtimes, so the first launch needs additional disk space.
 

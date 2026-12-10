@@ -22,7 +22,8 @@ import { WorkspaceDialogs } from './WorkspaceDialogs.tsx'
 import {
   AnimatedRows, HoverCardGroup, IconArchiveCheckOutlineRegular, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular,
   IconChevronsUpDownOutlineRegular, IconClockOutlineRegular, IconCloseFillRegular,
-  IconFlatListOutlineRegular, IconFolderCloseRegular, IconProjectAddOutlineRegular,
+  IconDeliverDocRegular, IconFlatListOutlineRegular, IconFolderCloseRegular,
+  IconMicrophoneOutlineRegular, IconPaperPlaneOutlineRegular, IconProjectAddOutlineRegular,
   IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
   IconWorkspaceTreeOutlineRegular, Menu, Tooltip, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -44,7 +45,7 @@ import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
 import { selectedPartition, matchesPartition, mergePartitionOrder } from '../partitions.ts'
-import type { SessionPartition } from '../../types.ts'
+import type { PartitionIcon, SessionPartition } from '../../types.ts'
 
 /**
  * Column slide length (--ds-transition-duration-slow): rail-search focus waits it out —
@@ -59,6 +60,13 @@ const SEARCH_QUERY_MAX_CODE_UNITS = 500
 const SESSION_WATERMARK_BASE = 5
 /** Highest watermark that attention-bearing Sessions raise automatically; Show more and search reveals may exceed it. */
 const SESSION_WATERMARK_AUTO_MAX = 50
+
+/** Partition glyphs, keyed by the deployment-owned icon name. */
+const PARTITION_ICONS: Readonly<Record<PartitionIcon, ReactNode>> = {
+  document: <IconDeliverDocRegular size={15} />,
+  'paper-plane': <IconPaperPlaneOutlineRegular size={15} />,
+  microphone: <IconMicrophoneOutlineRegular size={15} />,
+}
 
 /** Show the blank row plus the first `watermark` non-blank rows, in list order. */
 function watermarkRows(sessions: readonly SessionNode[], watermark: number): {
@@ -996,7 +1004,11 @@ export function WorkspaceBrowser({
     startSession()
   }, [actions, startSession])
   const partition = selectedPartition(partitions, savedPartition)
-  const partitionOptions = partitions.map(item => ({ value: item.preset, label: item.label }))
+  const partitionOptions = partitions.map(item => ({
+    value: item.preset,
+    label: item.label,
+    icon: item.icon === undefined ? undefined : PARTITION_ICONS[item.icon],
+  }))
   const storedWorkspaces = useWorkspaces(state => state.items)
   // The resolved name, not `t`, is the memo dependency: the bound seat keeps
   // its identity across a language switch.

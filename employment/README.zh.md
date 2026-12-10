@@ -4,7 +4,7 @@
 
 此部署从源码运行原 DeepSeek Harness 桌面应用，保留其侧栏、对话、输入框、设置、模型控件、后台任务、浏览器功能与原生外壳。
 
-会话区分为 Apply、Outbound 与 Interviewing 三个分区。每个分区使用独立且持久化的 DSH 智能体预设，新会话继承所选分区。搜索仅覆盖当前分区。会话日志仍使用 DSH 日志。
+会话区分为 Apply、Outbound 与 Interviewing 三个分区。所选分区保留名称，其余两个折叠为图标（文档、纸飞机、麦克风），当前工作区始终一目了然。每个分区使用独立且持久化的 DSH 智能体预设，新会话继承所选分区。搜索仅覆盖当前分区。会话日志仍使用 DSH 日志。
 
 使用仓库支持的 Node 版本，通过 `pnpm install --frozen-lockfile` 安装依赖，再运行 `pnpm run dev:employment` 构建与启动。构建后可用 `pnpm run start:employment` 启动现有产物。启动器会准备 DSH 捆绑运行时，因此首次启动需要额外磁盘空间。
 

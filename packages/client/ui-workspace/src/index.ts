@@ -16,6 +16,7 @@ export const Config = z.object({
   sessionPartitions: z.array(z.object({
     preset: z.string().required(),
     label: z.string().required(),
+    icon: z.union(['document', 'paper-plane', 'microphone']),
   })).default([]).volatile(),
 })
 

@@ -7,7 +7,7 @@
 // `aria-labelledby`.
 
 import { useEffect, useRef } from 'react'
-import type { CSSProperties, KeyboardEvent } from 'react'
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import css from './SegmentedControl.module.css'
 
@@ -15,8 +15,10 @@ import css from './SegmentedControl.module.css'
 export interface SegmentedControlOption<Value extends string> {
   /** The value the owner receives when this segment is chosen. */
   value: Value
-  /** Localized segment text. */
+  /** Localized segment text; also the accessible name when only the icon is visible. */
   label: string
+  /** Optional glyph shown before the label; inactive segments show the glyph alone. */
+  icon?: ReactNode
   /** Whether the segment refuses selection. */
   disabled?: boolean
   /** Localized hover text, typically why the segment is locked. */
@@ -126,12 +128,16 @@ export function SegmentedControl<Value extends string>({
             aria-controls={`${id}-${option.value}-panel`}
             tabIndex={active ? 0 : -1}
             disabled={disabled || option.disabled === true}
-            title={option.title}
+            aria-label={option.label}
+            title={option.title ?? (option.icon !== undefined && !active ? option.label : undefined)}
             className={css.tab}
             onClick={() => { if (!active) onChange(option.value) }}
             onKeyDown={onKeyDown}
           >
-            {option.label}
+            {option.icon !== undefined && !active
+              ? <span aria-hidden="true" className={css.tabIcon}>{option.icon}</span>
+              : null}
+            {option.icon === undefined || active ? <span className={css.tabLabel}>{option.label}</span> : null}
           </button>
         )
       })}

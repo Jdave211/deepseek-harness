@@ -167,6 +167,22 @@ describe('SegmentedControl', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('shows only the glyph on unselected segments and keeps the label on the selected one', () => {
+    const icons = [
+      { value: 'catalog' as const, label: 'Catalog', icon: <span data-glyph="catalog" /> },
+      { value: 'custom' as const, label: 'Custom', icon: <span data-glyph="custom" /> },
+      { value: 'import' as const, label: 'Import', icon: <span data-glyph="import" /> },
+    ]
+    mount('custom', { options: icons })
+    expect(tab('Catalog').querySelector('[data-glyph="catalog"]')).not.toBeNull()
+    expect(tab('Catalog').textContent).toBe('')
+    expect(tab('Catalog').getAttribute('aria-label')).toBe('Catalog')
+    expect(tab('Catalog').getAttribute('title')).toBe('Catalog')
+    expect(tab('Custom').querySelector('[data-glyph="custom"]')).toBeNull()
+    expect(tab('Custom').textContent).toBe('Custom')
+    expect(tab('Custom').getAttribute('title')).toBeNull()
+  })
+
   it('never submits a surrounding form', () => {
     const onSubmit = vi.fn((event: { preventDefault: () => void }) => { event.preventDefault() })
     render(

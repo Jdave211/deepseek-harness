@@ -3,9 +3,9 @@
   config:
     recentViewLimit: 10
     sessionPartitions:
-      - { preset: apply, label: Apply }
-      - { preset: outbound, label: Outbound }
-      - { preset: interviewing, label: Interviewing }
+      - { preset: apply, label: Apply, icon: document }
+      - { preset: outbound, label: Outbound, icon: paper-plane }
+      - { preset: interviewing, label: Interviewing, icon: microphone }
 - id: agent-preset-registry
   config:
     default: apply
