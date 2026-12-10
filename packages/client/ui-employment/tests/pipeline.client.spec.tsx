@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { countStage, seedApplications, withinRange } from '../src/client/pipeline-data.ts'
+import { countStage, monthsOf, seedApplications, withinMonth } from '../src/client/pipeline-data.ts'
 import { PipelineMini } from '../src/client/PipelineMini.tsx'
 import { PipelinePage } from '../src/client/PipelinePage.tsx'
 import { en } from '../src/client/pipeline-locales.ts'
@@ -20,7 +20,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('seeds the reviewed five-week pipeline distribution', () => {
+it('seeds the reviewed pipeline distribution', () => {
   const applications = seedApplications()
   expect(applications).toHaveLength(32)
   expect(countStage(applications, 'applied')).toBe(32)
@@ -33,12 +33,19 @@ it('seeds the reviewed five-week pipeline distribution', () => {
   expect(countStage(applications, 'rejected-early')).toBe(5)
 })
 
-it('filters the same pipeline by an explicit time window', () => {
+it('buckets every application into exactly one calendar month', () => {
   const applications = seedApplications()
-  expect(withinRange(applications, 'all')).toHaveLength(32)
-  expect(withinRange(applications, '5w')).toHaveLength(32)
-  expect(withinRange(applications, '7d').length).toBeLessThan(32)
-  expect(withinRange(applications, '7d').every(application => application.appliedAt >= Date.now() - 7 * 86_400_000)).toBe(true)
+  const months = monthsOf(applications)
+  expect(months.length).toBeGreaterThan(1)
+  expect(withinMonth(applications, 'all')).toHaveLength(32)
+  const total = months.reduce((sum, month) => sum + withinMonth(applications, month.id).length, 0)
+  expect(total).toBe(32)
+  for (const month of months) {
+    expect(withinMonth(applications, month.id).every((application) => {
+      const date = new Date(application.appliedAt)
+      return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, '0')}` === month.id
+    })).toBe(true)
+  }
 })
 
 it('opens the interactive page from the sidebar card', () => {
@@ -48,18 +55,74 @@ it('opens the interactive page from the sidebar card', () => {
   expect(open).toHaveBeenCalledOnce()
 })
 
-it('zooms a stage and lists its companies and roles on the page', () => {
+it('selects a stage, shows company logos, and switches the month', () => {
   const close = vi.fn()
+  const applications = seedApplications()
+  const months = monthsOf(applications)
   const { container } = render(createElement(PipelinePage, { close, t } as never))
   expect(screen.getByRole('heading', { name: en.title })).toBeTruthy()
   expect(screen.getByText('32 applied')).toBeTruthy()
-  const replied = container.querySelector('[data-stage="replied"]')
+  const replied = container.querySelector('[data-stage="replied"] rect')
   expect(replied).not.toBeNull()
   act(() => { fireEvent.click(replied!) })
   expect(screen.getByText(en.selectionTitle)).toBeTruthy()
-  expect(container.querySelectorAll('[data-application]').length).toBeGreaterThan(0)
-  act(() => { fireEvent.doubleClick(replied!) })
-  expect(screen.getByRole('button', { name: en.resetZoom })).toBeTruthy()
+  expect(container.querySelectorAll('[data-application]').length).toBe(15)
+  expect(container.querySelectorAll('img').length).toBeGreaterThan(0)
+  const month = container.querySelector('select') as HTMLSelectElement
+  fireEvent.change(month, { target: { value: months[0]!.id } })
+  expect(screen.queryByText('32 applied')).toBeNull()
+  expect(container.querySelectorAll('[data-stage="applied"]').length).toBe(1)
   fireEvent.click(screen.getByRole('button', { name: en.close }))
   expect(close).toHaveBeenCalledOnce()
+})
+
+it('falls back to a monogram when the logo sources fail', () => {
+  const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
+  const logo = container.querySelector('img')
+  expect(logo).not.toBeNull()
+  fireEvent.error(logo!)
+  fireEvent.error(logo!)
+  expect(container.querySelectorAll('span[class*="logoFallback"]').length).toBeGreaterThan(0)
+})
+
+it('zooms with the controls and fits a double-clicked stage', () => {
+  const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
+  const inner = container.querySelector('div[class*="canvasInner"]') as HTMLElement
+  expect(inner.style.transform).toContain('scale(1)')
+  fireEvent.click(screen.getByRole('button', { name: en.zoomIn }))
+  expect(inner.style.transform).toContain('scale(1.25)')
+  fireEvent.click(screen.getByRole('button', { name: en.zoomOut }))
+  expect(inner.style.transform).toContain('scale(1)')
+  const bar = container.querySelector('[data-stage="final"] rect')
+  fireEvent.doubleClick(bar!)
+  expect(inner.style.transform).toContain('scale(1.8)')
+})
+
+it('pans the canvas from the background and ignores node and control presses', () => {
+  const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
+  const canvas = container.querySelector('div[class*="canvas"]:not([class*="canvasInner"])') as HTMLElement
+  const inner = container.querySelector('div[class*="canvasInner"]') as HTMLElement
+  fireEvent.pointerDown(canvas, { button: 0, pointerId: 7, clientX: 100, clientY: 100 })
+  fireEvent.pointerMove(canvas, { pointerId: 7, clientX: 150, clientY: 130 })
+  fireEvent.pointerUp(canvas, { pointerId: 7 })
+  expect(inner.style.transform).toContain('translate(50px, 30px)')
+
+  const bar = container.querySelector('[data-stage="replied"] rect') as Element
+  fireEvent.pointerDown(bar, { button: 0, pointerId: 8, clientX: 10, clientY: 10 })
+  fireEvent.pointerDown(screen.getByRole('button', { name: en.zoomIn }), { button: 0, pointerId: 9 })
+  fireEvent.pointerDown(canvas, { button: 2, pointerId: 10 })
+  fireEvent.pointerMove(canvas, { pointerId: 10, clientX: 300, clientY: 300 })
+  fireEvent.pointerMove(canvas, { pointerId: 99, clientX: 300, clientY: 300 })
+  fireEvent.pointerUp(canvas, { pointerId: 99 })
+  fireEvent.pointerCancel(canvas)
+  expect(inner.style.transform).toContain('translate(50px, 30px)')
+})
+
+it('highlights a hovered stage and selects it on click', () => {
+  const { container } = render(createElement(PipelinePage, { close: vi.fn(), t } as never))
+  const bar = container.querySelector('[data-stage="initial"] rect') as Element
+  fireEvent.pointerEnter(bar)
+  fireEvent.pointerLeave(bar)
+  fireEvent.click(bar)
+  expect(container.querySelector('aside')?.textContent).toContain(en.initial)
 })

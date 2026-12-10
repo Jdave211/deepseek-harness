@@ -4,6 +4,8 @@
 export interface PipelineApplication {
   readonly id: string
   readonly company: string
+  /** Public registrable domain used for the company logo. */
+  readonly domain: string
   readonly role: string
   /** Epoch milliseconds when the application was submitted. */
   readonly appliedAt: number
@@ -19,24 +21,24 @@ export type PipelineStage =
   | 'final' | 'offer' | 'rejected-before-offer'
   | 'accepted' | 'rejected-offer'
 
-/** Stage metadata: chart column, display key, and bar color. */
+/** Stage metadata: chart column and bar color. */
 export const STAGES: Readonly<Record<PipelineStage, {
   readonly column: number
   readonly color: string
 }>> = {
   applied: { column: 0, color: 'var(--dsw-alias-chart-messages)' },
-  replied: { column: 1, color: 'var(--dsw-alias-brand-primary)' },
+  replied: { column: 1, color: 'var(--dsw-alias-state-business-primary)' },
   'no-reply': { column: 1, color: 'var(--dsw-alias-label-caption)' },
   'rejected-early': { column: 1, color: 'var(--dsw-alias-state-error-primary)' },
-  initial: { column: 2, color: 'var(--dsw-alias-chart-tools)' },
-  'too-late': { column: 2, color: 'var(--dsw-alias-state-warn-primary)' },
-  task: { column: 3, color: 'var(--dsw-alias-chart-tools)' },
-  'no-task': { column: 3, color: 'var(--dsw-alias-label-secondary)' },
-  'rejected-by-me': { column: 3, color: 'var(--dsw-alias-state-success-primary)' },
+  initial: { column: 2, color: 'var(--dsw-alias-state-warn-primary)' },
+  'too-late': { column: 2, color: 'var(--dsw-alias-state-warn-secondary)' },
+  task: { column: 3, color: 'var(--dsw-alias-state-warn-primary)' },
+  'no-task': { column: 3, color: 'var(--dsw-alias-state-idle-primary)' },
+  'rejected-by-me': { column: 3, color: 'var(--dsw-alias-label-caption)' },
   'rejected-interview': { column: 3, color: 'var(--dsw-alias-state-error-primary)' },
-  final: { column: 4, color: 'var(--dsw-alias-chart-system)' },
+  final: { column: 4, color: 'var(--dsw-alias-state-success-secondary)' },
   offer: { column: 5, color: 'var(--dsw-alias-state-success-primary)' },
-  'rejected-before-offer': { column: 5, color: 'var(--dsw-alias-state-error-primary)' },
+  'rejected-before-offer': { column: 5, color: 'var(--dsw-alias-state-error-secondary)' },
   accepted: { column: 6, color: 'var(--dsw-alias-state-success-primary)' },
   'rejected-offer': { column: 6, color: 'var(--dsw-alias-state-error-primary)' },
 }
@@ -48,10 +50,24 @@ export const COLUMNS: readonly (readonly PipelineStage[])[] = [
   ['offer', 'rejected-before-offer'], ['accepted', 'rejected-offer'],
 ]
 
-const COMPANIES = [
-  'Stripe', 'Figma', 'Linear', 'Notion', 'Ramp', 'Vercel', 'Anthropic', 'OpenAI',
-  'Datadog', 'Sentry', 'Render', 'Fly.io', 'Supabase', 'Replicate', 'Modal', 'Cursor',
-] as const
+const COMPANIES: readonly { readonly name: string; readonly domain: string }[] = [
+  { name: 'Stripe', domain: 'stripe.com' },
+  { name: 'Figma', domain: 'figma.com' },
+  { name: 'Linear', domain: 'linear.app' },
+  { name: 'Notion', domain: 'notion.so' },
+  { name: 'Ramp', domain: 'ramp.com' },
+  { name: 'Vercel', domain: 'vercel.com' },
+  { name: 'Anthropic', domain: 'anthropic.com' },
+  { name: 'OpenAI', domain: 'openai.com' },
+  { name: 'Datadog', domain: 'datadoghq.com' },
+  { name: 'Sentry', domain: 'sentry.io' },
+  { name: 'Render', domain: 'render.com' },
+  { name: 'Fly.io', domain: 'fly.io' },
+  { name: 'Supabase', domain: 'supabase.com' },
+  { name: 'Replicate', domain: 'replicate.com' },
+  { name: 'Modal', domain: 'modal.com' },
+  { name: 'Cursor', domain: 'cursor.com' },
+]
 const ROLES = [
   'Product Engineer', 'Frontend Engineer', 'Full-stack Engineer', 'Design Engineer',
   'Platform Engineer', 'Staff Engineer', 'Founding Engineer', 'Product Designer',
@@ -59,19 +75,21 @@ const ROLES = [
 
 /** Build one deterministic seed row. */
 function application(index: number, path: readonly PipelineStage[]): PipelineApplication {
+  const company = COMPANIES[index % COMPANIES.length] ?? { name: 'Company', domain: 'example.com' }
   return {
     id: `application-${index}`,
-    company: COMPANIES[index % COMPANIES.length] ?? 'Company',
+    company: company.name,
+    domain: company.domain,
     role: ROLES[index % ROLES.length] ?? 'Role',
-    // Spread across the five-week window so every range shows a different slice.
-    appliedAt: Date.now() - Math.round((index / 32) * 35) * 24 * 60 * 60 * 1000,
+    // Spread across a quarter so the month selector has several buckets.
+    appliedAt: Date.now() - Math.round((index / 32) * 90) * 24 * 60 * 60 * 1000,
     path,
   }
 }
 
 /**
- * Seed the distribution shown in the Employment pipeline review: 32 applications,
- * 15 replies, 9 initial interviews, 5 finals, 2 offers, and one acceptance.
+ * Seed the reviewed pipeline distribution: 32 applications, 15 replies,
+ * 9 initial interviews, 5 finals, 2 offers, and one acceptance.
  */
 export function seedApplications(): readonly PipelineApplication[] {
   const paths: readonly (readonly PipelineStage[])[] = [
@@ -93,27 +111,46 @@ export function seedApplications(): readonly PipelineApplication[] {
   return paths.map((path, index) => application(index, path))
 }
 
-/** Time windows offered by the interactive page. */
-export const RANGES = [
-  { id: 'all', days: undefined },
-  { id: '5w', days: 35 },
-  { id: '30d', days: 30 },
-  { id: '7d', days: 7 },
-] as const
-/** Accepted timeline range id. */
-export type PipelineRange = typeof RANGES[number]['id']
+/** One selectable calendar month. */
+export interface PipelineMonth {
+  /** `YYYY-MM` identity. */
+  readonly id: string
+  readonly year: number
+  /** Zero-based month. */
+  readonly month: number
+  readonly label: string
+}
 
 /**
- * Keep applications inside one rolling window.
+ * List the calendar months present in the pipeline, newest first.
  * @param applications - complete local pipeline.
- * @param range - selected timeline range.
- * @returns applications applied inside the window.
+ * @returns unique month buckets with localized labels.
  */
-export function withinRange(applications: readonly PipelineApplication[], range: PipelineRange): readonly PipelineApplication[] {
-  const days = RANGES.find(candidate => candidate.id === range)?.days
-  if (days === undefined) return applications
-  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000
-  return applications.filter(application => application.appliedAt >= cutoff)
+export function monthsOf(applications: readonly PipelineApplication[]): readonly PipelineMonth[] {
+  const seen = new Map<string, PipelineMonth>()
+  for (const application of applications) {
+    const date = new Date(application.appliedAt)
+    const year = date.getFullYear()
+    const month = date.getMonth()
+    const id = `${String(year)}-${String(month + 1).padStart(2, '0')}`
+    if (seen.has(id)) continue
+    seen.set(id, { id, year, month, label: new Date(year, month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) })
+  }
+  return [...seen.values()].sort((left, right) => right.id.localeCompare(left.id))
+}
+
+/**
+ * Keep applications submitted in one exact calendar month.
+ * @param applications - complete local pipeline.
+ * @param id - `all` or a `YYYY-MM` month identity.
+ * @returns applications in that month.
+ */
+export function withinMonth(applications: readonly PipelineApplication[], id: string): readonly PipelineApplication[] {
+  if (id === 'all') return applications
+  return applications.filter((application) => {
+    const date = new Date(application.appliedAt)
+    return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, '0')}` === id
+  })
 }
 
 /**
