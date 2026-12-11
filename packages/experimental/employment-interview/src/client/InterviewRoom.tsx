@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  Button, IconAppsAddOutlineRegular, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular,
+  Button, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular,
   IconMicrophoneOutlineRegular, IconPlusOutlineRegular, IconSpeakerOutlineRegular, IconUserOutlineRegular,
-  IconUsersOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { captureFailure, type InterviewController, type InterviewState } from './controller.ts'
@@ -37,18 +36,6 @@ interface RoomDevices {
   readonly audio: readonly MediaDeviceInfo[]
   readonly video: readonly MediaDeviceInfo[]
   readonly output: readonly MediaDeviceInfo[]
-}
-
-/** Background shown behind a camera-off tile. */
-type RoomBackground = 'room' | 'soft' | 'grid' | 'none'
-
-/** Background choices in display order. */
-const BACKGROUNDS: readonly RoomBackground[] = ['room', 'soft', 'grid', 'none']
-
-/** Locale key for each background choice. */
-const BACKGROUND_LABELS: Readonly<Record<RoomBackground,
-  'backgroundRoom' | 'backgroundNone' | 'backgroundSoft' | 'backgroundGrid'>> = {
-  room: 'backgroundRoom', none: 'backgroundNone', soft: 'backgroundSoft', grid: 'backgroundGrid',
 }
 
 /** Locale key for each interviewer role. */
@@ -109,7 +96,6 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
   const [audioDeviceId, setAudioDeviceId] = useState('')
   const [videoDeviceId, setVideoDeviceId] = useState('')
   const [speakerDeviceId, setSpeakerDeviceId] = useState('')
-  const [background, setBackground] = useState<RoomBackground>('room')
   const [choice, setChoice] = useState<InterviewerChoice | undefined>(undefined)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [devices, setDevices] = useState<RoomDevices>({ audio: [], video: [], output: [] })
@@ -209,10 +195,6 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
     for (const track of controller.liveStream?.getAudioTracks() ?? []) track.enabled = !next
   }
 
-  const cycleBackground = (): void => {
-    setBackground(current => current === 'none' ? 'soft' : current === 'soft' ? 'grid' : 'none')
-  }
-
   const start = (override?: InterviewKind): void => {
     if (state.phase !== 'idle' || cameraRequesting) return
     const nextKind: InterviewKind = override ?? (cameraOn ? 'video' : 'audio')
@@ -247,8 +229,8 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
   })()
   const startLabel = requesting ? t('starting') : cameraOn ? t('startVideo') : t('startVoice')
 
-  const previewTile = <div className={css.previewTile} data-background={background}
-    style={background === 'room' ? { backgroundImage: `url(${roomTemplate})` } : undefined}>
+  const previewTile = <div className={css.previewTile}
+    style={{ backgroundImage: `url(${roomTemplate})` }}>
     {showVideo
       ? <video ref={videoRef} className={css.preview} muted autoPlay playsInline aria-label={t('camera')} />
       : <div className={css.previewPlaceholder}>
@@ -268,10 +250,6 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
         <button type="button" onClick={refreshDevices}>{t('reloadDevices')}</button>
       </div>
     </details>
-    <button type="button" className={css.tileAddInterviewer} aria-label={t('addInterviewer')} title={t('addInterviewer')}
-      onClick={() => { setPickerOpen(true) }}>
-      <IconUsersOutlineRegular size={18} />
-    </button>
     <div className={css.tileControls}>
       <RoundControl label={muted ? t('unmute') : t('mute')} pressed={muted} muted={muted} onClick={toggleMute}>
         <IconMicrophoneOutlineRegular size={20} />
@@ -279,9 +257,6 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
       <RoundControl label={t('camera')} pressed={cameraOn || (recording && state.recordingKind === 'video')}
         muted={!cameraOn && !recording} disabled={recording || saving} onClick={toggleCamera}>
         <CameraMark size={20} />
-      </RoundControl>
-      <RoundControl label={t('backgrounds')} onClick={cycleBackground}>
-        <IconAppsAddOutlineRegular size={20} />
       </RoundControl>
     </div>
   </div>
@@ -317,16 +292,6 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
       </select>
       <IconChevronDownOutlineRegular size={12} />
     </label>
-    <details className={css.deviceMenu}>
-      <summary><IconAppsAddOutlineRegular size={14} />{t('backgrounds')}<IconChevronDownOutlineRegular size={12} /></summary>
-      <div className={css.menuList}>
-        {BACKGROUNDS.map(value => <button key={value} type="button"
-          data-active={background === value || undefined}
-          onClick={() => { setBackground(value) }}>
-          {t(BACKGROUND_LABELS[value])}
-        </button>)}
-      </div>
-    </details>
   </div>
 
   const warnings = <>
@@ -349,19 +314,21 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
           {choice === undefined
             ? <>
               <p className={css.joinStatus}>{t('readyNoOne')}</p>
-              <button type="button" className={css.addInterviewer} onClick={() => { setPickerOpen(true) }}>
+              <button type="button" className={css.addInterviewer} aria-label={t('addInterviewer')}
+                onClick={() => { setPickerOpen(true) }}>
                 <IconPlusOutlineRegular size={14} />{t('addInterviewer')}
               </button>
             </>
             : <>
-              <div className={css.participantRow}>
+              <button type="button" className={css.participantRow} aria-label={t('changeInterviewer')}
+                onClick={() => { setPickerOpen(true) }}>
                 <img className={css.participantAvatar} src={choice.interviewer.avatar} alt="" />
                 <span className={css.participantMeta}>
                   <strong>{choice.interviewer.name}</strong>
                   <span>{choice.job?.company ?? t(ROLE_LABELS[choice.interviewer.role])}</span>
                 </span>
                 <span className={css.participantState}>{t('inTheMeeting')}</span>
-              </div>
+              </button>
             </>}
           {warnings}
           <button type="button" className={css.joinButton} disabled={requesting || cameraRequesting}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Interview room: Meet-style auto camera, join modes, backgrounds and the interviewer picker. */
+/** Interview room: Meet-style auto camera, join modes and the interviewer picker. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { InterviewController, InterviewState } from '../src/client/controller.ts'
@@ -106,7 +106,8 @@ it('keeps the room template and joins with voice when camera access is denied', 
   media().getUserMedia.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
   const { start, view } = room()
   await waitFor(() => { expect(screen.getAllByText(en.cameraDenied).length).toBeGreaterThan(0) })
-  expect(view.container.querySelector('[data-background="room"]')).not.toBeNull()
+  const tile = view.container.querySelector<HTMLElement>('[class*="previewTile"]')
+  expect(tile?.style.backgroundImage).toContain('.svg')
   fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Voice interview', 'audio', { muted: false })
 })
@@ -128,7 +129,7 @@ it('adds an interviewer, links an interview application and removes the intervie
     expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  fireEvent.click(screen.getAllByRole('button', { name: en.addInterviewer })[0]!)
+  fireEvent.click(screen.getByRole('button', { name: en.addInterviewer }))
   const picker = screen.getByRole('dialog', { name: en.addInterviewerTitle })
   fireEvent.click(within(picker).getByRole('radio', { name: /Daniel Okafor/ }))
   fireEvent.click(within(picker).getByRole('radio', { name: /Stripe/ }))
@@ -141,7 +142,7 @@ it('adds an interviewer, links an interview application and removes the intervie
   fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Daniel Okafor · Product Engineer at Stripe', 'video', { muted: false })
 
-  fireEvent.click(screen.getAllByRole('button', { name: en.addInterviewer })[0]!)
+  fireEvent.click(screen.getByRole('button', { name: en.changeInterviewer }))
   const editor = screen.getByRole('dialog', { name: en.addInterviewerTitle })
   expect(within(editor).getByRole('button', { name: en.saveInterviewerConfirm })).toBeTruthy()
   fireEvent.click(within(editor).getByRole('radio', { name: /Priya Raman/ }))
@@ -152,22 +153,6 @@ it('adds an interviewer, links an interview application and removes the intervie
   expect(view.container.textContent).toContain(en.interviewerRecruiter)
 })
 
-it('switches the camera-off template background', async () => {
-  const { view } = room()
-  const tile = (): Element | null => view.container.querySelector('[data-background]')
-  expect(tile()?.getAttribute('data-background')).toBe('room')
-  fireEvent.click(screen.getByText(en.backgrounds))
-  const choices = [
-    [en.backgroundSoft, 'soft'],
-    [en.backgroundGrid, 'grid'],
-    [en.backgroundNone, 'none'],
-    [en.backgroundRoom, 'room'],
-  ] as const
-  for (const [label, value] of choices) {
-    fireEvent.click(screen.getByRole('button', { name: label }))
-    expect(tile()?.getAttribute('data-background')).toBe(value)
-  }
-})
 
 it('renders the conversation rail in a session room', () => {
   const controller = { start: vi.fn(async () => {}), stop: vi.fn(async () => {}), liveStream: undefined } as unknown as InterviewController

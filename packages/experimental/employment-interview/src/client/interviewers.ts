@@ -6,9 +6,6 @@ import mayaAvatar from './assets/agents/maya-chen.svg'
 import noahAvatar from './assets/agents/noah-williams.svg'
 import priyaAvatar from './assets/agents/priya-raman.svg'
 
-/** How an interviewer appears in the practice call. */
-export type InterviewerMedium = 'video' | 'voice'
-
 /** One interviewer the pre-join room can add to the call. */
 export interface Interviewer {
   readonly id: string
@@ -17,7 +14,6 @@ export interface Interviewer {
   readonly avatar: string
   /** Locale key for the part this interviewer plays in the hiring loop. */
   readonly role: 'hiringManager' | 'technicalLead' | 'engineeringManager' | 'productManager' | 'peerEngineer' | 'recruiter'
-  readonly medium: InterviewerMedium
 }
 
 /** How far one application has moved through the hiring loop. */
@@ -33,17 +29,17 @@ export interface AppliedJob {
 
 /** The video hiring-manager interviewer selected before the user chooses another. */
 export const DEFAULT_INTERVIEWER: Interviewer = {
-  id: 'maya-chen', name: 'Maya Chen', avatar: mayaAvatar, role: 'hiringManager', medium: 'video',
+  id: 'maya-chen', name: 'Maya Chen', avatar: mayaAvatar, role: 'hiringManager',
 }
 
 /** Interviewers offered by the pre-join room, video-capable first. */
 export const INTERVIEWERS: readonly Interviewer[] = [
   DEFAULT_INTERVIEWER,
-  { id: 'daniel-okafor', name: 'Daniel Okafor', avatar: danielAvatar, role: 'technicalLead', medium: 'video' },
-  { id: 'aisha-khan', name: 'Aisha Khan', avatar: aishaAvatar, role: 'productManager', medium: 'video' },
-  { id: 'noah-williams', name: 'Noah Williams', avatar: noahAvatar, role: 'engineeringManager', medium: 'video' },
-  { id: 'priya-raman', name: 'Priya Raman', avatar: priyaAvatar, role: 'recruiter', medium: 'voice' },
-  { id: 'marco-rossi', name: 'Marco Rossi', avatar: marcoAvatar, role: 'peerEngineer', medium: 'voice' },
+  { id: 'daniel-okafor', name: 'Daniel Okafor', avatar: danielAvatar, role: 'technicalLead' },
+  { id: 'aisha-khan', name: 'Aisha Khan', avatar: aishaAvatar, role: 'productManager' },
+  { id: 'noah-williams', name: 'Noah Williams', avatar: noahAvatar, role: 'engineeringManager' },
+  { id: 'priya-raman', name: 'Priya Raman', avatar: priyaAvatar, role: 'recruiter' },
+  { id: 'marco-rossi', name: 'Marco Rossi', avatar: marcoAvatar, role: 'peerEngineer' },
 ]
 
 /** Locale key for each interviewer role. */

@@ -2,7 +2,7 @@
 /* oxlint-disable react-perf/jsx-no-new-function-as-prop -- Picker handlers use the current draft selection. */
 import { useEffect, useState } from 'react'
 import {
-  Button, IconCheckOutlineRegular, IconMicrophoneOutlineRegular, IconScreenshotOutlineRegular, Modal,
+  Button, IconCheckOutlineRegular, Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
@@ -93,12 +93,6 @@ export function InterviewerPicker({ open, selected, onClose, onConfirm, t }: Int
           <span className={css.agentMeta}>
             <strong>{agent.name}</strong>
             <span>{t(ROLE_LABEL_KEYS[agent.role])}</span>
-          </span>
-          <span className={css.agentMedium} data-medium={agent.medium}>
-            {agent.medium === 'video'
-              ? <IconScreenshotOutlineRegular size={12} />
-              : <IconMicrophoneOutlineRegular size={12} />}
-            {t(agent.medium === 'video' ? 'agentVideo' : 'agentVoice')}
           </span>
           {agent.id === interviewer.id ? <IconCheckOutlineRegular size={16} className={css.agentCheck} /> : null}
         </label>)}

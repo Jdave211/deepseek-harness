@@ -31,5 +31,8 @@ export function EmploymentMark({ size, useMonogram }: PropsRuntime<'sidebar.bran
 
 /** Render the deployment's application name. */
 export function EmploymentName({ useProductName }: PropsRuntime<'sidebar.brand.name'> & InjectFace<BrandInjected>) {
-  return <span style={{ fontWeight: 600, letterSpacing: '-0.02em' }}>{useProductName(value => value)}</span>
+  return <span style={{ display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap', fontSize: 16, lineHeight: '22px', fontWeight: 600, letterSpacing: '-0.02em' }}>
+    {useProductName(value => value)}
+  </span>
 }
