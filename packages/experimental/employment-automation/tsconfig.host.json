@@ -7,10 +7,15 @@
   },
   "files": [
     "src/index.ts",
-    "src/automation-settings.ts"
+    "src/automation-settings.ts",
+    "src/runner.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
-    { "path": "../../../vendor/schemastery" }
+    { "path": "../../../vendor/loader" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../schedule/schedule" },
+    { "path": "../../util/brand" },
+    { "path": "../../storage/storage-domain" }
   ]
 }

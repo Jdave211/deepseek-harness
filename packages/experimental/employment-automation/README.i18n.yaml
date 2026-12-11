@@ -9,26 +9,38 @@
   en: a90f0a0fc96daf55
   zh: a57ff0f5a569c55f
 /deepseek-ai-dsh-employment-automation/summary:
-  en: f0f7e104e1824069
-  zh: 931d143de063a164
+  en: d77341dbf058e99f
+  zh: ea2c6b0b8e3da37f
 /deepseek-ai-dsh-employment-automation/table-of-contents:
   en: 23386452a66b2fbd
   zh: 7e1f5a05f6f2121b
 /deepseek-ai-dsh-employment-automation/use-this-package:
-  en: d6fa509dd397afbc
-  zh: 9749296c19bea09e
+  en: d1709e4a7c4a8cf8
+  zh: b8e3f1dd446e60b0
+/deepseek-ai-dsh-employment-automation/understand-the-implementation:
+  en: adda641ccb6d7732
+  zh: 9df108f94d4fbb87
 /deepseek-ai-dsh-employment-automation/further-exploration:
   en: 2db56c1380da4fb6
   zh: b723f6debc939d6d
 /deepseek-ai-dsh-employment-automation/model-experience:
-  en: 10dee3ba6630a1ff
-  zh: 945e22b8d8ea6679
-/deepseek-ai-dsh-employment-automation/model-experience/kv-cache-effect:
-  en: 4f0eadf94828e66e
-  zh: 173d6d7020e6aae1
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-employment-automation/model-experience/scheduled-run-instruction:
+  en: 1fe09c83dd59e315
+  zh: 27eaa0f084335cc3
+/deepseek-ai-dsh-employment-automation/model-experience/scheduled-run-instruction/what-the-model-sees:
+  en: 0755a6828a9caf92
+  zh: 52d5c6e741685dfe
+/deepseek-ai-dsh-employment-automation/model-experience/scheduled-run-instruction/token-effect:
+  en: 7f7d8b937e9d8fdf
+  zh: 1fc80aa91eeaf368
+/deepseek-ai-dsh-employment-automation/model-experience/scheduled-run-instruction/kv-cache-effect:
+  en: a210b6026bbc40a1
+  zh: 98736f52c2388bb5
 /deepseek-ai-dsh-employment-automation/known-limitations-and-deferred-work:
-  en: df1355098af47e95
-  zh: 973639d78d7c4cc7
+  en: ec82a54fc392d6a4
+  zh: c289d0851b7e1964
 /deepseek-ai-dsh-employment-automation/known-limitations-and-deferred-work/dev-note:
   en: 51c57748c866264b
   zh: e10f530c076697a3

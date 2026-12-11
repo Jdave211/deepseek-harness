@@ -1,0 +1,151 @@
+/** The managed full-send run follows the saved automation policy across restarts. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { DEFAULT_APPLY_AUTOMATION, type ApplyAutomationSettings } from '../src/automation-settings.ts'
+import { automationDomain, reconcileScheduledRun, SCHEDULED_RUN_TITLE } from '../src/runner.ts'
+
+interface FakeTask {
+  id: string
+  title: string
+  prompt: string
+  timing: unknown
+  active?: boolean
+}
+
+type CreateFn = (request: FakeCreateRequest) => Promise<FakeTask>
+type EditFn = (request: FakeEditRequest) => Promise<unknown>
+
+/** Request the fake records for one created task. */
+interface FakeCreateRequest {
+  title: string
+  prompt: string
+  timing: unknown
+  target: unknown
+}
+
+/** Edit request the runner sends for an existing task. */
+interface FakeEditRequest {
+  id: string
+  action: 'update' | 'delete'
+  patch?: Partial<FakeTask>
+}
+
+/** A schedule service recording the calls the runner makes. */
+function fakeSchedule(): {
+  context: Context
+  tasks: Map<string, FakeTask>
+  create: ReturnType<typeof vi.fn<CreateFn>>
+  edit: ReturnType<typeof vi.fn<EditFn>>
+  drop: (id: string) => void
+} {
+  const tasks = new Map<string, FakeTask>()
+  let sequence = 0
+  const create = vi.fn<CreateFn>(async (request) => {
+    const id = `schedule-${String(++sequence)}`
+    tasks.set(id, { ...request, id })
+    return { ...request, id }
+  })
+  const edit = vi.fn<EditFn>(async (request) => {
+    if (request.action === 'delete') {
+      tasks.delete(request.id)
+      return { id: request.id, deleted: true }
+    }
+    const task = tasks.get(request.id)
+    if (task === undefined) return { id: request.id, code: 'schedule_not_found' }
+    const updated: FakeTask = { ...task, ...request.patch }
+    tasks.set(request.id, updated)
+    return updated
+  })
+  const context = new Context()
+  context.provide('schedule', {
+    create,
+    edit,
+    list: async () => ({ items: [...tasks.values()], shown: tasks.size, total: tasks.size, limit: 500, offset: 0 }),
+  })
+  return { context, tasks, create, edit, drop: (id) => { tasks.delete(id) } }
+}
+
+const cleanups: (() => Promise<void>)[] = []
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+/** Join the fake schedule to a real storage facility over a memory medium. */
+async function bench(settings: ApplyAutomationSettings = DEFAULT_APPLY_AUTOMATION) {
+  const schedule = fakeSchedule()
+  const pool = new MemoryMediaPool()
+  const backend = new MemoryStorageBackend(pool)
+  schedule.context.provide('storage', { backend: { get: () => backend } })
+  const facility = new DomainFacility(schedule.context, { backend: 'memory' })
+  schedule.context.provide('storageDomain', facility)
+  cleanups.push(async () => {
+    await facility.closeAll()
+    await schedule.context.fiber.dispose()
+  })
+  const domain = await facility.open(automationDomain)
+  cleanups.push(async () => { await domain.close() })
+  const reconcile = async (next: ApplyAutomationSettings = settings): Promise<void> => {
+    await reconcileScheduledRun(schedule.context, domain, next)
+  }
+  const state = async (): Promise<unknown> => domain.table('runner').get('scheduled-run')
+  return { ...schedule, reconcile, state }
+}
+
+const fullSend: ApplyAutomationSettings = {
+  ...DEFAULT_APPLY_AUTOMATION, mode: 'full-send', perRun: 3, weeklyCap: 9, cadenceDays: 3,
+}
+
+describe('scheduled full-send runs', () => {
+  it('creates nothing while review mode is selected', async () => {
+    const benchRun = await bench()
+    await benchRun.reconcile()
+    expect(benchRun.create).not.toHaveBeenCalled()
+    expect(await benchRun.state()).toBeUndefined()
+  })
+
+  it('arms one recurring Apply task with the saved limits', async () => {
+    const benchRun = await bench(fullSend)
+    await benchRun.reconcile()
+    expect(benchRun.create).toHaveBeenCalledTimes(1)
+    const [request] = benchRun.create.mock.calls[0]!
+    expect(request.title).toBe(SCHEDULED_RUN_TITLE)
+    expect(request.timing).toEqual({ kind: 'every', every_seconds: 3 * 86_400 })
+    expect(request.target).toEqual({ kind: 'new', create: { agentPreset: 'apply' } })
+    expect(request.prompt).toContain('at most 3 new roles')
+    expect(request.prompt).toContain('9 submitted applications')
+    expect(request.prompt).toContain('Do not solve CAPTCHAs.')
+    expect(await benchRun.state()).toEqual(expect.objectContaining({ scheduleId: 'schedule-1' }))
+  })
+
+  it('reuses the same task across restarts and rewrites it when a limit changes', async () => {
+    const benchRun = await bench(fullSend)
+    await benchRun.reconcile()
+    await benchRun.reconcile()
+    expect(benchRun.create).toHaveBeenCalledTimes(1)
+    await benchRun.reconcile({ ...fullSend, perRun: 5 })
+    expect(benchRun.create).toHaveBeenCalledTimes(1)
+    const [editCall] = benchRun.edit.mock.calls[0]!
+    expect(editCall).toMatchObject({ id: 'schedule-1', action: 'update' })
+    expect(editCall.patch?.prompt).toContain('at most 5 new roles')
+  })
+
+  it('removes the managed task when full send is turned off', async () => {
+    const benchRun = await bench(fullSend)
+    await benchRun.reconcile()
+    await benchRun.reconcile({ ...fullSend, mode: 'review' })
+    expect(benchRun.tasks.size).toBe(0)
+    expect(await benchRun.state()).toBeUndefined()
+  })
+
+  it('replaces a task the user deleted', async () => {
+    const benchRun = await bench(fullSend)
+    await benchRun.reconcile()
+    benchRun.drop('schedule-1')
+    await benchRun.reconcile()
+    expect(benchRun.create).toHaveBeenCalledTimes(2)
+    expect(await benchRun.state()).toEqual(expect.objectContaining({ scheduleId: 'schedule-2' }))
+  })
+})

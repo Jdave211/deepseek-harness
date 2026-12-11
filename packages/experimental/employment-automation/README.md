@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Settings → Apply automation stores how far Apply may run on its own: review before submit or full send. Full send powers stay separate opt-ins with caps: account creation, CAPTCHA spending, run cadence, applications per run, weekly cap, and CAPTCHA attempts per week. The policy is stored in the deployment profile; it grants no browser authority by itself. Model and provider keys remain in Models. The package adds no tool.
+Settings → Apply automation stores how far Apply may run on its own: review before submit or full send. Full send powers stay separate opt-ins with caps: account creation, CAPTCHA spending, run cadence, applications per run, weekly cap, and CAPTCHA attempts per week. Full send also arms one recurring schedule task, and turning it off removes that task. The policy is stored in the deployment profile; it grants no browser authority by itself. Model and provider keys remain in Models. The package adds no tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -27,13 +27,17 @@ Settings → Apply automation stores how far Apply may run on its own: review be
 
 Open Settings → Apply automation in the Employment desktop app. Choose an autonomy mode, then decide whether full send may create accounts and solve CAPTCHAs within the budgets shown. The page saves each change through the profile settings document.
 
+Full send keeps one recurring task in the Automation tasks page, delivered to a new Apply Session every few days. Switching back to review deletes that task; a schedule you created yourself is never touched.
+
 The values are policy, not permission: Apply still needs a connected model, a tool-capable model, and standing browser grants for the exact site origins it may use.
 
 <a id="understand-the-implementation"></a>
+## Understand the implementation
+
 <details>
 <summary>Implementation internals</summary>
 
-The Host entry declares a volatile Schemastery config so the settings service projects it. The browser half registers the `settings.section` page and writes fields through `configForms`. The scheduled runner and the Apply tool read the same namespace; this package intentionally contains no execution logic.
+The Host entry declares a volatile Schemastery config so the settings service projects it. The browser half registers the `settings.section` page and writes fields through `configForms`. On every start and every save, the Host reconciles one managed schedule task: the `employment_automation` domain records the task identity and the policy signature, so an unchanged policy writes nothing and a changed limit rewrites the stored instruction. Full send targets a fresh Session with the `apply` preset. The instruction carries the limits as prose; the Apply tools own the answer bank and application records.
 
 </details>
 
@@ -46,17 +50,27 @@ The Host entry declares a volatile Schemastery config so the settings service pr
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as the package registers a settings policy and adds no tools or model context.
+### Scheduled run instruction
+
+#### What the model sees
+
+Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, whether account creation and CAPTCHA solving are available and with what budget, and the rule that an unknown answer marks only its own `paused` record and joins the backlog returned by `apply_answers`.
+
+#### Token effect
+
+Each occurrence adds the instruction as one user message in a new Session; rewriting a limit on the settings page replaces the stored instruction that later occurrences carry.
 
 #### KV Cache effect
 
-None.
+None; the instruction is one user message per Session and adds no reusable request prefix.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- This package stores policy only. The scheduled runner, answer backlog, application schema and tool enforcement land separately.
+- The per-run and weekly limits are instructions to the model, not a hard quota enforced by this package. Grantee records and answers come from the Apply tools.
+- Runs happen only while the Host is running, and only when a model and the needed browser grants are available.
+- One managed task exists per Host. Switching to review deletes it; a task you created yourself is left alone.
 - A full-send mode does not create browser grants or model credentials.
 
 <a id="dev-note"></a>
