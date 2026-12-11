@@ -1,7 +1,7 @@
 /** A real browser and loopback ATS: hidden credentials, autonomous challenge flow, signup and application receipt. */
 import { createServer } from 'node:http'
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -77,9 +77,17 @@ async function fixture() {
     await browser.close(); server.closeAllConnections(); await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
     rmSync(root, { recursive: true, force: true })
   })
-  const guest: ApplyBrowserGuest = { getURL: () => page.url(), getTitle: () => 'Controlled ATS fixture', isDestroyed: () => page.isClosed(),
+  const cdp = await page.context().newCDPSession(page)
+  let debuggerAttached = false
+  const guest: ApplyBrowserGuest = { getURL: () => page.url(), getTitle: () => 'Controlled ATS fixture',
+    isDestroyed: () => page.isClosed(), loadURL: async (url) => { await page.goto(url) },
     executeJavaScript: async source => await page.evaluate(source), close: () => { void page.close() },
-    debugger: { isAttached: () => false, attach: () => {}, detach: () => {}, sendCommand: async () => { throw new Error('Upload not used in this fixture') } },
+    debugger: {
+      isAttached: () => debuggerAttached,
+      attach: () => { debuggerAttached = true },
+      detach: () => { debuggerAttached = false },
+      sendCommand: async (method, params) => await cdp.send(method as never, params as never),
+    },
   }
   const host = { guests: () => [{ lease: 'fixture-tab', guest }], open: () => {}, storagePath: join(root, 'vault.json'),
     artifactRoot: join(root, 'resumes'), profilePatch: join(root, 'profile.patch.yml') }
@@ -151,4 +159,40 @@ it('never returns an existing password, including quotes, revealed fields or vis
   await expect(f.call({ op: 'put-secret', value: secret })).rejects.toThrow()
   f.broker.user({ op: 'revoke', id: grantState.grants[0]!.id })
   await expect(f.call({ op: 'snapshot', lease: 'fixture-tab' })).rejects.toThrow('GRANT_REQUIRED')
+}, 30_000)
+
+it('drives the inline browser through accessibility snapshots and UIDs', async () => {
+  const f = await fixture()
+  await f.page.goto(f.origin + '/signup')
+  const list = z.object({ targets: z.array(z.object({ targetId: z.string(), url: z.string(), title: z.string() })) })
+    .parse(await f.call({ op: 'browser-list' }))
+  expect(list.targets).toEqual([expect.objectContaining({ targetId: 'fixture-tab', url: f.origin + '/signup' })])
+
+  const uidOf = (snapshot: string, role: string, name: string): number => {
+    const match = new RegExp(`\\[(\\d+)\\] ${role} "${name}"`, 'u').exec(snapshot)
+    if (match === null) throw new Error(`Missing ${role} "${name}" in snapshot:\n${snapshot}`)
+    return Number(match[1])
+  }
+  const signup = z.object({ snapshot: z.string() }).parse(await f.call({ op: 'browser-snapshot', targetId: 'fixture-tab' })).snapshot
+  const emailUid = uidOf(signup, 'textbox', 'Email')
+  const passwordUid = uidOf(signup, 'textbox', 'Password')
+  await expect(f.call({ op: 'browser-fill', targetId: 'fixture-tab', uid: passwordUid, value: 'never-typed' }))
+    .rejects.toThrow('APPLY_PUBLIC_FIELD_REQUIRED')
+  await f.call({ op: 'browser-fill', targetId: 'fixture-tab', uid: emailUid, value: 'candidate@example.test' })
+  expect(await f.page.locator('input[name=email]').inputValue()).toBe('candidate@example.test')
+
+  // A real submit proves the pointer click; the fixture answers the missing login cookie.
+  await f.call({ op: 'browser-navigate', targetId: 'fixture-tab', url: f.origin + '/apply?requisition=48584' })
+  expect(f.page.url()).toBe(f.origin + '/apply?requisition=48584')
+  const apply = z.object({ snapshot: z.string() }).parse(await f.call({ op: 'browser-snapshot', targetId: 'fixture-tab' })).snapshot
+  await f.call({ op: 'browser-fill', targetId: 'fixture-tab', uid: uidOf(apply, 'textbox', 'Email'), value: 'candidate@example.test' })
+  await f.call({ op: 'browser-click', targetId: 'fixture-tab', uid: uidOf(apply, 'button', 'Apply') })
+  await expect.poll(async () => await f.page.locator('#receipt').textContent()).toBe('Wrong account or requisition')
+
+  const evaluated = z.object({ result: z.string() }).parse(await f.call({ op: 'browser-eval', targetId: 'fixture-tab',
+    expression: 'document.title' }))
+  expect(evaluated.result).toBe('Controlled ATS fixture')
+  const shot = z.object({ path: z.string(), bytes: z.number() }).parse(await f.call({ op: 'browser-screenshot', targetId: 'fixture-tab' }))
+  expect(shot.bytes).toBeGreaterThan(0)
+  expect(existsSync(shot.path)).toBe(true)
 }, 30_000)

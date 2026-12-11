@@ -4,6 +4,11 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 /** Stable Apply conditions; foreign page and provider errors never enter these messages. */
 export type ApplyFailureCode =
   | 'APPLY_BROWSER_GUEST_UNAVAILABLE'
+  | 'APPLY_BROWSER_SCREENSHOT_FAILED'
+  | 'APPLY_BROWSER_SNAPSHOT_REQUIRED'
+  | 'APPLY_BROWSER_TARGET_NOT_FOUND'
+  | 'APPLY_BROWSER_UID_NOT_FOUND'
+  | 'APPLY_PUBLIC_FIELD_REQUIRED'
   | 'APPLY_CONNECTION_CONFIG_EXPRESSION_REQUIRES_MANUAL_EDIT'
   | 'APPLY_CONNECTION_CONFIG_REQUIRES_SEQUENCE'
   | 'APPLY_CONNECTION_CONFIG_UNSUPPORTED'

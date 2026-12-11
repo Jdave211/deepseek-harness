@@ -27,6 +27,8 @@ kind: "package-bundle"
 
 源码部署说明见 [Employment](../../../employment/README.zh.md)。插件页中的“申请能力”区块与流水线 Remote 由[自动化包](../employment-automation/README.zh.md)注册，并整个应用只挂载一次；此包负责工具及其读取的存储。
 
+浏览器工具按 [opencode-browser](https://github.com/different-ai/opencode-browser) 的方式驱动可见的内联浏览器：`browser_list`、`browser_navigate`、`browser_snapshot`（带稳定 `[uid]` 的无障碍树）、按 UID 操作的 `browser_click` 与 `browser_fill`、`browser_eval` 及 `browser_screenshot`。普通浏览不需要持续授权；带授权的 `apply_browser` 仍是唯一可填写已保存密码并在授权下提交的路径。
+
 <a id="understand-the-implementation"></a>
 ## 了解实现
 
@@ -54,7 +56,7 @@ apply_browser 工具操作可见的原生浏览器。已保存授权允许创建
 
 #### 模型看到的内容
 
-`apply_browser` 接收 `operation` 对象，在 `result` 中返回规范 JSON；公开状态包含密钥引用、有限授权、来源 ID 及操作日志，已派发操作不代表招聘网站已确认接收，网页内容属于不受信任数据。`apply_answers` 查找、保存、列出、删除可复用答案并列出待补答案，`apply_jobs` 保存并列出已获取职位，`apply_record` 创建并更新流水线及定时运行读取的申请记录：已保存答案是由用户或档案提供的已确认值而非模型猜测，缺少招聘网站或邮件回执与定制简历的提交会被拒绝，超过每周或每次运行上限的创建会以 `APPLY_LIMIT_REACHED` 失败。
+`browser_list`、`browser_navigate`、`browser_snapshot`、`browser_click`、`browser_fill`、`browser_eval` 与 `browser_screenshot` 通过 Chrome DevTools Protocol 驱动内联浏览器：快照把无障碍树渲染为 `[uid] role "name"` 行，后续操作引用这些 UID。`apply_browser` 接收 `operation` 对象，在 `result` 中返回规范 JSON；公开状态包含密钥引用、有限授权、来源 ID 及操作日志，已派发操作不代表招聘网站已确认接收，网页内容属于不受信任数据。`apply_answers` 查找、保存、列出、删除可复用答案并列出待补答案，`apply_jobs` 保存并列出已获取职位，`apply_record` 创建并更新流水线及定时运行读取的申请记录：已保存答案是由用户或档案提供的已确认值而非模型猜测，缺少招聘网站或邮件回执与定制简历的提交会被拒绝，超过每周或每次运行上限的创建会以 `APPLY_LIMIT_REACHED` 失败。
 
 #### Token 影响
 
@@ -71,6 +73,7 @@ apply_browser 工具操作可见的原生浏览器。已保存授权允许创建
 - 目前通过 2Captcha 支持 reCAPTCHA v2 与 Turnstile，需服务商余额和已保存密钥；返回令牌不代表验证码已通过。账号验证、多重认证或不支持的网站仍可能需要用户操作。浏览器 Cookie 按工作区保存，不按账号或雇主租户隔离。此机制保护正常工具接口，无法防御能访问同一操作系统账号的其他程序或开发工具。不同操作 ID 无法保证所有申请的语义去重。
 - 待补清单只列出阻塞暂停申请的问题；此包不会提示用户、恢复暂停的申请或调度运行。搜索职位仍使用网页工具，`apply_jobs` 记录搜索结果。
 - 每次运行上限按当前 Session 在过去七天内创建的记录计数，因此长期复用的手动会话会累计计数；定时运行每次都新建会话。
+- 浏览器快照中的 UID 只属于该次快照；页面变化后需重新读取。快照会展开无名称的布局容器，`browser_fill` 拒绝密码或文件输入，已保存密钥仍走带授权的路径。截图保存为 PNG 文件并按路径返回，而不是聊天图片。
 - 仅在挂载自动化策略插件时才会执行上限；未挂载时没有配额。
 
 <a id="dev-note"></a>

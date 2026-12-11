@@ -4,7 +4,7 @@ import { safeStorage } from 'electron'
 import { readFileSync } from 'node:fs'
 import { existsSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { join, relative, isAbsolute } from 'node:path'
+import { dirname, join, relative, isAbsolute } from 'node:path'
 import { z } from 'zod'
 import type { DesktopHostChannel } from './host-process.ts'
 import { applyOrigin, EmploymentVault } from './employment-vault.ts'
@@ -41,7 +41,48 @@ const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('upload'), lease: id, selector, artifactPath: z.string().min(1), sha256: z.string().regex(/^[a-f0-9]{64}$/u), purpose }).strict(),
   z.object({ op: z.literal('captcha'), lease: id, kind: z.enum(['recaptcha-v2', 'turnstile']), siteKey: id,
     keyRef: id, operationId: id }).strict(),
+  z.object({ op: z.literal('browser-list') }).strict(),
+  z.object({ op: z.literal('browser-navigate'), targetId: id.optional(), url }).strict(),
+  z.object({ op: z.literal('browser-snapshot'), targetId: id.optional() }).strict(),
+  z.object({ op: z.literal('browser-click'), targetId: id.optional(), uid: z.number().int().min(1) }).strict(),
+  z.object({ op: z.literal('browser-fill'), targetId: id.optional(), uid: z.number().int().min(1),
+    value: z.string().max(20_000) }).strict(),
+  z.object({ op: z.literal('browser-eval'), targetId: id.optional(), expression: z.string().max(20_000) }).strict(),
+  z.object({ op: z.literal('browser-screenshot'), targetId: id.optional() }).strict(),
 ])
+
+/** One accessibility node with the stable UID a follow-up click or fill names. */
+interface AxSnapshotNode {
+  readonly uid: number
+  readonly role: string
+  readonly name: string
+  readonly value?: string
+  readonly backendNodeId: number
+  children: AxSnapshotNode[]
+}
+
+/** Raw accessibility node fields this broker reads. */
+interface AxRawNode {
+  readonly nodeId?: string
+  readonly role?: { readonly value?: unknown }
+  readonly name?: { readonly value?: unknown }
+  readonly value?: { readonly value?: unknown }
+  readonly ignored?: boolean
+  readonly childIds?: readonly string[]
+  readonly backendDOMNodeId?: number
+}
+
+/** One node captured for a target, keyed by its snapshot UID. */
+interface AxCachedNode {
+  readonly backendNodeId: number
+  readonly name: string
+}
+
+/** Rendered accessibility tree for one target. */
+interface AxSnapshot {
+  readonly text: string
+  readonly nodes: Map<number, AxCachedNode>
+}
 
 /** Native feature dependencies; the UI opener remains owned by the existing sidebar. */
 export interface EmploymentApplyHost {
@@ -56,6 +97,8 @@ export interface EmploymentApplyHost {
 export interface ApplyBrowserGuest {
   getURL(): string
   getTitle(): string
+  /** Load a URL in this tab; resolves once the navigation settles. */
+  loadURL(url: string): Promise<void>
   isDestroyed(): boolean
   executeJavaScript(source: string): Promise<unknown>
   close(options: { waitForBeforeUnload: boolean }): void
@@ -129,6 +172,11 @@ export class DesktopEmploymentApply {
   async agent(input: unknown, signal: AbortSignal): Promise<unknown> {
     const request = agentRequest.parse(input)
     signal.throwIfAborted()
+    if (request.op === 'browser-list' || request.op === 'browser-navigate' || request.op === 'browser-snapshot'
+      || request.op === 'browser-click' || request.op === 'browser-fill' || request.op === 'browser-eval'
+      || request.op === 'browser-screenshot') {
+      return await this.browser(request, signal)
+    }
     if (request.op === 'resume-context') {
       mkdirSync(this.host.artifactRoot, { recursive: true, mode: 0o700 })
       return { root: this.host.artifactRoot, sources: this.sources() }
@@ -242,6 +290,204 @@ export class DesktopEmploymentApply {
       })
     this.queues.set(request.lease, task)
     try { return await task } finally { if (this.queues.get(request.lease) === task) this.queues.delete(request.lease) }
+  }
+
+  /** Latest accessibility snapshot per target; click and fill name its UIDs. */
+  private readonly snapshots = new Map<string, AxSnapshot>()
+
+  /**
+   * Drive the visible inline browser like opencode-browser: list targets,
+   * navigate, snapshot the accessibility tree with UIDs, click or fill by UID,
+   * evaluate script, and capture a screenshot.
+   * @param request - one browser operation from the Host tools.
+   * @param signal - caller lifetime.
+   * @returns the operation's plain result.
+   */
+  private async browser(
+    request: Extract<z.infer<typeof agentRequest>, { op: 'browser-list' | 'browser-navigate' | 'browser-snapshot'
+      | 'browser-click' | 'browser-fill' | 'browser-eval' | 'browser-screenshot' }>,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    signal.throwIfAborted()
+    if (request.op === 'browser-list') {
+      return {
+        targets: this.host.guests().map(({ lease, guest }) => ({
+          targetId: lease,
+          url: this.vault.redact(guest.getURL()),
+          title: this.vault.redact(guest.getTitle()),
+        })),
+      }
+    }
+    if (request.op === 'browser-navigate') {
+      const existing = this.host.guests()
+      let target = request.targetId === undefined ? existing[0] : existing.find(item => item.lease === request.targetId)
+      if (target === undefined) {
+        if (request.targetId !== undefined) throw new ApplyOperationError('APPLY_BROWSER_TARGET_NOT_FOUND')
+        this.host.open(request.url)
+        const deadline = Date.now() + 10_000
+        while (target === undefined && Date.now() < deadline) {
+          signal.throwIfAborted()
+          target = this.host.guests()[0]
+          if (target === undefined) await new Promise<void>((resolve) => { setTimeout(resolve, 100) })
+        }
+        if (target === undefined) throw new ApplyOperationError('APPLY_BROWSER_GUEST_UNAVAILABLE')
+      }
+      await target.guest.loadURL(request.url)
+      return { targetId: target.lease, url: this.vault.redact(target.guest.getURL()), title: this.vault.redact(target.guest.getTitle()) }
+    }
+    const target = this.browserTarget(request.targetId)
+    if (request.op === 'browser-snapshot') {
+      const snapshot = await this.captureSnapshot(target.guest)
+      this.snapshots.set(target.lease, snapshot)
+      return { targetId: target.lease, snapshot: snapshot.text }
+    }
+    const cached = this.snapshots.get(target.lease)
+    if ((request.op === 'browser-click' || request.op === 'browser-fill') && cached === undefined) {
+      throw new ApplyOperationError('APPLY_BROWSER_SNAPSHOT_REQUIRED')
+    }
+    const node = request.op === 'browser-click' || request.op === 'browser-fill' ? cached?.nodes.get(request.uid) : undefined
+    if ((request.op === 'browser-click' || request.op === 'browser-fill') && node === undefined) {
+      throw new ApplyOperationError('APPLY_BROWSER_UID_NOT_FOUND')
+    }
+    if (request.op === 'browser-click' && node !== undefined) {
+      return await this.withCdp(target.guest, async (send) => {
+        const objectId = await this.resolveNode(send, node.backendNodeId)
+        const box = await send('DOM.getBoxModel', { backendNodeId: node.backendNodeId })
+        const content = (box as { model?: { content?: readonly number[] } }).model?.content
+        if (content !== undefined && content.length >= 8) {
+          const at = (index: number): number => content[index] ?? 0
+          const x = (at(0) + at(2) + at(4) + at(6)) / 4
+          const y = (at(1) + at(3) + at(5) + at(7)) / 4
+          await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+          await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+          return { clicked: true, uid: request.uid, name: node.name, mode: 'pointer' }
+        }
+        await send('Runtime.callFunctionOn', { objectId,
+          functionDeclaration: 'function() { this.scrollIntoView({ block: \'center\' }); this.click() }' })
+        return { clicked: true, uid: request.uid, name: node.name, mode: 'script' }
+      })
+    }
+    if (request.op === 'browser-fill' && node !== undefined) {
+      return await this.withCdp(target.guest, async (send) => {
+        const objectId = await this.resolveNode(send, node.backendNodeId)
+        const kind = await send('Runtime.callFunctionOn', { objectId, returnByValue: true,
+          functionDeclaration: 'function() { return this.type || \'\' }' })
+        const inputType = (kind as { result?: { value?: unknown } }).result?.value
+        if (inputType === 'password' || inputType === 'file') throw new ApplyOperationError('APPLY_PUBLIC_FIELD_REQUIRED')
+        await send('Runtime.callFunctionOn', { objectId,
+          functionDeclaration: 'function() { this.focus(); this.value = \'\'; this.dispatchEvent(new Event(\'input\', { bubbles: true })) }' })
+        for (const character of request.value) {
+          await send('Input.dispatchKeyEvent', { type: 'keyDown', key: character, text: character })
+          await send('Input.dispatchKeyEvent', { type: 'keyUp', key: character })
+        }
+        return { filled: true, uid: request.uid, name: node.name }
+      })
+    }
+    if (request.op === 'browser-eval') {
+      const result = await this.withCdp(target.guest, async send => await send('Runtime.evaluate', {
+        expression: request.expression, returnByValue: true, awaitPromise: true,
+      }))
+      const exception = (result as { exceptionDetails?: { text?: unknown } }).exceptionDetails
+      if (exception !== undefined) return { error: typeof exception.text === 'string' ? this.vault.redact(exception.text) : 'Evaluation failed' }
+      const value = (result as { result?: { value?: unknown } }).result?.value
+      return { result: typeof value === 'string' ? this.vault.redact(value) : JSON.stringify(value ?? null) }
+    }
+    const captured = await this.withCdp(target.guest, async send => await send('Page.captureScreenshot', { format: 'png' }))
+    const data = (captured as { data?: string }).data
+    if (data === undefined) throw new ApplyOperationError('APPLY_BROWSER_SCREENSHOT_FAILED')
+    const directory = join(dirname(this.host.storagePath), 'browser-shots')
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    const path = join(directory, `browser-${String(Date.now())}.png`)
+    writeFileSync(path, Buffer.from(data, 'base64'), { mode: 0o600 })
+    return { path, bytes: Buffer.from(data, 'base64').length }
+  }
+
+  /** @param targetId - tab identity from browser-list. @returns the matching tab, or the first one. */
+  private browserTarget(targetId: string | undefined): { lease: string; guest: ApplyBrowserGuest } {
+    const guests = this.host.guests()
+    const target = targetId === undefined ? guests[0] : guests.find(item => item.lease === targetId)
+    if (target === undefined) throw new ApplyOperationError(targetId === undefined ? 'APPLY_BROWSER_GUEST_UNAVAILABLE' : 'APPLY_BROWSER_TARGET_NOT_FOUND')
+    return target
+  }
+
+  /**
+   * Run one CDP sequence, attaching Electron's debugger only for this operation.
+   * @param guest - tab to inspect.
+   * @param body - commands issued before detaching.
+   * @returns the body's result.
+   */
+  private async withCdp<T>(
+    guest: ApplyBrowserGuest,
+    body: (send: (method: string, params?: object) => Promise<unknown>) => Promise<T>,
+  ): Promise<T> {
+    const attached = guest.debugger.isAttached()
+    if (!attached) guest.debugger.attach('1.3')
+    try {
+      return await body(async (method, params) => await guest.debugger.sendCommand(method, params))
+    } finally {
+      if (!attached && !guest.isDestroyed() && guest.debugger.isAttached()) guest.debugger.detach()
+    }
+  }
+
+  /** @param send - CDP command channel. @param backendNodeId - accessibility node identity. @returns its remote object. */
+  private async resolveNode(send: (method: string, params?: object) => Promise<unknown>, backendNodeId: number): Promise<string> {
+    const resolved = await send('DOM.resolveNode', { backendNodeId })
+    const objectId = (resolved as { object?: { objectId?: string } }).object?.objectId
+    if (objectId === undefined) throw new ApplyOperationError('APPLY_BROWSER_UID_NOT_FOUND')
+    return objectId
+  }
+
+  /**
+   * Capture the accessibility tree with UIDs, following the opencode-browser
+   * snapshot rules; an empty tree falls back to visible page text.
+   * @param guest - tab to snapshot.
+   * @returns rendered tree and the UID map for later actions.
+   */
+  private async captureSnapshot(guest: ApplyBrowserGuest): Promise<AxSnapshot> {
+    return await this.withCdp(guest, async (send) => {
+      await send('Accessibility.enable')
+      const tree = await send('Accessibility.getFullAXTree')
+      const raw = (tree as { nodes?: readonly AxRawNode[] }).nodes ?? []
+      const indexed = new Map<string, AxRawNode>()
+      for (const node of raw) if (node.nodeId !== undefined) indexed.set(node.nodeId, node)
+      const nodes = new Map<number, AxCachedNode>()
+      let counter = 0
+      // Chrome marks layout wrappers ignored without a name; flattening them
+      // keeps their children visible instead of dropping the subtree.
+      const walk = (node: AxRawNode): AxSnapshotNode[] => {
+        const role = typeof node.role?.value === 'string' ? node.role.value : ''
+        const name = typeof node.name?.value === 'string' ? node.name.value : ''
+        const value = typeof node.value?.value === 'string' ? node.value.value : undefined
+        const children = (node.childIds ?? []).flatMap((childId) => {
+          const child = indexed.get(childId)
+          return child === undefined ? [] : walk(child)
+        })
+        if (name === '' && value === undefined && (node.ignored === true || role === 'generic' || role === 'none')) {
+          return children
+        }
+        const uid = ++counter
+        const backendNodeId = node.backendDOMNodeId ?? 0
+        nodes.set(uid, { backendNodeId, name })
+        return [{ uid, role, name, ...value === undefined ? {} : { value }, backendNodeId, children }]
+      }
+      const root = raw[0]
+      const rendered = root === undefined ? [] : walk(root)
+      const render = (items: readonly AxSnapshotNode[], depth = 0): string[] => items.flatMap((node) => {
+        const parts = [`[${String(node.uid)}]`, node.role]
+        if (node.name !== '') parts.push(`"${node.name}"`)
+        if (node.value !== undefined && node.value !== '') parts.push(`value="${node.value}"`)
+        return [`${'  '.repeat(depth)}${parts.join(' ')}`, ...render(node.children, depth + 1)]
+      })
+      const text = render(rendered).join('\n')
+      if (text === '') {
+        const fallback = await send('Runtime.evaluate', {
+          expression: 'document.body?.innerText?.substring(0, 3000) ?? ""', returnByValue: true,
+        })
+        const pageText = (fallback as { result?: { value?: unknown } }).result?.value
+        return { text: `Page text:\n${typeof pageText === 'string' && pageText !== '' ? pageText : '(empty)'}`, nodes }
+      }
+      return { text: this.vault.redact(text), nodes }
+    })
   }
 
   /** Private child-process requests cannot use renderer-only grant or password-input operations. */

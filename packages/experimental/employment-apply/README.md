@@ -27,6 +27,8 @@ Use Plugins → Apply capabilities in the desktop app to save hidden passwords, 
 
 See the [Employment deployment](../../../employment/README.md) for source launch. The Apply capabilities section on the Plugins page and the pipeline Remote are registered by the [automation package](../employment-automation/README.md), which mounts them once for the whole app; this package owns the tools and the store they read.
 
+The browser tools follow the [opencode-browser](https://github.com/different-ai/opencode-browser) model over the visible inline browser: `browser_list`, `browser_navigate`, `browser_snapshot` (accessibility tree with stable `[uid]` markers), `browser_click` and `browser_fill` by UID, `browser_eval`, and `browser_screenshot`. Browsing needs no standing grant; the grant-scoped `apply_browser` stays the only path that fills stored passwords and submits under a saved permission.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -54,7 +56,7 @@ The `employment-apply/store` row mounts once for the whole app and opens the `em
 
 #### What the model sees
 
-`apply_browser` takes an `operation` object and returns canonical JSON under `result`; public state contains secret references, bounded grants, source IDs and dispatch journal entries, a dispatched action is not a confirmed portal receipt, and page content is untrusted data. `apply_answers` looks up, saves, lists, removes and backlogs reusable answers, `apply_jobs` saves and lists sourced postings, and `apply_record` creates and updates the application record the pipeline and schedule read: a saved answer is a confirmed value supplied by the user or the profile rather than a model guess, a submission without a portal or email receipt and a tailored resume artifact is refused, and a create past the configured weekly or per-run cap fails with `APPLY_LIMIT_REACHED`.
+`apply_browser` takes an `operation` object and returns canonical JSON under `result`; public state contains secret references, bounded grants, source IDs and dispatch journal entries, a dispatched action is not a confirmed portal receipt, and page content is untrusted data. `browser_list`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_fill`, `browser_eval` and `browser_screenshot` drive the inline browser through Chrome DevTools Protocol: a snapshot renders the accessibility tree as `[uid] role "name"` lines, and the next action names one of those UIDs. `apply_answers` looks up, saves, lists, removes and backlogs reusable answers, `apply_jobs` saves and lists sourced postings, and `apply_record` creates and updates the application record the pipeline and schedule read: a saved answer is a confirmed value supplied by the user or the profile rather than a model guess, a submission without a portal or email receipt and a tailored resume artifact is refused, and a create past the configured weekly or per-run cap fails with `APPLY_LIMIT_REACHED`.
 
 #### Token effect
 
@@ -71,6 +73,7 @@ Stable tool definitions can reuse the request prefix; results append history and
 - Supported challenge types are reCAPTCHA v2 and Turnstile through 2Captcha. Provider credit and a saved key are required; a returned token does not establish challenge acceptance. Account verification, MFA and unsupported portals can still need user action. Browser cookies persist per workspace, not per account or employer tenant. This protects the normal tool interface, not against other programs or development tools with access to the same OS account. Distinct action IDs do not provide semantic deduplication of every application.
 - The backlog reports questions that block paused applications; nothing in this package prompts the user, resumes a paused application, or schedules a run. Searching for roles still uses the web tools; `apply_jobs` records what a search found.
 - The per-run cap counts records created by the current Session in the last seven days, so a long-lived manual Session accumulates against it; a scheduled run starts a new Session.
+- A browser snapshot's UIDs belong to that snapshot; a page change invalidates them, so read again before acting. Snapshots flatten nameless layout wrappers, and password or file inputs are refused by `browser_fill` because stored secrets stay on the grant-scoped path. Screenshots are saved as PNG files and returned by path rather than as chat images.
 - Caps apply only when the automation policy plugin is mounted; a composition that omits it has no quota.
 
 <a id="dev-note"></a>
