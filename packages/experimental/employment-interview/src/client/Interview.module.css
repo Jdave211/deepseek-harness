@@ -20,14 +20,23 @@
   background: var(--dsw-alias-bg-base); font-size: 15px; line-height: 1.5; }
 .practiceSidebar { display: grid; gap: 10px; font-size: 13px; }
 .practiceSidebar p { margin: 0; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
-.meetRoom { display: flex; flex-direction: column; gap: 16px; width: min(1180px, 100%); min-height: 100%;
-  margin-inline: auto; padding: 14px clamp(12px, 3vw, 32px) 12px; box-sizing: border-box; }
+.meetRoom { display: flex; flex-direction: column; gap: clamp(10px, 2vh, 16px); width: min(1180px, 100%);
+  /* Content-sized: the hero scroll body centers its children, so a room taller
+     than the available space would overflow above the top edge. */
+  min-height: 0; margin-inline: auto; padding: 14px clamp(12px, 3vw, 32px) 12px; box-sizing: border-box;
+  container-type: inline-size; }
 .meetHeader { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--dsw-alias-label-primary); }
 .meetWordmark { font-size: 22px; font-weight: 400; letter-spacing: -0.01em; }
-.meetBody { display: grid; grid-template-columns: minmax(0, 720px) minmax(220px, 260px); flex: 1;
-  align-items: center; justify-content: center; gap: clamp(24px, 4vw, 56px); min-height: 0; padding-block: 12px; }
-.meetLeft { display: grid; gap: 12px; min-width: 0; align-content: center; }
-.previewTile { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 0; border-radius: 12px;
+.meetBody { display: grid;
+  /* The tile column carries the height budget so a shorter window shrinks the 16:9 preview. */
+  grid-template-columns: minmax(0, min(720px, calc((100vh - 430px) * 16 / 9))) minmax(180px, 260px);
+  grid-template-rows: auto auto; flex: 0 1 auto; align-items: start; justify-content: center;
+  column-gap: clamp(18px, 3.5vw, 56px); row-gap: clamp(8px, 1.4vh, 12px); min-height: 0;
+  padding-block: clamp(6px, 1.6vh, 24px); }
+/* Transparency keeps the tile and its device row in the left grid column while
+   the join panel centers against the tile itself, not the taller column. */
+.meetLeft { display: contents; }
+.previewTile { position: relative; grid-column: 1; grid-row: 1; width: 100%; aspect-ratio: 16 / 9; min-height: 0; border-radius: 12px;
   background: var(--dsw-alias-card-fill); background-position: center; background-repeat: no-repeat;
   background-size: cover; overflow: hidden; }
 .studioMain .previewTile { aspect-ratio: auto; height: 100%; min-height: 260px; }
@@ -83,7 +92,7 @@
 .roundControl[data-pressed='true'] { background: color-mix(in srgb, var(--dsw-alias-label-on-color) 88%, var(--dsw-alias-bg-presentation-stage)); }
 .roundControl[data-muted='true'] { background: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-label-on-color); }
 .roundControl:disabled { cursor: default; opacity: 0.45; }
-.deviceBar { display: flex; flex-wrap: wrap; gap: 8px; }
+.deviceBar { display: flex; grid-column: 1; grid-row: 2; flex-wrap: wrap; gap: 8px; }
 .devicePill { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 32px; padding: 0 12px;
   overflow: hidden; border: 1px solid var(--dsw-alias-separator); border-radius: 16px; corner-shape: round;
   background: var(--dsw-alias-card-fill); color: var(--dsw-alias-label-secondary); }
@@ -91,8 +100,9 @@
   color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; text-overflow: ellipsis; }
 .devicePill > svg:last-child { flex: none; }
 
-.joinPanel { display: grid; justify-items: center; align-content: center; gap: 14px; min-width: 0; text-align: center; }
-.joinPanel h2 { margin: 0; font-size: clamp(28px, 3.2vw, 36px); font-weight: 400; letter-spacing: -0.02em; }
+.joinPanel { display: grid; grid-column: 2; grid-row: 1; align-self: center; justify-items: center; align-content: center;
+  gap: 14px; min-width: 0; text-align: center; }
+.joinPanel h2 { margin: 0; font-size: clamp(24px, min(3.2vw, 5vh), 36px); font-weight: 400; letter-spacing: -0.02em; }
 .joinStatus { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 15px; line-height: 1.5; }
 .joinWarning { margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 13px; line-height: 1.4; }
 .addInterviewer { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border: 0; background: transparent;
@@ -155,7 +165,7 @@
 .jobMeta { display: grid; gap: 1px; min-width: 0; }
 .jobMeta strong { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .jobMeta span { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.joinButton { width: 240px; min-height: 48px; padding: 0 24px; border: 0; border-radius: 999px; corner-shape: round;
+.joinButton { width: min(240px, 100%); min-height: clamp(40px, 6vh, 48px); padding: 0 24px; border: 0; border-radius: 999px; corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 82%, var(--dsw-alias-bg-presentation-stage));
   color: var(--dsw-alias-label-on-color);
   font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
@@ -181,10 +191,25 @@
   overflow-wrap: anywhere; background: var(--dsw-alias-bg-base); }
 .chatMessage[data-role='assistant'] { border-left: 2px solid var(--dsw-alias-state-business-primary); }
 .chatMessage[data-role='user'] { justify-self: end; background: var(--dsw-alias-card-fill-hover); }
-@media (max-width: 900px) { .meetRoom { padding: 12px; }
-  .meetBody { grid-template-columns: 1fr; gap: 24px; align-items: start; }
-  .previewTile { min-height: 0; } .studio { grid-template-columns: 1fr; height: auto; }
-  .chatRail { min-height: 240px; } }
+/* Narrow enough that the two Meet columns no longer fit: stack, keeping the
+   same order and the height-budgeted 16:9 tile. */
+@container (max-width: 640px) {
+  .meetBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; justify-items: center;
+    gap: clamp(12px, 2vh, 20px); padding-block: 8px; }
+  .previewTile { width: min(100%, calc((100vh - 360px) * 16 / 9)); }
+  .joinPanel { grid-column: 1; grid-row: 3; width: min(560px, 100%); gap: 10px; }
+  .pageFootnote { max-width: 100%; }
+}
+@media (max-width: 1100px) {
+  .studio { grid-template-columns: minmax(0, 1fr); height: auto; padding: 12px; }
+  .chatRail { min-height: 240px; }
+}
+@media (max-height: 720px) {
+  .meetRoom { gap: 8px; padding-block: 8px; }
+  .meetHeader { min-height: 28px; }
+  .meetWordmark { font-size: 18px; }
+  .devicePill { height: 26px; }
+}
 @media (max-width: 520px) { .row { flex-direction: column; align-items: stretch; } .actions { justify-content: flex-start; }
   .devicePill select { max-width: 120px; }
   .joinButton { width: 100%; max-width: 320px; }
