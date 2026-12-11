@@ -119,17 +119,6 @@
 .addInterviewer { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border: 0; background: transparent;
   color: var(--dsw-alias-state-business-primary); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 @media (hover: hover) { .addInterviewer:hover { text-decoration: underline; } }
-.applicationCard { display: grid; gap: 6px; width: 100%; box-sizing: border-box; padding: 10px 12px;
-  border: 1px solid var(--dsw-alias-separator); border-radius: 12px; background: var(--dsw-alias-card-fill);
-  text-align: left; }
-.applicationLabel { color: var(--dsw-alias-label-secondary); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
-.applicationBody { display: grid; gap: 1px; }
-.applicationBody strong { font-size: 13px; font-weight: 600; }
-.applicationBody span { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.applicationActions { display: flex; flex-wrap: wrap; gap: 12px; }
-.applicationActions button { padding: 0; border: 0; background: transparent; color: var(--dsw-alias-label-secondary);
-  font: inherit; font-size: 12px; cursor: pointer; }
-@media (hover: hover) { .applicationActions button:hover { color: var(--dsw-alias-label-primary); text-decoration: underline; } }
 .participantRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
   width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--dsw-alias-separator);
   border-radius: 12px; background: var(--dsw-alias-card-fill); text-align: left; }
@@ -141,14 +130,19 @@
 .participantState { padding: 3px 8px; border-radius: 999px; corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
   color: var(--dsw-alias-state-success-primary); font-size: 11px; white-space: nowrap; }
-.pickerDialog { width: min(560px, 100%); }
+.pickerDialog { width: min(560px, 100%); max-height: calc(100vh - 24px); }
+.pickerContent { overflow-y: auto; min-height: 0; }
 .pickerSection { display: grid; gap: 10px; }
 .pickerSection + .pickerSection { margin-top: 18px; }
 .pickerHeading h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .pickerHeading p { margin: 2px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.4; }
-.agentGrid { display: grid; gap: 8px; }
-.agentCard { position: relative; display: grid; gap: 6px; padding: 12px; border: 1px solid var(--dsw-alias-separator);
-  border-radius: 12px; background: var(--dsw-alias-bg-base); cursor: pointer; }
+.agentGrid { display: flex; gap: 8px; padding: 2px 2px 8px; overflow-x: auto; scroll-snap-type: x proximity;
+  scrollbar-width: thin; }
+.agentGrid::-webkit-scrollbar { height: 6px; }
+.agentGrid::-webkit-scrollbar-thumb { background: var(--dsw-alias-separator); border-radius: 3px; }
+.agentGrid:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.agentCard { flex: 0 0 156px; scroll-snap-align: start; position: relative; display: grid; gap: 6px; padding: 12px;
+  border: 1px solid var(--dsw-alias-separator); border-radius: 12px; background: var(--dsw-alias-bg-base); cursor: pointer; }
 .agentCard[data-selected] { border-color: var(--dsw-alias-brand-primary);
   background: var(--dsw-alias-card-fill); }
 .agentCard:focus-within, .jobRow:focus-within { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
@@ -165,7 +159,7 @@
   color: var(--dsw-alias-label-secondary); font-size: 11px; }
 .agentMedium[data-medium='video'] { color: var(--dsw-alias-state-business-primary); }
 .agentCheck { position: absolute; top: 10px; right: 10px; color: var(--dsw-alias-brand-primary); }
-.jobList { display: grid; gap: 4px; max-height: 260px; padding-right: 2px; overflow-y: auto; }
+.jobList { display: grid; gap: 4px; max-height: 220px; padding-right: 2px; overflow-y: auto; }
 .jobGroup { padding: 6px 2px 0; color: var(--dsw-alias-label-secondary); font-size: 11px;
   letter-spacing: 0.06em; text-transform: uppercase; }
 .jobRow { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center;
@@ -177,8 +171,6 @@
 .jobMeta { display: grid; gap: 1px; min-width: 0; }
 .jobMeta strong { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .jobMeta span { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.suggestedTag { color: var(--dsw-alias-state-business-primary); font-size: 11px; }
-@media (min-width: 640px) { .agentGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .joinButton { width: 240px; min-height: 48px; padding: 0 24px; border: 0; border-radius: 999px; corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 82%, var(--dsw-alias-bg-presentation-stage));
   color: var(--dsw-alias-label-on-color);

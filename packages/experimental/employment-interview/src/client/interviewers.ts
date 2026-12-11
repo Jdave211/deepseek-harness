@@ -1,6 +1,9 @@
 /** Pre-join interviewer personas and the applied jobs a practice call can link to. @module */
+import aishaAvatar from './assets/agents/aisha-khan.svg'
 import danielAvatar from './assets/agents/daniel-okafor.svg'
+import marcoAvatar from './assets/agents/marco-rossi.svg'
 import mayaAvatar from './assets/agents/maya-chen.svg'
+import noahAvatar from './assets/agents/noah-williams.svg'
 import priyaAvatar from './assets/agents/priya-raman.svg'
 
 /** How an interviewer appears in the practice call. */
@@ -13,7 +16,7 @@ export interface Interviewer {
   /** Avatar asset shown in the picker and the meeting participant row. */
   readonly avatar: string
   /** Locale key for the part this interviewer plays in the hiring loop. */
-  readonly role: 'hiringManager' | 'technicalLead' | 'recruiter'
+  readonly role: 'hiringManager' | 'technicalLead' | 'engineeringManager' | 'productManager' | 'peerEngineer' | 'recruiter'
   readonly medium: InterviewerMedium
 }
 
@@ -37,8 +40,21 @@ export const DEFAULT_INTERVIEWER: Interviewer = {
 export const INTERVIEWERS: readonly Interviewer[] = [
   DEFAULT_INTERVIEWER,
   { id: 'daniel-okafor', name: 'Daniel Okafor', avatar: danielAvatar, role: 'technicalLead', medium: 'video' },
+  { id: 'aisha-khan', name: 'Aisha Khan', avatar: aishaAvatar, role: 'productManager', medium: 'video' },
+  { id: 'noah-williams', name: 'Noah Williams', avatar: noahAvatar, role: 'engineeringManager', medium: 'video' },
   { id: 'priya-raman', name: 'Priya Raman', avatar: priyaAvatar, role: 'recruiter', medium: 'voice' },
+  { id: 'marco-rossi', name: 'Marco Rossi', avatar: marcoAvatar, role: 'peerEngineer', medium: 'voice' },
 ]
+
+/** Locale key for each interviewer role. */
+export const ROLE_LABEL_KEYS = {
+  hiringManager: 'interviewerHiringManager',
+  technicalLead: 'interviewerTechnicalLead',
+  engineeringManager: 'interviewerEngineeringManager',
+  productManager: 'interviewerProductManager',
+  peerEngineer: 'interviewerPeerEngineer',
+  recruiter: 'interviewerRecruiter',
+} as const
 
 /** Applications seeded by the Employment overview, newest first. */
 export const APPLIED_JOBS: readonly AppliedJob[] = [
@@ -58,15 +74,3 @@ export const APPLIED_JOBS: readonly AppliedJob[] = [
 export const STAGE_LABEL_KEYS = {
   applied: 'appliedStage', initial: 'initialStage', task: 'taskStage', final: 'finalStage', offer: 'offerStage',
 } as const
-
-/** Stages that mean the application already reached a conversation with the hiring team. */
-const INTERVIEW_STAGES: ReadonlySet<AppliedJobStage> = new Set(['initial', 'task', 'final', 'offer'])
-
-/**
- * List the applications that already moved to an interview stage.
- * @param jobs - complete local application list.
- * @returns applications the room suggests first.
- */
-export function suggestedJobs(jobs: readonly AppliedJob[]): readonly AppliedJob[] {
-  return jobs.filter(job => INTERVIEW_STAGES.has(job.stage))
-}

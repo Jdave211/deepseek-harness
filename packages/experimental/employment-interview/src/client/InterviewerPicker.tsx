@@ -6,7 +6,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  APPLIED_JOBS, DEFAULT_INTERVIEWER, INTERVIEWERS, suggestedJobs, STAGE_LABEL_KEYS,
+  APPLIED_JOBS, DEFAULT_INTERVIEWER, INTERVIEWERS, ROLE_LABEL_KEYS, STAGE_LABEL_KEYS,
   type AppliedJob, type Interviewer,
 } from './interviewers.ts'
 import css from './Interview.module.css'
@@ -17,17 +17,12 @@ export interface InterviewerChoice {
   readonly job: AppliedJob | undefined
 }
 
-/** Suggested applications first, then the remaining applied jobs. */
-const SUGGESTED = suggestedJobs(APPLIED_JOBS)
-const OTHERS = APPLIED_JOBS.filter(job => !SUGGESTED.includes(job))
-
 type Translate = PropsLocale<'employment.interview'>['t']
 
 /** One selectable application row. */
-function JobRow({ job, selected, suggested, onSelect, t }: {
+function JobRow({ job, selected, onSelect, t }: {
   readonly job: AppliedJob
   readonly selected: boolean
-  readonly suggested: boolean
   readonly onSelect: () => void
   readonly t: Translate
 }) {
@@ -39,7 +34,6 @@ function JobRow({ job, selected, suggested, onSelect, t }: {
       <strong>{job.role}</strong>
       <span>{job.company} · {t(STAGE_LABEL_KEYS[job.stage])}</span>
     </span>
-    {suggested ? <span className={css.suggestedTag}>{t('suggested')}</span> : null}
     {selected ? <IconCheckOutlineRegular size={16} /> : null}
   </label>
 }
@@ -74,6 +68,7 @@ export function InterviewerPicker({ open, selected, onClose, onConfirm, t }: Int
     closeLabel={t('cancel')}
     description={t('addInterviewerDescription')}
     className={String(css.pickerDialog)}
+    contentClassName={String(css.pickerContent)}
     footer={<>
       <Button onClick={onClose}>{t('cancel')}</Button>
       <Button variant="primary" onClick={() => { onConfirm({ interviewer, job }) }}>
@@ -86,7 +81,8 @@ export function InterviewerPicker({ open, selected, onClose, onConfirm, t }: Int
         <h3>{t('interviewerSection')}</h3>
         <p>{t('interviewerSectionHint')}</p>
       </div>
-      <div className={css.agentGrid} role="radiogroup" aria-label={t('interviewerSection')}>
+      <div className={css.agentGrid} role="radiogroup" aria-label={t('interviewerSection')} tabIndex={0}
+        onWheel={(event) => { if (event.deltaY !== 0) event.currentTarget.scrollLeft += event.deltaY }}>
         {INTERVIEWERS.map(agent => <label key={agent.id} className={css.agentCard}
           data-selected={agent.id === interviewer.id || undefined}>
           <input className={css.choiceInput} type="radio" name="interview-agent" value={agent.id}
@@ -96,8 +92,7 @@ export function InterviewerPicker({ open, selected, onClose, onConfirm, t }: Int
           </span>
           <span className={css.agentMeta}>
             <strong>{agent.name}</strong>
-            <span>{t(agent.role === 'hiringManager' ? 'interviewerHiringManager'
-              : agent.role === 'technicalLead' ? 'interviewerTechnicalLead' : 'interviewerRecruiter')}</span>
+            <span>{t(ROLE_LABEL_KEYS[agent.role])}</span>
           </span>
           <span className={css.agentMedium} data-medium={agent.medium}>
             {agent.medium === 'video'
@@ -125,11 +120,8 @@ export function InterviewerPicker({ open, selected, onClose, onConfirm, t }: Int
           </span>
           {job === undefined ? <IconCheckOutlineRegular size={16} /> : null}
         </label>
-        <span className={css.jobGroup}>{t('suggested')}</span>
-        {SUGGESTED.map(entry => <JobRow key={entry.id} job={entry} suggested selected={job?.id === entry.id}
-          onSelect={() => { setJob(entry) }} t={t} />)}
         <span className={css.jobGroup}>{t('allApplications')}</span>
-        {OTHERS.map(entry => <JobRow key={entry.id} job={entry} suggested={false} selected={job?.id === entry.id}
+        {APPLIED_JOBS.map(entry => <JobRow key={entry.id} job={entry} selected={job?.id === entry.id}
           onSelect={() => { setJob(entry) }} t={t} />)}
       </div>
     </section>

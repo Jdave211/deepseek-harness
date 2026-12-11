@@ -11,7 +11,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { captureFailure, type InterviewController, type InterviewState } from './controller.ts'
 import type { InterviewKind } from '../types.ts'
 import { InterviewerPicker, type InterviewerChoice } from './InterviewerPicker.tsx'
-import { STAGE_LABEL_KEYS } from './interviewers.ts'
+import { ROLE_LABEL_KEYS } from './interviewers.ts'
 import { CameraMark, MeetMark } from './RoomIcons.tsx'
 import { elapsed } from './RecordingControl.tsx'
 import roomTemplate from './assets/interview-room.svg'
@@ -52,10 +52,7 @@ const BACKGROUND_LABELS: Readonly<Record<RoomBackground,
 }
 
 /** Locale key for each interviewer role. */
-const ROLE_LABELS = {
-  hiringManager: 'interviewerHiringManager', technicalLead: 'interviewerTechnicalLead', recruiter: 'interviewerRecruiter',
-} as const
-
+const ROLE_LABELS = ROLE_LABEL_KEYS
 /** Read the selectable devices from the browser. */
 async function readDevices(md: MediaDevices): Promise<RoomDevices> {
   const list = await md.enumerateDevices()
@@ -361,22 +358,9 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
                 <img className={css.participantAvatar} src={choice.interviewer.avatar} alt="" />
                 <span className={css.participantMeta}>
                   <strong>{choice.interviewer.name}</strong>
-                  <span>{t(ROLE_LABELS[choice.interviewer.role])} · {t(choice.interviewer.medium === 'video' ? 'agentVideo' : 'agentVoice')}</span>
+                  <span>{choice.job?.company ?? t(ROLE_LABELS[choice.interviewer.role])}</span>
                 </span>
                 <span className={css.participantState}>{t('inTheMeeting')}</span>
-              </div>
-              <div className={css.applicationCard}>
-                <span className={css.applicationLabel}>
-                  {choice.job === undefined ? t('noApplication') : t('linkedApplication')}
-                </span>
-                {choice.job === undefined ? null : <span className={css.applicationBody}>
-                  <strong>{choice.job.role}</strong>
-                  <span>{choice.job.company} · {t(STAGE_LABEL_KEYS[choice.job.stage])}</span>
-                </span>}
-                <span className={css.applicationActions}>
-                  <button type="button" onClick={() => { setPickerOpen(true) }}>{t('changeInterviewer')}</button>
-                  <button type="button" onClick={() => { setChoice(undefined) }}>{t('removeInterviewer')}</button>
-                </span>
               </div>
             </>}
           {warnings}

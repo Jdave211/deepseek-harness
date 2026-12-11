@@ -138,11 +138,10 @@ it('adds an interviewer, links an interview application and removes the intervie
   expect(view.container.textContent).toContain('Daniel Okafor')
   expect(view.container.textContent).toContain(en.inTheMeeting)
   expect(view.container.textContent).toContain('Stripe')
-  expect(view.container.textContent).toContain('Product Engineer')
   fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Daniel Okafor · Product Engineer at Stripe', 'video', { muted: false })
 
-  fireEvent.click(screen.getByRole('button', { name: en.changeInterviewer }))
+  fireEvent.click(screen.getAllByRole('button', { name: en.addInterviewer })[0]!)
   const editor = screen.getByRole('dialog', { name: en.addInterviewerTitle })
   expect(within(editor).getByRole('button', { name: en.saveInterviewerConfirm })).toBeTruthy()
   fireEvent.click(within(editor).getByRole('radio', { name: /Priya Raman/ }))
@@ -150,10 +149,7 @@ it('adds an interviewer, links an interview application and removes the intervie
   fireEvent.click(within(editor).getByRole('radio', { name: new RegExp(en.noJobOption) }))
   fireEvent.click(within(editor).getByRole('button', { name: en.saveInterviewerConfirm }))
   expect(view.container.textContent).toContain('Priya Raman')
-  expect(view.container.textContent).toContain(en.noApplication)
-
-  fireEvent.click(screen.getByRole('button', { name: en.removeInterviewer }))
-  expect(screen.getAllByRole('button', { name: en.addInterviewer }).length).toBeGreaterThan(0)
+  expect(view.container.textContent).toContain(en.interviewerRecruiter)
 })
 
 it('switches the camera-off template background', async () => {

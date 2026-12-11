@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-The Interviewing partition opens a Meet-style pre-join room instead of the Apply home. It launches the camera preview on open, shares its device picks, falls back to a room template, and can add a video or voice interviewer linked to an applied job, suggesting applications in interview. The chosen interviewer appears in the meeting participant row, not the preview tile. Camera on starts video; camera off starts voice-only practice. Both record locally, and a saved recording can be transcribed into timestamped segments and reviewed against a job listing in a new Interviewing session. It adds no model tool.
+The Interviewing partition opens a Meet-style pre-join room instead of the Apply home. It launches the camera preview on open, shares its device picks, falls back to a room template, and can add a video or voice interviewer linked to an applied job. The chosen interviewer appears in the meeting participant row, not the preview tile, and shows its company. Camera on starts video; camera off starts voice-only practice. Both record locally, and a saved recording can be transcribed into timestamped segments and reviewed against a job listing in a new Interviewing session. It adds no model tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -31,7 +31,7 @@ The [Employment bundle](../../bundle/employment/README.md) installs this private
 | --- | --- |
 | Camera | Launches the preview when the room opens and returns to the same preview after a call. Turning it off keeps voice practice; video mode costs more because video uses a vision-capable Session model. |
 | Microphone, speaker, camera and background picks | Choose the input or output device before starting. The default option follows the operating system. The room template, soft gradient, grid and no-background options affect the camera-off tile only. |
-| Add an interviewer | Adds a video or voice interview agent to the meeting participant row and links one applied job. Suggested applications are the ones already moved to an initial, take-home, final or offer stage. |
+| Add an interviewer | Adds a video or voice persona from a horizontally scrollable strip to the meeting participant row and links one applied job. |
 | Join now | Starts capture in the current mode and streams one-second chunks to Main. The recording title names the linked interviewer and job. |
 | Stop and save | Finishes the file, records its duration and hash, and lists it in the Session panel and Plugins. |
 | Play | Reads the stored container back into the browser and plays it. |
