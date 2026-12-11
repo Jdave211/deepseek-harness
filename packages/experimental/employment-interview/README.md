@@ -31,7 +31,7 @@ The [Employment bundle](../../bundle/employment/README.md) installs this private
 | --- | --- |
 | Camera | Launches the preview when the room opens and returns to the same preview after a call. Turning it off keeps voice practice; video mode costs more because video uses a vision-capable Session model. |
 | Microphone, speaker and camera picks | Choose the input or output device before starting. The default option follows the operating system. The room template shows only while the camera is off. |
-| Add an interviewer | Adds an interviewer from a horizontally scrollable strip to the meeting participant row and links one applied job. Click the participant row to change the interviewer or application. |
+| Add an interviewer | Adds an interviewer from the arrow-paged persona strip to the meeting participant row and links one applied job. Click the participant row to change the interviewer or application. |
 | Join now | Starts capture in the current mode and streams one-second chunks to Main. The recording title names the linked interviewer and job. |
 | Stop and save | Finishes the file, records its duration and hash, and lists it in the Session panel and Plugins. |
 | Play | Reads the stored container back into the browser and plays it. |

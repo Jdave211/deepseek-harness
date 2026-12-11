@@ -117,11 +117,18 @@
 .pickerSection + .pickerSection { margin-top: 18px; }
 .pickerHeading h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .pickerHeading p { margin: 2px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.4; }
-.agentGrid { display: flex; gap: 8px; padding: 2px 2px 8px; overflow-x: auto; scroll-snap-type: x proximity;
-  scrollbar-width: thin; }
-.agentGrid::-webkit-scrollbar { height: 6px; }
-.agentGrid::-webkit-scrollbar-thumb { background: var(--dsw-alias-separator); border-radius: 3px; }
+.agentStrip { position: relative; }
+.agentGrid { display: flex; gap: 8px; padding: 2px 0; overflow-x: auto; scroll-snap-type: x proximity;
+  scroll-behavior: smooth; scrollbar-width: none; -ms-overflow-style: none; }
+.agentGrid::-webkit-scrollbar { display: none; }
 .agentGrid:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.agentArrow { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 24px; height: 40px;
+  padding: 0; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer;
+  transform: translateY(-50%); }
+.agentArrow[data-side='left'] { left: -24px; }
+.agentArrow[data-side='right'] { right: -24px; }
+.agentArrow:disabled { opacity: 0.3; cursor: default; }
+@media (hover: hover) { .agentArrow:hover:not(:disabled) { color: var(--dsw-alias-label-primary); } }
 .agentCard { flex: 0 0 156px; scroll-snap-align: start; position: relative; display: grid; gap: 6px; padding: 12px;
   border: 1px solid var(--dsw-alias-separator); border-radius: 12px; background: var(--dsw-alias-bg-base); cursor: pointer; }
 .agentCard[data-selected] { border-color: var(--dsw-alias-brand-primary);
