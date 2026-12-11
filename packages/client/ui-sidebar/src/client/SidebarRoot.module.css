@@ -82,6 +82,13 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* macOS keeps its traffic lights in the 52px strip above the column, so the
+   rail starts under them; 50px then centres the first control on the brand
+   row (logo row 40..100) and nothing hides behind the window chrome. */
+:global([data-platform='darwin']) .root[data-persistent-rail] > .rail {
+  top: 50px;
+}
+
 /* The brand stays in the sidebar; fixed caption controls survive zero-width collapse. */
 :global([data-windows-titlebar]) .root .logoRow {
   height: 40px;
