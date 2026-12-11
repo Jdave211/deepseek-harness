@@ -29,7 +29,7 @@ Employment 组合包挂载此插件并禁用上游装饰。已验证的配置为
 - id: ui-employment
   name: '@deepseek-ai/dsh-client-ui-employment'
   config:
-    productName: the harness for your jobs
+    productName: the harness for your next role
     monogram: ''
 ```
 

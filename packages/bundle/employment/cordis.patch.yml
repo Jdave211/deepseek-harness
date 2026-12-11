@@ -368,7 +368,7 @@
     - id: ui-employment
       name: '@deepseek-ai/dsh-client-ui-employment'
       config:
-        productName: the harness for your jobs
+        productName: the harness for your next role
         monogram: ''
     # Local interview transcription: SenseVoiceSmall int8 plus Silero VAD, both
     # verified by size and SHA-256 before first use in an absolute data directory.

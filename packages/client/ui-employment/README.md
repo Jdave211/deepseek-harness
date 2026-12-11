@@ -29,7 +29,7 @@ The Employment bundle mounts this plugin and disables the upstream artwork. Its 
 - id: ui-employment
   name: '@deepseek-ai/dsh-client-ui-employment'
   config:
-    productName: the harness for your jobs
+    productName: the harness for your next role
     monogram: ''
 ```
 
