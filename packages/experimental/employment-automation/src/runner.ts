@@ -47,11 +47,13 @@ export const automationDomain = defineDomain({
  * @returns the model-facing instruction naming the current limits.
  */
 export function scheduledRunPrompt(settings: ApplyAutomationSettings): string {
+  // Full send implies every power; the settings page shows them fixed on for it.
+  const fullSend = settings.mode === 'full-send'
   const powers = [
-    settings.accountCreation
+    fullSend || settings.accountCreation
       ? 'You may create an account on a site that already has a standing Apply grant.'
       : 'Do not create accounts.',
-    settings.captcha
+    fullSend || settings.captcha
       ? `You may solve a supported CAPTCHA using the saved solver key, within ${String(settings.captchaBudget)} attempts this week.`
       : 'Do not solve CAPTCHAs.',
   ].join(' ')

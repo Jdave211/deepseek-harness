@@ -116,7 +116,8 @@ describe('scheduled full-send runs', () => {
     expect(request.target).toEqual({ kind: 'new', create: { agentPreset: 'apply' } })
     expect(request.prompt).toContain('at most 3 new roles')
     expect(request.prompt).toContain('9 submitted applications')
-    expect(request.prompt).toContain('Do not solve CAPTCHAs.')
+    expect(request.prompt).toContain('You may create an account on a site that already has a standing Apply grant.')
+    expect(request.prompt).toContain('You may solve a supported CAPTCHA')
     expect(await benchRun.state()).toEqual(expect.objectContaining({ scheduleId: 'schedule-1' }))
   })
 

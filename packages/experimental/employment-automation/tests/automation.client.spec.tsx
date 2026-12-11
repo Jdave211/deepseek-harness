@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Apply automation settings: modes, powers, limits and save feedback. */
+/** Apply automation settings: a full-send switch, its fixed powers, and the run limits. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi, type Mock } from 'vitest'
 import { AutomationSectionView } from '../src/client/AutomationSection.tsx'
@@ -9,37 +9,66 @@ import { DEFAULT_APPLY_AUTOMATION, type ApplyAutomationSettings } from '../src/a
 const t = (key: AutomationLocaleKey): string => en[key]
 type Save = (field: keyof ApplyAutomationSettings, value: ApplyAutomationSettings[keyof ApplyAutomationSettings]) => Promise<boolean>
 
-function view(settings: ApplyAutomationSettings = DEFAULT_APPLY_AUTOMATION): { save: Mock<Save> } {
-  const save = vi.fn<Save>(async () => true)
+function view(settings: ApplyAutomationSettings = DEFAULT_APPLY_AUTOMATION, save = vi.fn<Save>(async () => true)): { save: Mock<Save> } {
   render(<AutomationSectionView settings={settings} save={save} t={t} />)
   return { save }
 }
 
 afterEach(cleanup)
 
-it('shows the review mode and saves a full-send choice', () => {
+it('turns full send on together with its powers', async () => {
   const { save } = view()
-  expect(screen.getByText(en.automationTitle)).toBeTruthy()
-  expect(screen.getByRole('tab', { name: en.automationReview }).getAttribute('aria-selected')).toBe('true')
-  fireEvent.click(screen.getByRole('tab', { name: en.automationFullSend }))
-  expect(save).toHaveBeenCalledWith('mode', 'full-send')
+  expect(screen.getByText(en.automationPermissions)).toBeTruthy()
+  const fullSend = screen.getByRole('switch', { name: en.automationFullSend })
+  expect(fullSend.getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(fullSend)
+  await waitFor(() => {
+    expect(save.mock.calls).toEqual([
+      ['accountCreation', true],
+      ['captcha', true],
+      ['mode', 'full-send'],
+    ])
+  })
 })
 
-it('saves account creation, CAPTCHA and run limits', () => {
+it('fixes the powers on while full send is enabled', () => {
+  view({ ...DEFAULT_APPLY_AUTOMATION, mode: 'full-send', accountCreation: false, captcha: false })
+  for (const name of [en.automationAccountCreation, en.automationCaptcha]) {
+    const power = screen.getByRole('switch', { name })
+    expect(power.getAttribute('aria-checked')).toBe('true')
+    expect((power as HTMLButtonElement).disabled).toBe(true)
+  }
+})
+
+it('lets review mode choose each power', () => {
   const { save } = view()
-  fireEvent.click(screen.getByLabelText(en.automationAccountCreation))
+  fireEvent.click(screen.getByRole('switch', { name: en.automationAccountCreation }))
   expect(save).toHaveBeenCalledWith('accountCreation', true)
-  fireEvent.click(screen.getByLabelText(en.automationCaptcha))
+  fireEvent.click(screen.getByRole('switch', { name: en.automationCaptcha }))
   expect(save).toHaveBeenCalledWith('captcha', true)
+})
+
+it('saves each limit from its row', () => {
+  const { save } = view()
+  fireEvent.change(screen.getByLabelText(en.automationCadence), { target: { value: '7' } })
+  expect(save).toHaveBeenCalledWith('cadenceDays', 7)
   fireEvent.change(screen.getByLabelText(en.automationPerRun), { target: { value: '4' } })
   expect(save).toHaveBeenCalledWith('perRun', 4)
+  fireEvent.change(screen.getByLabelText(en.automationWeeklyCap), { target: { value: '12' } })
+  expect(save).toHaveBeenCalledWith('weeklyCap', 12)
   fireEvent.change(screen.getByLabelText(en.automationCaptchaBudget), { target: { value: '10' } })
   expect(save).toHaveBeenCalledWith('captchaBudget', 10)
 })
 
+it('ignores a limit outside its range', () => {
+  const { save } = view()
+  fireEvent.change(screen.getByLabelText(en.automationPerRun), { target: { value: '40' } })
+  expect(save).not.toHaveBeenCalled()
+})
+
 it('reports a failed save', async () => {
   const save = vi.fn<Save>(async () => false)
-  render(<AutomationSectionView settings={DEFAULT_APPLY_AUTOMATION} save={save} t={t} />)
-  fireEvent.click(screen.getByRole('tab', { name: en.automationFullSend }))
+  view(DEFAULT_APPLY_AUTOMATION, save)
+  fireEvent.click(screen.getByRole('switch', { name: en.automationFullSend }))
   await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.automationSaveFailed) })
 })

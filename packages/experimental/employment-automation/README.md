@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Settings → Apply automation stores how far Apply may run on its own: review before submit or full send. Full send powers stay separate opt-ins with caps: account creation, CAPTCHA spending, run cadence, applications per run, weekly cap, and CAPTCHA attempts per week. Full send also arms one recurring schedule task, and turning it off removes that task. The policy is stored in the deployment profile; it grants no browser authority by itself. Model and provider keys remain in Models. The package adds no tool.
+Settings → Apply automation stores how far Apply may run on its own. One Full send switch submits without per-application approval, turns on account creation and CAPTCHA solving, and arms a recurring schedule task; turning it off returns to review before submit, hands those powers back as choices, and deletes the task. The limits rows set run cadence, applications per run, weekly cap, and CAPTCHA attempts per week. The policy is stored in the deployment profile; it grants no browser authority by itself. Model and provider keys remain in Models. The package adds no tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -25,7 +25,7 @@ Settings → Apply automation stores how far Apply may run on its own: review be
 <a id="use-this-package"></a>
 ## Use this package
 
-Open Settings → Apply automation in the Employment desktop app. Choose an autonomy mode, then decide whether full send may create accounts and solve CAPTCHAs within the budgets shown. The page saves each change through the profile settings document.
+Open Settings → Apply automation in the Employment desktop app. Switch Full send on to submit without approval; while it is on, the account and CAPTCHA rows are fixed on and the limits below still apply. Switch it off to review each application, and choose the powers yourself. The page saves each change through the profile settings document.
 
 Full send keeps one recurring task in the Automation tasks page, delivered to a new Apply Session every few days. Switching back to review deletes that task; a schedule you created yourself is never touched.
 
@@ -54,7 +54,7 @@ The Host entry declares a volatile Schemastery config so the settings service pr
 
 #### What the model sees
 
-Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, whether account creation and CAPTCHA solving are available and with what budget, and the rule that an unknown answer marks only its own `paused` record and joins the backlog returned by `apply_answers`.
+Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, states that account creation and CAPTCHA solving are available with the saved CAPTCHA budget, and keeps the rule that an unknown answer marks only its own `paused` record and joins the backlog returned by `apply_answers`.
 
 #### Token effect
 
