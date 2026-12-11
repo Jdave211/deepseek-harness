@@ -241,7 +241,7 @@
   min-width: 0;
   padding: 6px 8px;
   border: 0;
-  border-radius: var(--dsw-radius-m, 6px);
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-xs-13);
@@ -249,8 +249,10 @@
   cursor: pointer;
 }
 
-.recentRow:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgb(255 255 255 / 6%));
+@media (hover: hover) {
+  .recentRow:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .recentIcon {
