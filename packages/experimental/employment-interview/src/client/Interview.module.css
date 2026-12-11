@@ -192,11 +192,11 @@
 .chatMessage[data-role='assistant'] { border-left: 2px solid var(--dsw-alias-state-business-primary); }
 .chatMessage[data-role='user'] { justify-self: end; background: var(--dsw-alias-card-fill-hover); }
 /* Narrow enough that the two Meet columns no longer fit: stack, keeping the
-   same order and the height-budgeted 16:9 tile. */
-@container (max-width: 640px) {
+   same order and a height-budgeted 16:9 tile. */
+@container (max-width: 560px) {
   .meetBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; justify-items: center;
     gap: clamp(12px, 2vh, 20px); padding-block: 8px; }
-  .previewTile { width: min(100%, calc((100vh - 360px) * 16 / 9)); }
+  .previewTile { width: min(100%, 520px, calc((100vh - 400px) * 16 / 9)); }
   .joinPanel { grid-column: 1; grid-row: 3; width: min(560px, 100%); gap: 10px; }
   .pageFootnote { max-width: 100%; }
 }
