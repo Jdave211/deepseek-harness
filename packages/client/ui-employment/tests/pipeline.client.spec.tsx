@@ -52,7 +52,7 @@ it('buckets every application into exactly one calendar month', () => {
 it('opens the interactive page from the sidebar card without extra copy', () => {
   const open = vi.fn()
   const { container } = render(createElement(PipelineMini, { open, t } as never))
-  expect(screen.getByText('32 applied')).toBeTruthy()
+  expect(screen.getByText(/32 applied/)).toBeTruthy()
   expect(container.textContent).not.toContain('Pipeline')
   expect(container.textContent).not.toContain('Interactive map')
   fireEvent.click(screen.getByRole('button', { name: en.open }))
@@ -65,7 +65,7 @@ it('selects a stage, shows company logos, and switches the month', () => {
   const months = monthsOf(applications)
   const { container } = render(createElement(PipelinePage, { close, t } as never))
   expect(screen.getByRole('heading', { name: en.title })).toBeTruthy()
-  expect(screen.getByText('32 applied')).toBeTruthy()
+  expect(screen.getByText(/32 applied/)).toBeTruthy()
   const replied = container.querySelector('[data-stage="replied"] rect')
   expect(replied).not.toBeNull()
   act(() => { fireEvent.click(replied!) })
@@ -74,7 +74,7 @@ it('selects a stage, shows company logos, and switches the month', () => {
   expect(container.querySelectorAll('img').length).toBeGreaterThan(0)
   const month = container.querySelector('select') as HTMLSelectElement
   fireEvent.change(month, { target: { value: months[0]!.id } })
-  expect(screen.queryByText('32 applied')).toBeNull()
+  expect(screen.queryByText(/32 applied/)).toBeNull()
   expect(container.querySelectorAll('[data-stage="applied"]').length).toBe(1)
   fireEvent.click(screen.getByRole('button', { name: en.close }))
   expect(close).toHaveBeenCalledOnce()
@@ -184,4 +184,23 @@ it('keeps only submitted records in the pipeline', () => {
   ])
   expect(rows.map(row => row.id)).toEqual(['a', 'e'])
   expect(rows[0]).toMatchObject({ domain: 'jobs.a.test', appliedAt: 2, path: ['applied', 'replied', 'initial'] })
+})
+
+it('keeps the sample flow until the first stored application exists', async () => {
+  const load = vi.fn(async () => [] as const)
+  const { container, rerender } = render(createElement(PipelinePage, { close: vi.fn(), t, load } as never))
+  await act(async () => { await Promise.resolve() })
+  expect(screen.getByText(/32 applied/)).toBeTruthy()
+  expect(screen.getByText(new RegExp(en.sampleData))).toBeTruthy()
+  // A stored application replaces the sample and its note.
+  const rows = fromRecords([{
+    id: 'a', company: 'Acme', role: 'Engineer', url: 'https://jobs.acme.test/1', origin: 'https://jobs.acme.test',
+    status: 'submitted', stage: 'applied', createdAt: 1, updatedAt: 1, submittedAt: 2, answerIds: [], unanswered: [],
+  }])
+  const stored = vi.fn(async () => rows)
+  rerender(createElement(PipelinePage, { close: vi.fn(), t, load: stored } as never))
+  await act(async () => { await Promise.resolve() })
+  expect(screen.getByText('1 applied')).toBeTruthy()
+  expect(screen.queryByText(new RegExp(en.sampleData))).toBeNull()
+  expect(container.querySelectorAll('[data-stage="applied"]').length).toBe(1)
 })

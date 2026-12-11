@@ -26,14 +26,21 @@ export function PipelineMini({ open, load, t }: Props) {
   const [applications, setApplications] = useState<readonly PipelineApplication[] | null>(
     load === undefined ? seedApplications() : null,
   )
+  const [sample, setSample] = useState(load === undefined)
   useEffect(() => {
     if (load === undefined) return undefined
     let live = true
-    void load().then((rows) => { if (live) setApplications(rows) }, () => { if (live) setApplications([]) })
+    void load().then((rows) => {
+      if (!live) return
+      // No stored applications yet: keep the sample flow visible until the first record exists.
+      setApplications(rows.length === 0 ? seedApplications() : rows)
+      setSample(rows.length === 0)
+    }, () => { if (live) setApplications([]) })
     return () => { live = false }
   }, [load])
   const rows = applications ?? []
-  return <button type="button" className={css.mini} onClick={open} aria-label={t('open')}>
+  return <button type="button" className={css.mini} onClick={open} aria-label={t('open')}
+    title={sample ? t('sampleData') : undefined}>
     <span className={css.miniCount}>{t('total', { count: rows.length })}</span>
     <PipelineChart applications={rows} width={252} height={112} compact t={t} />
   </button>

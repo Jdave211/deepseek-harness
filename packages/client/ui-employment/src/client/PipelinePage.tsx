@@ -56,11 +56,17 @@ export function PipelinePage({ close, load, t }: Props) {
   const [stored, setStored] = useState<readonly PipelineApplication[] | null>(
     load === undefined ? seedApplications() : null,
   )
+  const [sample, setSample] = useState(load === undefined)
   const [loadFailed, setLoadFailed] = useState(false)
   useEffect(() => {
     if (load === undefined) return undefined
     let live = true
-    void load().then((rows) => { if (live) setStored(rows) }, () => { if (live) { setStored([]); setLoadFailed(true) } })
+    void load().then((rows) => {
+      if (!live) return
+      // No stored applications yet: keep the sample flow visible until the first record exists.
+      setStored(rows.length === 0 ? seedApplications() : rows)
+      setSample(rows.length === 0)
+    }, () => { if (live) { setStored([]); setLoadFailed(true) } })
     return () => { live = false }
   }, [load])
   const applications = useMemo(() => stored ?? [], [stored])
@@ -73,7 +79,7 @@ export function PipelinePage({ close, load, t }: Props) {
     <header className={css.pageHeader}>
       <div>
         <h1>{t('title')}</h1>
-        <p>{t('total', { count: filtered.length })}</p>
+        <p>{t('total', { count: filtered.length })}{sample ? ` · ${t('sampleData')}` : ''}</p>
       </div>
       <div className={css.pageActions}>
         <label className={css.timeline}>
@@ -90,7 +96,6 @@ export function PipelinePage({ close, load, t }: Props) {
       <div className={css.chartPane}>
         {loadFailed ? <p role="alert" className={css.hint}>{t('loadFailed')}</p> : null}
         {stored === null ? <p className={css.hint}>{t('loading')}</p> : null}
-        {stored !== null && stored.length === 0 ? <p className={css.hint}>{t('emptyPipeline')}</p> : null}
         <PipelineChart applications={filtered} width={1120} height={620} selected={selected} t={t}
           onSelect={setSelected} />
       </div>

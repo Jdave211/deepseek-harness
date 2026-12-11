@@ -17,7 +17,8 @@ export const en = {
   shortRejectedByMe: 'Declined', shortRejectedInterview: 'Rejected', shortFinal: 'Final', shortOffer: 'Offer',
   shortRejectedBeforeOffer: 'No offer',
   close: 'Close',
-  loading: 'Loading applications…', emptyPipeline: 'No applications yet. Submitted applications appear here.',
+  loading: 'Loading applications…',
+  sampleData: 'sample data until the first application is submitted',
   loadFailed: 'Could not read the stored applications.',
 } as const
 /** Chinese copy with the same keys as English. */
@@ -39,7 +40,8 @@ export const zh: Record<keyof typeof en, string> = {
   shortRejectedByMe: '我拒', shortRejectedInterview: '被拒', shortFinal: '终面', shortOffer: '录用',
   shortRejectedBeforeOffer: '未录用',
   close: '关闭',
-  loading: '正在加载申请…', emptyPipeline: '还没有申请。已提交的申请会显示在这里。',
+  loading: '正在加载申请…',
+  sampleData: '示例数据，提交第一份申请后替换',
   loadFailed: '无法读取已保存的申请。',
 }
 /** Locale namespace keys for the pipeline. */
