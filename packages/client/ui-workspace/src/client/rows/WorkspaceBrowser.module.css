@@ -659,4 +659,15 @@
 .sessionPartitions [role='tab'] {
   min-width: 0;
   padding-inline: 4px;
+  overflow: hidden;
+}
+
+/* The active label is the only text in the group; in a narrow sidebar it
+   ellipsizes instead of running under the pill's rounded edge. */
+.sessionPartitions [role='tab'] > span:last-child {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

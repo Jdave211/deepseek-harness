@@ -47,6 +47,11 @@ const PIPELINE_PANEL = 'employment-pipeline' as MainPanelId
  * @param config - Public deployment identity.
  */
 export function apply(ctx: Context, config: SyncedConfig<EmploymentBrandConfig>): void {
+  // The sidebar renders its persistent icon rail only in this deployment.
+  ctx.effect(() => {
+    document.documentElement.setAttribute('data-persistent-rail', '')
+    return () => { document.documentElement.removeAttribute('data-persistent-rail') }
+  }, 'employment: persistent sidebar rail')
   const brand = () => ({ hooks: { productName: config.productName, monogram: config.monogram } })
   // Shared dictionaries carry `{productName}` and `{productShortName}`; this
   // deployment fills both from one configured identity so no feature package

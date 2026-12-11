@@ -22,7 +22,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
 import {
-  FishLogo, IconAppsAddOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
+  FishLogo, IconAppsAddOutlineRegular, IconEditOutlineMedium, IconHomeOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
   IconPanelLeftOutlineRegular, IconPinFillRegular, focusWithoutRing, isBehindModal, isDarwinDesktop, Menu, ShortcutKeys, Toast,
   Tooltip, useModalLayer, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -109,6 +109,32 @@ function PanelRow({
   )
 }
 
+type RailPanelProps =
+  Pick<SidebarPanelMetadata, 'id' | 'label'>
+  & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
+  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick'>
+  & PropsRenderFactories
+
+/** One icon-only panel launcher in the persistent rail. */
+function RailPanel({ id, label, usePanelInfo, selectPanel, trackEntryClick, renderFactorySlot }: RailPanelProps) {
+  const active = usePanelInfo(info => info.activePanelId === id)
+  return <Tooltip label={label} side="right" delayMs={500} portal>
+    <button
+      type="button"
+      className={clsx(css.railButton, active && css.railButtonActive)}
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
+      onClick={() => {
+        const entry = officialEntry(id)
+        if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar' })
+        selectPanel(id)
+      }}
+    >
+      {renderFactorySlot('sidebar.panel.icon', { id, size: 20, active })}
+    </button>
+  </Tooltip>
+}
+
 type PanelMoreMenuProps =
   Pick<SidebarSectionOwnerProps, 'wide'>
   & Omit<SidebarPanelActionsOwnerProps, 'onDismiss'>
@@ -160,16 +186,21 @@ export function SidebarRoot({
   useEntryActions,
   useShortcuts,
   usePanelInfo,
+  usePersistentRail,
   t,
   renderSlot,
   renderFactorySlot,
 }: SidebarRootComponentProps) {
+  const persistentRail = usePersistentRail(value => value)
   const panels = usePanels(snapshot => snapshot)
   const unpinned = useEntryPins(ids => ids)
   const activePanelId = usePanelInfo(info => info.activePanelId)
   const hasEntryActions = useEntryActions(registered => registered)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
+  // The rail leads with the deployment's own destinations and keeps Plugins last.
+  const railPanels = [...panels.filter(({ id }) => id === FIXED_PANEL_ID || !hasEntryActions || !unpinned.includes(id))]
+    .sort((a, b) => Number(a.id === FIXED_PANEL_ID) - Number(b.id === FIXED_PANEL_ID))
   // A page whose access snapshot excludes starting a Session offers no New Session affordance.
   const canStartSession = useRemoteAccess('session/create')
   const toggleLabel = collapsed ? t('toggle.open') : t('toggle.collapse')
@@ -292,6 +323,7 @@ export function SidebarRoot({
       aria-modal={drawer && !collapsed ? true : undefined}
       aria-label={drawer ? t('navigation.label') : undefined}
       tabIndex={drawer ? -1 : undefined}
+      data-persistent-rail={persistentRail && wide ? '' : undefined}
       className={clsx(
         css.root, !wide && css.collapsed, !wide && animateRail.current && css.railIn,
         !drawer && collapsed && wide && css.fading, !pointerInside && css.quietBars,
@@ -302,6 +334,22 @@ export function SidebarRoot({
       onPointerMove={trackPointer}
       onPointerLeave={() => { setPointerInside(false) }}
     >
+      {/* Persistent icon rail: Home plus every registered panel. The wide
+          column keeps the brand name and the session surfaces. */}
+      {persistentRail && wide && (
+        <aside className={css.rail} aria-label={t('panels.label')}>
+          <Tooltip label={t('home')} side="right" delayMs={500} portal>
+            <button type="button" className={css.railButton} aria-label={t('home')} onClick={openNewSession}>
+              <IconHomeOutlineRegular size={20} />
+            </button>
+          </Tooltip>
+          {railPanels.map(({ id, label }) => (
+            <RailPanel key={id} id={id} label={label} usePanelInfo={usePanelInfo}
+              selectPanel={selectPanel} trackEntryClick={trackEntryClick} renderFactorySlot={renderFactorySlot} />
+          ))}
+        </aside>
+      )}
+
       {/* macOS hiddenInset titlebar: the strip shares the row with the
           traffic lights and keeps the toggle at the sidebar's top-right. */}
       {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}</div>}
@@ -315,13 +363,13 @@ export function SidebarRoot({
         {wide && (() => {
           const identity = (
             <span className={css.brandIdentity} aria-hidden="true">
-              <span className={css.brandMark}>
+              {!persistentRail && <span className={css.brandMark}>
                 {renderSlot('sidebar.brand.mark', { size: 24 }, {
                   fallback: buildVersion === undefined
                     ? <FishLogo size={24} />
                     : <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><FishLogo size={24} /></span>,
                 })}
-              </span>
+              </span>}
               <span className={css.brandName}>
                 {renderSlot('sidebar.brand.name', {}, {
                   fallback: buildVersion === undefined
@@ -371,7 +419,7 @@ export function SidebarRoot({
                 >
                   <span className={css.newSessionLabelMask}><span className={css.newSessionContent}>
                     {wide
-                      ? <IconNewChatOutlineMedium size={14} />
+                      ? persistentRail ? <IconEditOutlineMedium size={16} /> : <IconNewChatOutlineMedium size={14} />
                       : <IconNewChatOutlineRegular size={windowsTitlebar ? 16 : 18} />}
                     {wide && <span className={clsx(css.newSessionLabel, css.wide)}>{t('session.new')}</span>}
                   </span></span>
@@ -391,7 +439,7 @@ export function SidebarRoot({
           className={css.scrollArea}
           data-sidebar-scrollport={wide ? '' : undefined}
         >
-          {panels.length > 0 && (
+          {(!persistentRail || !wide) && panels.length > 0 && (
             <nav className={css.panelList} aria-label={t('panels.label')}>
               {panels.filter(({ id }) => id === FIXED_PANEL_ID || !hasEntryActions || !unpinned.includes(id)).map(({ id, label }) => (
                 <PanelRow

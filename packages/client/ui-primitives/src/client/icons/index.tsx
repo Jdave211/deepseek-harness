@@ -36,6 +36,12 @@ export const IconNewChatOutlineRegular = productIcon('new-chat-outline', 'regula
 /** Medium IconNewChatOutline artwork with a 1.3px stroke. */
 export const IconNewChatOutlineMedium = productIcon('new-chat-outline', 'medium')
 
+/** Regular one-pixel IconHomeOutline artwork. */
+export const IconHomeOutlineRegular = productIcon('home-outline', 'regular')
+
+/** Medium IconHomeOutline artwork with a 1.3px stroke. */
+export const IconHomeOutlineMedium = productIcon('home-outline', 'medium')
+
 /** Regular one-pixel IconSearchOutline artwork. */
 export const IconSearchOutlineRegular = productIcon('search-outline', 'regular')
 
