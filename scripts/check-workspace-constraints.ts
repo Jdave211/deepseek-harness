@@ -715,12 +715,14 @@ const runtimeDependencySections = ['dependencies', 'optionalDependencies', 'peer
 const PRIVATE_DEPLOYMENT_DEPENDENCIES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['apps/cli', new Set([
     '@deepseek-ai/dsh-employment-apply',
+    '@deepseek-ai/dsh-employment-automation',
     '@deepseek-ai/dsh-employment-apply-protected',
     '@deepseek-ai/dsh-employment-resume',
   ])],
   ['packages/bundle/employment', new Set([
     '@deepseek-ai/dsh-client-ui-connectors',
     '@deepseek-ai/dsh-employment-apply',
+    '@deepseek-ai/dsh-employment-automation',
     '@deepseek-ai/dsh-employment-apply-protected',
     '@deepseek-ai/dsh-employment-interview',
     '@deepseek-ai/dsh-employment-resume',

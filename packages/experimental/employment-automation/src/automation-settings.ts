@@ -1,0 +1,33 @@
+/** Apply automation preferences shared by the Host config schema and the settings page. */
+
+/** How much of an application Apply may complete without asking. */
+export type ApplyAutomationMode = 'review' | 'full-send'
+
+/** Standing Apply automation policy configured once in Settings. */
+export interface ApplyAutomationSettings {
+  /** Autonomy level for the automation runner. */
+  mode: ApplyAutomationMode
+  /** Whether a full-send run may create accounts on granted origins. */
+  accountCreation: boolean
+  /** Whether a full-send run may spend the CAPTCHA budget. */
+  captcha: boolean
+  /** Days between scheduled runs. */
+  cadenceDays: number
+  /** Applications attempted per run. */
+  perRun: number
+  /** Applications allowed in a rolling seven-day window. */
+  weeklyCap: number
+  /** CAPTCHA attempts allowed in a rolling seven-day window. */
+  captchaBudget: number
+}
+
+/** Values shown before the Host config form has loaded. */
+export const DEFAULT_APPLY_AUTOMATION: ApplyAutomationSettings = {
+  mode: 'review',
+  accountCreation: false,
+  captcha: false,
+  cadenceDays: 3,
+  perRun: 2,
+  weeklyCap: 6,
+  captchaBudget: 0,
+}

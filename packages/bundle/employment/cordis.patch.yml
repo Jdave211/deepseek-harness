@@ -370,6 +370,8 @@
       config:
         productName: the harness for your next role
         monogram: ''
+    - id: employment-automation
+      name: '@deepseek-ai/dsh-employment-automation'
     # Local interview transcription: SenseVoiceSmall int8 plus Silero VAD, both
     # verified by size and SHA-256 before first use in an absolute data directory.
     - id: speech-to-text

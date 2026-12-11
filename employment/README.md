@@ -14,6 +14,8 @@ Employment keeps its home and browser state under `apps/desktop/.desktop-dev/`. 
 
 The application opens directly into the workspace. The Employment composition disables the stock vendor account, top-up notifications, hosted model/search adapters, recommendations, and telemetry. Configure an independent model provider in Models before asking the agent to work. Skipping the vendor welcome screen supplies no model credentials. Original package identifiers and license attribution remain intact.
 
+The Apply automation section in Settings stores the autonomy mode, full-send powers and run limits. It is policy only: a mode does not grant browser access, create an account, spend CAPTCHA credit or supply model credentials.
+
 The [tool stack](tools/STACK.md) records the selected integrations, authentication requirements, and work still needed. Run `pnpm run tools:employment` for a local source/credential-presence report; it makes no external requests and does not verify authentication. The examples under `tools/examples/` are disabled proposals and are not loaded by the application.
 
 The presets compose distinct capability sets. Apply owns the visible-browser broker and resume tools under its protected guard; Outbound keeps the research, file, and scheduling tools; Interviewing is limited to the practice conversation and its own instructions. Apply capabilities therefore never appear in an Interviewing or Outbound Session. The earlier prototype's domain services are preserved in `archive/pre-dsh-prototype`; they are not connected to this deployment yet.

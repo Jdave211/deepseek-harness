@@ -58,6 +58,7 @@
   ],
   "references": [
     { "path": "./packages/experimental/employment-apply/tsconfig.client.json" },
+    { "path": "./packages/experimental/employment-automation/tsconfig.client.json" },
     { "path": "./packages/experimental/employment-interview/tsconfig.client.json" },
     { "path": "./packages/client/ui-action-cards" },
     { "path": "./packages/client/ui-creation-recommendations" },
