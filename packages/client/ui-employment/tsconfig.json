@@ -37,6 +37,9 @@
     },
     {
       "path": "../ui-workspace/tsconfig.client.json"
+    },
+    {
+      "path": "../../experimental/employment-apply/tsconfig.host.json"
     }
   ]
 }

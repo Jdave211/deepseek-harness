@@ -10,7 +10,7 @@
     "src/apply-core.ts",
     "src/domain.ts",
     "src/native-client.ts",
-    "src/store.ts",
+    "src/store/index.ts",
     "src/types.ts"
   ],
   "references": [
@@ -37,6 +37,9 @@
     },
     {
       "path": "../../experimental/employment-automation/tsconfig.host.json"
+    },
+    {
+      "path": "../../typert/protocol"
     }
   ]
 }

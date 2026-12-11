@@ -1,4 +1,6 @@
-/** Seeded application pipeline for the Employment overview; replaceable by the future tracker. @module */
+/** Application pipeline data: stored records mapped to chart stages, with a seed for previews. @module */
+
+import type { ApplyApplication, ApplyStage } from '@deepseek-ai/dsh-employment-apply/types'
 
 /** One application and the ordered stages it reached. */
 export interface PipelineApplication {
@@ -49,6 +51,57 @@ export const COLUMNS: readonly (readonly PipelineStage[])[] = [
   ['task', 'no-task', 'rejected-by-me', 'rejected-interview'], ['final'],
   ['offer', 'rejected-before-offer'], ['accepted', 'rejected-offer'],
 ]
+
+/**
+ * Map the furthest recorded outcome to the chart path that reaches it. The
+ * chart's stages are a shared vocabulary: a path adds the nodes between the
+ * columns it crosses, so a single recorded stage draws a continuous ribbon.
+ * @param stage - recorded stage, or undefined when nothing is known past applying.
+ * @returns ordered stages from applied to the recorded outcome.
+ */
+export function pathOfStage(stage: ApplyStage | undefined): readonly PipelineStage[] {
+  switch (stage) {
+    case undefined: case 'applied': return ['applied']
+    case 'replied': return ['applied', 'replied']
+    case 'interviewing': return ['applied', 'replied', 'initial']
+    case 'final': return ['applied', 'replied', 'initial', 'final']
+    case 'offer': return ['applied', 'replied', 'initial', 'final', 'offer']
+    case 'accepted': return ['applied', 'replied', 'initial', 'final', 'offer', 'accepted']
+    case 'rejected-early': return ['applied', 'rejected-early']
+    case 'rejected': return ['applied', 'replied', 'initial', 'rejected-interview']
+    case 'withdrawn': return ['applied', 'rejected-by-me']
+  }
+}
+
+/** @param url - application URL. @returns its registrable-looking host without `www`. */
+function domainOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./u, '')
+  } catch {
+    return 'example.com'
+  }
+}
+
+/**
+ * Project stored application records into the pipeline.
+ *
+ * Only submitted applications enter the funnel; a draft or paused record has
+ * not been applied to yet, and a failed record never reached the employer.
+ * @param records - application records read from the Host.
+ * @returns chart rows, submission time as the month key.
+ */
+export function fromRecords(records: readonly ApplyApplication[]): readonly PipelineApplication[] {
+  return records
+    .filter(record => record.status === 'submitted')
+    .map(record => ({
+      id: record.id,
+      company: record.company,
+      domain: domainOf(record.url),
+      role: record.role,
+      appliedAt: record.submittedAt ?? record.createdAt,
+      path: pathOfStage(record.stage),
+    }))
+}
 
 const COMPANIES: readonly { readonly name: string; readonly domain: string }[] = [
   { name: 'Stripe', domain: 'stripe.com' },

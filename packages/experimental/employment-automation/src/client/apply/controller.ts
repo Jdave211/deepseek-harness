@@ -1,6 +1,6 @@
 /** Native Apply setup operations own public state; plaintext input is never retained in this store. @module */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ApplyDesktopBridge, ApplyState, ApplyUserRequest } from '../types.ts'
+import type { ApplyDesktopBridge, ApplyState, ApplyUserRequest } from '@deepseek-ai/dsh-employment-apply/types'
 
 /** User-facing public setup state. */
 export interface ApplySetupState {

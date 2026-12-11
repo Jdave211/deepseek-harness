@@ -10,8 +10,10 @@
 
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { ApplyPolicy } from '@deepseek-ai/dsh-employment-automation/policy'
-import { ApplyCore, type ApplyLimits } from './apply-core.ts'
-import { applyDomain } from './domain.ts'
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { ApplyCore, type ApplyLimits } from '../apply-core.ts'
+import type { ApplyApplication, ApplyPosting } from '../domain.ts'
+import { applyDomain } from '../domain.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -24,14 +26,14 @@ declare module '@deepseek-ai/cordis' {
  * The `applyStore` service: one open domain, one owned answer bank and one set
  * of application records for the Host process.
  */
-export class ApplyStore extends Service {
+export class ApplyStore extends TypertRemoteService {
   static inject = ['storageDomain']
 
   private instance: ApplyCore | undefined
 
   /** @param ctx - Host services carrying the storage domain facility. */
   constructor(ctx: Context) {
-    super(ctx, 'applyStore')
+    super(ctx, 'applyStore', { namespace: 'apply' })
   }
 
   protected async [Service.init](): Promise<void> {
@@ -46,6 +48,26 @@ export class ApplyStore extends Service {
     if (policy === undefined) return undefined
     const current = policy.current()
     return { perRun: current.perRun, weeklyCap: current.weeklyCap }
+  }
+
+  /**
+   * Read every application record for the pipeline page.
+   * @returns the records, newest first.
+   */
+  @Remote('applications')
+  // oxlint-disable-next-line typescript/require-await -- Remote callers expect a promise result
+  async remoteApplications(): Promise<ApplyApplication[]> {
+    return this.core.listApplications()
+  }
+
+  /**
+   * Read every sourced posting.
+   * @returns the postings, newest first.
+   */
+  @Remote('postings')
+  // oxlint-disable-next-line typescript/require-await -- Remote callers expect a promise result
+  async remotePostings(): Promise<ApplyPosting[]> {
+    return this.core.listPostings()
   }
 
   /**

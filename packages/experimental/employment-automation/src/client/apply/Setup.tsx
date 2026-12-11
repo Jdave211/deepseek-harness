@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Button, Checkbox, Input, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import type { ApplyAction } from '../types.ts'
+import type { ApplyAction } from '@deepseek-ai/dsh-employment-apply/types'
 import type { ApplySetupController, ApplySetupState } from './controller.ts'
 import css from './Setup.module.css'
 

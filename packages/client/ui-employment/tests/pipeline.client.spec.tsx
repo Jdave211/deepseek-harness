@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { countStage, monthsOf, seedApplications, withinMonth } from '../src/client/pipeline-data.ts'
+import { countStage, fromRecords, monthsOf, pathOfStage, seedApplications, withinMonth } from '../src/client/pipeline-data.ts'
+import type { ApplyApplication } from '@deepseek-ai/dsh-employment-apply/types'
 import { PipelineMini } from '../src/client/PipelineMini.tsx'
 import { PipelinePage } from '../src/client/PipelinePage.tsx'
 import { en } from '../src/client/pipeline-locales.ts'
@@ -158,4 +159,29 @@ it('scrolls the application rail with the wheel', () => {
   const list = container.querySelector('aside ul') as HTMLElement
   fireEvent.wheel(list, { deltaY: 240 })
   expect(list.scrollLeft).toBe(240)
+})
+
+it('maps stored application stages onto the chart paths', () => {
+  expect(pathOfStage(undefined)).toEqual(['applied'])
+  expect(pathOfStage('interviewing')).toEqual(['applied', 'replied', 'initial'])
+  expect(pathOfStage('offer')).toEqual(['applied', 'replied', 'initial', 'final', 'offer'])
+  expect(pathOfStage('rejected-early')).toEqual(['applied', 'rejected-early'])
+  expect(pathOfStage('withdrawn')).toEqual(['applied', 'rejected-by-me'])
+})
+
+it('keeps only submitted records in the pipeline', () => {
+  const record = (id: string, status: ApplyApplication['status'], stage?: ApplyApplication['stage']): ApplyApplication => ({
+    id, company: 'Acme', role: 'Engineer', url: `https://jobs.${id}.test/1`, origin: `https://jobs.${id}.test`,
+    status, createdAt: 1, updatedAt: 1, submittedAt: 2, answerIds: [], unanswered: [],
+    ...stage === undefined ? {} : { stage },
+  })
+  const rows = fromRecords([
+    record('a', 'submitted', 'interviewing'),
+    record('b', 'draft'),
+    record('c', 'paused'),
+    record('d', 'failed'),
+    record('e', 'submitted'),
+  ])
+  expect(rows.map(row => row.id)).toEqual(['a', 'e'])
+  expect(rows[0]).toMatchObject({ domain: 'jobs.a.test', appliedAt: 2, path: ['applied', 'replied', 'initial'] })
 })

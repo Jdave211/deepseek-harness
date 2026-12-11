@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Settings → Apply automation stores how far Apply may run on its own. One Full send switch submits without per-application approval, turns on account creation and CAPTCHA solving, and arms a recurring schedule task; turning it off returns to review before submit, hands those powers back as choices, and deletes the task. The limits rows set run cadence, applications per run, weekly cap, and CAPTCHA attempts per week. The policy is stored in the deployment profile; it grants no browser authority by itself. Model and provider keys remain in Models. The package adds no tool.
+Settings → Apply automation stores how far Apply may run on its own, and Plugins → Apply capabilities manages hidden values, grants and imported resumes. One Full send switch submits without approval, turns on account creation and CAPTCHA solving, and arms a recurring schedule task; turning it off returns to review and deletes the task. Limits rows set cadence, applications per run, weekly cap, and CAPTCHA attempts. The policy lives in the deployment profile and grants no browser authority; model keys remain in Models. The package adds no tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -37,7 +37,7 @@ The values are policy, not permission: Apply still needs a connected model, a to
 <details>
 <summary>Implementation internals</summary>
 
-The Host entry declares a volatile Schemastery config so the settings service projects it. The browser half registers the `settings.section` page and writes fields through `configForms`. On every start and every save, the Host reconciles one managed schedule task: the `employment_automation` domain records the task identity and the policy signature, so an unchanged policy writes nothing and a changed limit rewrites the stored instruction. Full send targets a fresh Session with the `apply` preset. The instruction carries the limits as prose; the Apply tools own the answer bank and application records.
+The Host entry declares a volatile Schemastery config so the settings service projects it. The browser half registers the `settings.section` page and writes fields through `configForms`; it also registers the Plugins page's Apply capabilities section and mounts the `apply` Remote that publishes stored application records to the pipeline. Because this package owns one top-level entry, those browser registrations load at startup even though the Apply tools themselves run inside each Session's preset. On every start and every save, the Host reconciles one managed schedule task: the `employment_automation` domain records the task identity and the policy signature, so an unchanged policy writes nothing and a changed limit rewrites the stored instruction. Full send targets a fresh Session with the `apply` preset. The instruction carries the limits as prose; the Apply tools own the answer bank and application records.
 
 </details>
 

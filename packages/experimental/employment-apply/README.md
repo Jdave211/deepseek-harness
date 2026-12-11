@@ -25,7 +25,7 @@ Use Plugins → Apply capabilities in the desktop app to save hidden passwords, 
 <a id="use-this-package"></a>
 ## Use this package
 
-See the [Employment deployment](../../../employment/README.md) for source launch. Configure the capability in the existing Plugins page.
+See the [Employment deployment](../../../employment/README.md) for source launch. The Apply capabilities section on the Plugins page and the pipeline Remote are registered by the [automation package](../employment-automation/README.md), which mounts them once for the whole app; this package owns the tools and the store they read.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

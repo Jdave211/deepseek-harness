@@ -12,7 +12,7 @@ import { applyDomain } from './domain.ts'
 export type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyApplication, ApplyApplicationInput,
   ApplyAnswerScope, ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyPosting,
-  ApplyPostingInput, ApplyPostingPatch, ApplyPostingStatus, ApplyReceipt,
+  ApplyPostingInput, ApplyPostingPatch, ApplyPostingStatus, ApplyReceipt, ApplyStage,
 } from './domain.ts'
 
 /** Running limits the automation policy supplies; absent limits leave the store uncapped. */
@@ -269,8 +269,10 @@ export class ApplyCore {
       ...patch.receipt === undefined ? {} : { receipt: receiptOf(patch.receipt) },
       ...patch.notes === undefined ? {} : { notes: patch.notes },
       ...patch.status === undefined ? {} : { status: patch.status },
+      ...patch.stage === undefined ? {} : { stage: patch.stage },
       ...patch.submittedAt === undefined ? {} : { submittedAt: patch.submittedAt },
       ...submitted ? { submittedAt: Date.now() } : {},
+      ...patch.status === 'submitted' && patch.stage === undefined && previous.stage === undefined ? { stage: 'applied' as const } : {},
       updatedAt: Date.now(),
     }
     await this.domain.table('applications').put(id, updated)

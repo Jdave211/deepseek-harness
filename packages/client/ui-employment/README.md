@@ -38,7 +38,7 @@ The Employment bundle mounts this plugin and disables the upstream artwork. Its 
 | `productName` | `Employment` | Sidebar application name, the client dictionaries' `{productName}` and `{productShortName}` terms, and the desktop shell name when the launcher exports `DSH_PRODUCT_NAME`. |
 | `monogram` | `E` | Text mark in the sidebar and conversation hero; an empty value hides the mark. |
 
-The pipeline card above the **Sessions** heading renders the local application flow as a compact Sankey; opening it shows the full-width interactive chart. Stage bars scale with their application count, ribbons take their source stage's colour, and every bar carries its name and count. Hover a ribbon to highlight it and emphasize its source and target stage names; click or double-click it to select the stage it reaches. Click a stage bar or double-click it to select that stage and list its companies and roles with company logos, wheel over the horizontal selection rail to scroll it, drag the canvas to pan, use the bottom-right zoom controls, and choose a calendar month from the timeline selector. The chart is drawn in this package from the stage data; it does not embed a third-party diagram builder. The seed covers 32 applications across a quarter through replies, interviews, tasks, finals, offers, and one acceptance; it is local data until a durable tracker replaces it.
+The pipeline card above the **Sessions** heading renders the stored application flow as a compact Sankey; opening it shows the full-width interactive chart. Both read the Apply store: only submitted records enter the funnel, each record's recorded stage fixes the furthest bar it reaches, the month selector uses its submission time, and a deployment without the Apply client shows no pipeline instead of sample data. Stage bars scale with their application count, ribbons take their source stage's colour, and every bar carries its name and count. Hover a ribbon to highlight it and emphasize its source and target stage names; click or double-click it to select the stage it reaches. Click a stage bar or double-click it to select that stage and list its companies and roles with company logos, wheel over the horizontal selection rail to scroll it, drag the canvas to pan, use the bottom-right zoom controls, and choose a calendar month from the timeline selector. The chart is drawn in this package from the stage data; it does not embed a third-party diagram builder. A preview without the Apply client falls back to a fixed 32-application sample; the live app never shows it.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -71,7 +71,7 @@ None; this package assembles no model requests.
 <a id="known-limitations-and-deferred-work"></a>
 
 - The mark is text, not a native application icon.
-- The pipeline is seeded local data, not the durable candidate tracker; it has no editing or import yet.
+- The pipeline has no editing or import; stage changes come from `apply_record`. A rejected record appears at the stage names the chart shares with it, and intermediate bars between recorded stages are layout, not an audit of each step.
 - Provider connections and employment workflows belong to separate components.
 
 <a id="dev-note"></a>

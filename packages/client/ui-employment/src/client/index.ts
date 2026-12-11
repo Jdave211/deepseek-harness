@@ -1,5 +1,6 @@
 /** Employment branding attaches to existing slots without replacing the interface. */
 import type { Context } from '@deepseek-ai/cordis'
+import type { ApplyApplication } from '@deepseek-ai/dsh-employment-apply/types'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -10,6 +11,7 @@ import type { EmploymentBrandConfig } from '../types.ts'
 import { EmploymentMark, EmploymentName } from './Brand.tsx'
 import { PipelineMini } from './PipelineMini.tsx'
 import { PipelinePage } from './PipelinePage.tsx'
+import { fromRecords, type PipelineApplication } from './pipeline-data.ts'
 import { en as pipelineEn, zh as pipelineZh, type PipelineLocaleKey } from './pipeline-locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -19,11 +21,28 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 /** The slot registry, locale terms, and the main-panel navigator. */
 export const inject = ['slots', 'locale', 'layout']
 
+/**
+ * Application records the pipeline page reads. The Apply client publishes this
+ * service; a composition without it keeps the page hidden.
+ */
+export interface ApplyPipelineSource {
+  /** @returns every stored application record, newest first. */
+  list(): Promise<readonly ApplyApplication[]>
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Stored Apply records, provided by the Apply client plugin. */
+    applyPipeline: ApplyPipelineSource
+  }
+}
+
 /** Main-panel identity of the interactive pipeline page. */
 const PIPELINE_PANEL = 'employment-pipeline' as MainPanelId
 
 /**
- * Replace the upstream brand occupants while retaining their layout and lifecycle.
+ * Replace the upstream brand occupants while retaining their layout and lifecycle,
+ * and read the pipeline from stored application records once their source exists.
  * @param ctx - Browser plugin context.
  * @param config - Public deployment identity.
  */
@@ -45,12 +64,17 @@ export function apply(ctx: Context, config: SyncedConfig<EmploymentBrandConfig>)
   ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', inject: brand }, EmploymentName))
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark', inject: brand }, EmploymentMark))
   ctx.effect(() => ctx.locale.register('employment.pipeline', { en: pipelineEn, zh: pipelineZh }), 'employment.pipeline: copy')
-  ctx.slots.inject('sidebar.workspaces.pipeline', () => ctx.slots.register({
-    name: 'sidebar.workspaces.pipeline', locale: 'employment.pipeline',
-    inject: () => ({ open: () => { ctx.layout.selectPanel(PIPELINE_PANEL) } }),
-  }, PipelineMini))
-  ctx.slots.inject('main', () => ctx.slots.register({
-    name: 'main', key: PIPELINE_PANEL, locale: 'employment.pipeline',
-    inject: () => ({ close: () => { ctx.layout.selectPanel(null) } }),
-  }, PipelinePage))
+  // The Apply client owns the records; without it there is nothing to chart, so
+  // both pipeline surfaces wait for its service instead of showing seed data.
+  ctx.inject(['applyPipeline'], (child) => {
+    const load = async (): Promise<readonly PipelineApplication[]> => fromRecords(await child.applyPipeline.list())
+    child.slots.inject('sidebar.workspaces.pipeline', () => child.slots.register({
+      name: 'sidebar.workspaces.pipeline', locale: 'employment.pipeline',
+      inject: () => ({ open: () => { ctx.layout.selectPanel(PIPELINE_PANEL) }, load }),
+    }, PipelineMini))
+    child.slots.inject('main', () => child.slots.register({
+      name: 'main', key: PIPELINE_PANEL, locale: 'employment.pipeline',
+      inject: () => ({ close: () => { ctx.layout.selectPanel(null) }, load }),
+    }, PipelinePage))
+  })
 }

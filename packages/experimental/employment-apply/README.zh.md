@@ -25,7 +25,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用此包
 
-源码部署说明见 [Employment](../../../employment/README.zh.md)。请在现有插件页进行配置。
+源码部署说明见 [Employment](../../../employment/README.zh.md)。插件页中的“申请能力”区块与流水线 Remote 由[自动化包](../employment-automation/README.zh.md)注册，并整个应用只挂载一次；此包负责工具及其读取的存储。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现

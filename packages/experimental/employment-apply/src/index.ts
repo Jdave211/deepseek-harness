@@ -4,7 +4,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { ApplyNativeClient } from './native-client.ts'
-import type {} from './store.ts'
+import type {} from './store/index.ts'
 
 export const name = 'employment-apply'
 
@@ -70,6 +70,7 @@ const recordOperation = z.object({
   origin: z.string().min(1).optional(),
   requisition: z.string().min(1).optional(),
   status: z.enum(['draft', 'paused', 'submitted', 'failed', 'withdrawn']).optional(),
+  stage: z.enum(['applied', 'replied', 'interviewing', 'final', 'offer', 'accepted', 'rejected', 'rejected-early', 'withdrawn']).optional(),
   submittedAt: z.number().int().positive().optional(),
   resumeArtifactId: z.string().min(1).optional(),
   resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
@@ -189,7 +190,7 @@ export function apply(ctx: Context): void {
   }))
   ctx.tools.register(defineTool({
     name: 'apply_record', environment: 'independent', timeoutMs: 15_000,
-    description: 'Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the tailored resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. One URL keeps one record: update it rather than creating another. The configured weekly and per-run caps are enforced here, so a refused create means the cap is reached. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Submitting requires both the portal or email receipt and the resume_tailor artifact id and sha256. Records persist across restarts.',
+    description: 'Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the tailored resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. One URL keeps one record: update it rather than creating another. The configured weekly and per-run caps are enforced here, so a refused create means the cap is reached. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Submitting requires both the portal or email receipt and the resume_tailor artifact id and sha256. Record the furthest outcome you know in stage; leave it unset while nothing is known past applying. Records persist across restarts.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -201,6 +202,7 @@ export function apply(ctx: Context): void {
           origin: { type: 'string', description: 'create: exact site origin.' },
           requisition: { type: 'string', description: 'create/update: employer requisition identity.' },
           status: { type: 'string', enum: ['draft', 'paused', 'submitted', 'failed', 'withdrawn'], description: 'update/list: lifecycle state.' },
+          stage: { type: 'string', enum: ['applied', 'replied', 'interviewing', 'final', 'offer', 'accepted', 'rejected', 'rejected-early', 'withdrawn'], description: 'update: furthest point reached after applying, shown in the pipeline.' },
           submittedAt: { type: 'number', description: 'update: epoch milliseconds when submission was confirmed.' },
           resumeArtifactId: { type: 'string', description: 'create/update: tailored resume artifact id.' },
           resumeSha256: { type: 'string', description: 'create/update: exact tailored resume hash.' },
@@ -228,6 +230,7 @@ export function apply(ctx: Context): void {
         case 'update': {
           const application = await core.updateApplication(request.id ?? '', {
             ...request.status === undefined ? {} : { status: request.status },
+            ...request.stage === undefined ? {} : { stage: request.stage },
             ...request.url === undefined ? {} : { url: request.url },
             ...request.requisition === undefined ? {} : { requisition: request.requisition },
             ...request.submittedAt === undefined ? {} : { submittedAt: request.submittedAt },

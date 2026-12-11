@@ -1,9 +1,9 @@
 /** Full interactive application pipeline page. */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import { monthsOf, seedApplications, STAGES, withinMonth, type PipelineStage } from './pipeline-data.ts'
+import { monthsOf, seedApplications, STAGES, withinMonth, type PipelineApplication, type PipelineStage } from './pipeline-data.ts'
 import { PipelineChart } from './PipelineChart.tsx'
 import type { PipelineLocaleKey } from './pipeline-locales.ts'
 import css from './Pipeline.module.css'
@@ -21,6 +21,8 @@ const STAGE_LABELS: Readonly<Record<PipelineStage, PipelineLocaleKey>> = {
 export interface PipelinePageInjected {
   /** Return to the previous main panel. */
   readonly close: () => void
+  /** Read the stored applications; omitted in previews, which show the seed. */
+  readonly load?: () => Promise<readonly PipelineApplication[]>
 }
 
 type Props = PropsRuntime<'main'>
@@ -50,8 +52,18 @@ function CompanyLogo({ company, domain }: { readonly company: string; readonly d
  * Render the month selector, chart, and the applications behind the selected stage.
  * @param props - panel owner, locale seat and close action.
  */
-export function PipelinePage({ close, t }: Props) {
-  const applications = useMemo(() => seedApplications(), [])
+export function PipelinePage({ close, load, t }: Props) {
+  const [stored, setStored] = useState<readonly PipelineApplication[] | null>(
+    load === undefined ? seedApplications() : null,
+  )
+  const [loadFailed, setLoadFailed] = useState(false)
+  useEffect(() => {
+    if (load === undefined) return undefined
+    let live = true
+    void load().then((rows) => { if (live) setStored(rows) }, () => { if (live) { setStored([]); setLoadFailed(true) } })
+    return () => { live = false }
+  }, [load])
+  const applications = useMemo(() => stored ?? [], [stored])
   const months = useMemo(() => monthsOf(applications), [applications])
   const [month, setMonth] = useState('all')
   const [selected, setSelected] = useState<PipelineStage>('applied')
@@ -76,6 +88,9 @@ export function PipelinePage({ close, t }: Props) {
     </header>
     <div className={css.pageBody}>
       <div className={css.chartPane}>
+        {loadFailed ? <p role="alert" className={css.hint}>{t('loadFailed')}</p> : null}
+        {stored === null ? <p className={css.hint}>{t('loading')}</p> : null}
+        {stored !== null && stored.length === 0 ? <p className={css.hint}>{t('emptyPipeline')}</p> : null}
         <PipelineChart applications={filtered} width={1120} height={620} selected={selected} t={t}
           onSelect={setSelected} />
       </div>
