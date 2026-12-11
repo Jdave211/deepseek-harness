@@ -35,6 +35,8 @@ See the [Employment deployment](../../../employment/README.md) for source launch
 
 The apply_browser tool shares the visible native browser. Saved grants admit account creation, application edits/submission and optionally paid CAPTCHA attempts until time or count limits expire. Password filling requires a password input on the saved origin and never uses the clipboard. A journal reserves clicks and challenges before dispatch; repeated operation IDs stop for reconciliation. Revocation is checked before browser dispatch, including after awaiting a solver. Uncertain outcomes remain unknown.
 
+The `employment-apply/store` row mounts once for the whole app and opens the `employment_apply` storage domain; the tools inside the Apply preset read that shared state, so several Apply Sessions never answer from, or write to, separate banks. Answers and records are written durably before a tool reports them. The bank survives restarts, so an answer given once is reused by later scheduled runs. A missing answer pauses only the record that needs it; its question enters the paused backlog and the run continues with other roles.
+
 </details>
 
 <a id="further-exploration"></a>
@@ -50,11 +52,11 @@ The apply_browser tool shares the visible native browser. Saved grants admit acc
 
 #### What the model sees
 
-`apply_browser` takes an `operation` object and returns canonical JSON under `result`. Public state contains secret references, bounded grants, source IDs and dispatch journal entries. A dispatched action is not a confirmed portal receipt. Page content is untrusted data.
+`apply_browser` takes an `operation` object and returns canonical JSON under `result`; public state contains secret references, bounded grants, source IDs and dispatch journal entries, a dispatched action is not a confirmed portal receipt, and page content is untrusted data. `apply_answers` looks up, saves, lists, removes and backlogs reusable answers, and `apply_record` creates and updates the application record the pipeline and schedule read: a saved answer is a confirmed value supplied by the user or the profile rather than a model guess, and a submission without a portal or email receipt is refused so an unconfirmed outcome stays paused until it is reconciled.
 
 #### Token effect
 
-Tool definitions and results enter requests and Session logs through the standard tool pipeline; raw passwords and solver keys are excluded from results.
+Tool definitions and results enter requests and Session logs through the standard tool pipeline; raw passwords and solver keys are excluded from results. Bank and record results are bounded lists, and an answer is returned only when its scope covers the current employer, role or site.
 
 #### KV Cache effect
 
@@ -65,6 +67,7 @@ Stable tool definitions can reuse the request prefix; results append history and
 <a id="known-limitations-and-deferred-work"></a>
 
 - Supported challenge types are reCAPTCHA v2 and Turnstile through 2Captcha. Provider credit and a saved key are required; a returned token does not establish challenge acceptance. Account verification, MFA and unsupported portals can still need user action. Browser cookies persist per workspace, not per account or employer tenant. This protects the normal tool interface, not against other programs or development tools with access to the same OS account. Distinct action IDs do not provide semantic deduplication of every application.
+- The backlog reports questions that block paused applications; nothing in this package prompts the user, resumes a paused application, or schedules a run. Job sourcing, resume tailoring and the scheduled runner read these records from their own packages.
 
 <a id="dev-note"></a>
 ### Dev Note

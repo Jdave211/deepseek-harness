@@ -2,10 +2,32 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
+import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { ApplyNativeClient } from './native-client.ts'
+import type {} from './store.ts'
 
 export const name = 'employment-apply'
-export const inject = ['tools']
+
+/** The store owns durability; tools and browser grants stay separate seams. */
+export const inject = ['tools', 'applyStore']
+
+/**
+ * Project a record as JSON so absent optional fields are omitted rather than
+ * carried as `undefined`.
+ * @param value - record produced by the answer bank or a record operation.
+ * @returns the JSON projection handed to the model.
+ */
+/** Narrow the shared JSON test to a type guard for tool results. */
+function isJson(value: unknown): value is JsonValue {
+  return isJsonValue(value)
+}
+
+/** @param value - record produced by the answer bank or a record operation. @returns its JSON projection. */
+function json(value: unknown): JsonValue {
+  const parsed: unknown = JSON.parse(JSON.stringify(value))
+  if (!isJson(parsed)) throw new Error('apply tool result is not JSON')
+  return parsed
+}
 
 /** Tool actions; authority and raw password writes are deliberately absent. */
 const operation = z.object({
@@ -17,12 +39,66 @@ const operation = z.object({
   kind: z.enum(['recaptcha-v2', 'turnstile']).optional(), siteKey: z.string().optional(), keyRef: z.string().optional(),
 }).strict()
 
+
+/** Reusable answer operations. */
+const answerOperation = z.object({
+  op: z.enum(['find', 'put', 'list', 'remove', 'backlog']),
+  question: z.string().min(1).optional(),
+  answer: z.string().min(1).optional(),
+  scope: z.enum(['global', 'company', 'role', 'site']).optional(),
+  company: z.string().min(1).optional(),
+  role: z.string().min(1).optional(),
+  origin: z.string().min(1).optional(),
+  expiresAt: z.number().int().positive().optional(),
+  id: z.string().min(1).optional(),
+  limit: z.number().int().min(1).max(20).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'find' && value.question === undefined) ctx.addIssue({ code: 'custom', message: 'find requires question' })
+  if (value.op === 'put' && (value.question === undefined || value.answer === undefined || value.scope === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'put requires question, answer and scope' })
+  }
+  if (value.op === 'remove' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'remove requires id' })
+})
+
+/** Application record operations. */
+const recordOperation = z.object({
+  op: z.enum(['create', 'update', 'get', 'list']),
+  id: z.string().min(1).optional(),
+  company: z.string().min(1).optional(),
+  role: z.string().min(1).optional(),
+  url: z.string().min(1).optional(),
+  origin: z.string().min(1).optional(),
+  requisition: z.string().min(1).optional(),
+  status: z.enum(['draft', 'paused', 'submitted', 'failed', 'withdrawn']).optional(),
+  submittedAt: z.number().int().positive().optional(),
+  resumeArtifactId: z.string().min(1).optional(),
+  resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+  answerIds: z.array(z.string().min(1)).optional(),
+  unanswered: z.array(z.string().min(1)).optional(),
+  receipt: z.object({
+    kind: z.enum(['portal', 'email', 'unknown']),
+    reference: z.string().min(1).optional(),
+    evidence: z.string().min(1).optional(),
+    at: z.number().int().positive(),
+  }).strict().optional(),
+  notes: z.string().optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'create' && (value.company === undefined || value.role === undefined || value.url === undefined || value.origin === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'create requires company, role, url and origin' })
+  }
+  if ((value.op === 'update' || value.op === 'get') && value.id === undefined) {
+    ctx.addIssue({ code: 'custom', message: `${value.op} requires id` })
+  }
+})
+
 /**
- * Register the browser and hidden-password operations without granting them authority.
- * @param ctx - Host tool registry.
+ * Register the browser, answer-bank and record tools without granting them authority.
+ * @param ctx - Host tool registry and the shared Apply store.
  */
 export function apply(ctx: Context): void {
   const native = new ApplyNativeClient(ctx)
+  const core = ctx.applyStore.core
   ctx.tools.register(defineTool({
     name: 'apply_browser', environment: 'independent', timeoutMs: 150_000,
     description: 'Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, or solve a supported CAPTCHA. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.',
@@ -47,4 +123,118 @@ export function apply(ctx: Context): void {
       return { result: await native.request(request, exec.signal) }
     },
   }))
+  ctx.tools.register(defineTool({
+    name: 'apply_answers', environment: 'independent', timeoutMs: 15_000,
+    description: 'Look up, save, list, remove or review reusable answers before asking the user. Ask the bank before asking the user or guessing: a saved answer is a confirmed value, and a guess never enters the bank. Questions match across punctuation and spacing; answers can be global or scoped to a company, role or site, and may expire. `backlog` lists the questions still blocking paused applications, so those applications resume once the answers are saved. Passwords, payment data, government identifiers and other secrets do not belong here; use apply_browser secret references instead. Answers persist across restarts.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['find', 'put', 'list', 'remove', 'backlog'] },
+          question: { type: 'string', description: 'find/put: exact or partial question text.' },
+          answer: { type: 'string', description: 'put: reusable answer text.' },
+          scope: { type: 'string', enum: ['global', 'company', 'role', 'site'], description: 'put: how broadly the answer applies.' },
+          company: { type: 'string', description: 'company scope or find context.' },
+          role: { type: 'string', description: 'role scope or find context.' },
+          origin: { type: 'string', description: 'site scope or find context.' },
+          expiresAt: { type: 'number', description: 'put: epoch milliseconds when the answer stops applying.' },
+          id: { type: 'string', description: 'remove: answer identity.' },
+          limit: { type: 'number', description: 'find: maximum matches, 1–20.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args) {
+      const request = answerOperation.parse(args)
+      switch (request.op) {
+        case 'find': return { result: json({ answers: core.findAnswers({
+          question: request.question ?? '', ...request.company === undefined ? {} : { company: request.company },
+          ...request.role === undefined ? {} : { role: request.role },
+          ...request.origin === undefined ? {} : { origin: request.origin },
+          ...request.limit === undefined ? {} : { limit: request.limit },
+        }) }) }
+        case 'put': return { result: json({ answer: await core.putAnswer({
+          question: request.question ?? '', answer: request.answer ?? '', scope: request.scope ?? 'global',
+          ...request.company === undefined ? {} : { company: request.company },
+          ...request.role === undefined ? {} : { role: request.role },
+          ...request.origin === undefined ? {} : { origin: request.origin },
+          ...request.expiresAt === undefined ? {} : { expiresAt: request.expiresAt },
+        }) }) }
+        case 'list': return { result: json({ answers: core.listAnswers() }) }
+        case 'remove': return { result: json({ removed: await core.removeAnswer(request.id ?? '') }) }
+        case 'backlog': return { result: json({ backlog: core.backlog() }) }
+      }
+    },
+  }))
+  ctx.tools.register(defineTool({
+    name: 'apply_record', environment: 'independent', timeoutMs: 15_000,
+    description: 'Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Never mark an application submitted without a receipt; leave an uncertain outcome paused until it is reconciled. Records persist across restarts.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['create', 'update', 'get', 'list'] },
+          id: { type: 'string', description: 'update/get: application identity.' },
+          company: { type: 'string', description: 'create: employer name.' },
+          role: { type: 'string', description: 'create: role title.' },
+          url: { type: 'string', description: 'create/update: application URL.' },
+          origin: { type: 'string', description: 'create: exact site origin.' },
+          requisition: { type: 'string', description: 'create/update: employer requisition identity.' },
+          status: { type: 'string', enum: ['draft', 'paused', 'submitted', 'failed', 'withdrawn'], description: 'update/list: lifecycle state.' },
+          submittedAt: { type: 'number', description: 'update: epoch milliseconds when submission was confirmed.' },
+          resumeArtifactId: { type: 'string', description: 'create/update: tailored resume artifact id.' },
+          resumeSha256: { type: 'string', description: 'create/update: exact tailored resume hash.' },
+          answerIds: { type: 'array', items: { type: 'string' }, description: 'update: answers used for this application.' },
+          unanswered: { type: 'array', items: { type: 'string' }, description: 'update: paused questions that still need an answer.' },
+          receipt: { type: 'object', additionalProperties: false, properties: {
+            kind: { type: 'string', enum: ['portal', 'email', 'unknown'] },
+            reference: { type: 'string' }, evidence: { type: 'string' }, at: { type: 'number' },
+          } },
+          notes: { type: 'string', description: 'update: free-form application notes.' },
+          limit: { type: 'number', description: 'list: maximum records, 1–100.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args) {
+      const request = recordOperation.parse(args)
+      switch (request.op) {
+        case 'create': return { result: json({ application: await core.createApplication({
+          company: request.company ?? '', role: request.role ?? '', url: request.url ?? '', origin: request.origin ?? '',
+          ...request.requisition === undefined ? {} : { requisition: request.requisition },
+          ...request.resumeArtifactId === undefined ? {} : { resumeArtifactId: request.resumeArtifactId },
+          ...request.resumeSha256 === undefined ? {} : { resumeSha256: request.resumeSha256 },
+        }) }) }
+        case 'update': {
+          const application = await core.updateApplication(request.id ?? '', {
+            ...request.status === undefined ? {} : { status: request.status },
+            ...request.url === undefined ? {} : { url: request.url },
+            ...request.requisition === undefined ? {} : { requisition: request.requisition },
+            ...request.submittedAt === undefined ? {} : { submittedAt: request.submittedAt },
+            ...request.resumeArtifactId === undefined ? {} : { resumeArtifactId: request.resumeArtifactId },
+            ...request.resumeSha256 === undefined ? {} : { resumeSha256: request.resumeSha256 },
+            ...request.answerIds === undefined ? {} : { answerIds: request.answerIds },
+            ...request.unanswered === undefined ? {} : { unanswered: request.unanswered },
+            ...request.receipt === undefined ? {} : { receipt: {
+              kind: request.receipt.kind,
+              at: request.receipt.at,
+              ...request.receipt.reference === undefined ? {} : { reference: request.receipt.reference },
+              ...request.receipt.evidence === undefined ? {} : { evidence: request.receipt.evidence },
+            } },
+            ...request.notes === undefined ? {} : { notes: request.notes },
+          })
+          if (application === undefined) throw new Error(`unknown application ${request.id ?? ''}`)
+          return { result: json({ application }) }
+        }
+        case 'get': {
+          const application = core.getApplication(request.id ?? '')
+          if (application === undefined) throw new Error(`unknown application ${request.id ?? ''}`)
+          return { result: json({ application }) }
+        }
+        case 'list': {
+          const applications = core.listApplications(request.status)
+          return { result: json({ applications: applications.slice(0, request.limit ?? applications.length) }) }
+        }
+      }
+    },
+  }))
+
 }

@@ -9,6 +9,10 @@
 - id: agent-preset-registry
   config:
     default: apply
+
+- insert:
+    - id: employment-apply-store
+      name: '@deepseek-ai/dsh-employment-apply/store'
 - insert:
     - id: preset-apply
       name: '@deepseek-ai/dsh-agent-preset'
