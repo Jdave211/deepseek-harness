@@ -30,6 +30,11 @@ function media(): { getUserMedia: ReturnType<typeof vi.fn> } {
   return navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
 }
 
+/** One enumerated device with the fields the room reads. */
+function device(kind: MediaDeviceKind, deviceId: string, label: string): MediaDeviceInfo {
+  return { kind, deviceId, label, groupId: '', toJSON: () => ({}) }
+}
+
 beforeEach(() => {
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
@@ -72,11 +77,36 @@ it('joins with voice after the camera is turned off', async () => {
   expect(start).toHaveBeenCalledWith('Voice interview', 'audio', { muted: false })
 })
 
-it('keeps the studio template and joins with voice when camera access is denied', async () => {
+it('shortens device labels and passes the chosen camera to capture', async () => {
+  const enumerated = navigator.mediaDevices as unknown as { enumerateDevices: ReturnType<typeof vi.fn> }
+  enumerated.enumerateDevices.mockResolvedValue([
+    device('audioinput', 'mic-1', 'Default - AirPods (Bluetooth)'),
+    device('videoinput', 'cam-1', 'EMEET SmartCam Nova 4K (328f:00af)'),
+    device('videoinput', 'cam-2', ''),
+    device('videoinput', 'cam-3', 'Dave’s iPhone Microphone'),
+    device('audiooutput', 'spk-1', 'Mac mini Speakers (Built-in)'),
+  ])
+  const { start } = room()
+  await waitFor(() => {
+    expect(screen.getAllByRole('option', { name: 'AirPods' }).length).toBeGreaterThan(0)
+  })
+  expect(screen.getAllByRole('option', { name: 'EMEET SmartCam Nova 4K' }).length).toBeGreaterThan(0)
+  expect(screen.getAllByRole('option', { name: 'Mac mini Speakers' }).length).toBeGreaterThan(0)
+  expect(screen.getByRole('option', { name: 'Camera 2' })).toBeTruthy()
+  expect(screen.getByRole('option', { name: 'Dave’s iPhone Microphone' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: en.camera }), { target: { value: 'cam-1' } })
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
+  })
+  fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
+  expect(start).toHaveBeenCalledWith('Video interview', 'video', { videoDeviceId: 'cam-1', muted: false })
+})
+
+it('keeps the room template and joins with voice when camera access is denied', async () => {
   media().getUserMedia.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
   const { start, view } = room()
   await waitFor(() => { expect(screen.getAllByText(en.cameraDenied).length).toBeGreaterThan(0) })
-  expect(view.container.querySelector('[data-background="studio"]')).not.toBeNull()
+  expect(view.container.querySelector('[data-background="room"]')).not.toBeNull()
   fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Voice interview', 'audio', { muted: false })
 })
@@ -98,7 +128,7 @@ it('adds an interviewer, links an interview application and removes the intervie
     expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  fireEvent.click(screen.getByRole('button', { name: en.addInterviewer }))
+  fireEvent.click(screen.getAllByRole('button', { name: en.addInterviewer })[0]!)
   const picker = screen.getByRole('dialog', { name: en.addInterviewerTitle })
   fireEvent.click(within(picker).getByRole('radio', { name: /Daniel Okafor/ }))
   fireEvent.click(within(picker).getByRole('radio', { name: /Stripe/ }))
@@ -106,6 +136,7 @@ it('adds an interviewer, links an interview application and removes the intervie
   expect(screen.queryByRole('dialog')).toBeNull()
 
   expect(view.container.textContent).toContain('Daniel Okafor')
+  expect(view.container.textContent).toContain(en.inTheMeeting)
   expect(view.container.textContent).toContain('Stripe')
   expect(view.container.textContent).toContain('Product Engineer')
   fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
@@ -122,19 +153,19 @@ it('adds an interviewer, links an interview application and removes the intervie
   expect(view.container.textContent).toContain(en.noApplication)
 
   fireEvent.click(screen.getByRole('button', { name: en.removeInterviewer }))
-  expect(screen.getByRole('button', { name: en.addInterviewer })).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: en.addInterviewer }).length).toBeGreaterThan(0)
 })
 
 it('switches the camera-off template background', async () => {
   const { view } = room()
   const tile = (): Element | null => view.container.querySelector('[data-background]')
-  expect(tile()?.getAttribute('data-background')).toBe('studio')
+  expect(tile()?.getAttribute('data-background')).toBe('room')
   fireEvent.click(screen.getByText(en.backgrounds))
   const choices = [
-    [en.backgroundNone, 'none'],
     [en.backgroundSoft, 'soft'],
     [en.backgroundGrid, 'grid'],
-    [en.backgroundStudio, 'studio'],
+    [en.backgroundNone, 'none'],
+    [en.backgroundRoom, 'room'],
   ] as const
   for (const [label, value] of choices) {
     fireEvent.click(screen.getByRole('button', { name: label }))

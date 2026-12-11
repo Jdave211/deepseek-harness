@@ -23,11 +23,6 @@ const OTHERS = APPLIED_JOBS.filter(job => !SUGGESTED.includes(job))
 
 type Translate = PropsLocale<'employment.interview'>['t']
 
-/** Two-letter initials for an interviewer's avatar. */
-function initials(name: string): string {
-  return name.split(' ').map(part => part.charAt(0)).join('').slice(0, 2)
-}
-
 /** One selectable application row. */
 function JobRow({ job, selected, suggested, onSelect, t }: {
   readonly job: AppliedJob
@@ -96,7 +91,9 @@ export function InterviewerPicker({ open, selected, onClose, onConfirm, t }: Int
           data-selected={agent.id === interviewer.id || undefined}>
           <input className={css.choiceInput} type="radio" name="interview-agent" value={agent.id}
             checked={agent.id === interviewer.id} onChange={() => { setInterviewer(agent) }} />
-          <span className={css.agentAvatar} aria-hidden="true">{initials(agent.name)}</span>
+          <span className={css.agentAvatar} aria-hidden="true">
+            <img src={agent.avatar} alt="" />
+          </span>
           <span className={css.agentMeta}>
             <strong>{agent.name}</strong>
             <span>{t(agent.role === 'hiringManager' ? 'interviewerHiringManager'

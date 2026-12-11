@@ -1,4 +1,7 @@
 /** Pre-join interviewer personas and the applied jobs a practice call can link to. @module */
+import danielAvatar from './assets/agents/daniel-okafor.svg'
+import mayaAvatar from './assets/agents/maya-chen.svg'
+import priyaAvatar from './assets/agents/priya-raman.svg'
 
 /** How an interviewer appears in the practice call. */
 export type InterviewerMedium = 'video' | 'voice'
@@ -7,6 +10,8 @@ export type InterviewerMedium = 'video' | 'voice'
 export interface Interviewer {
   readonly id: string
   readonly name: string
+  /** Avatar asset shown in the picker and the meeting participant row. */
+  readonly avatar: string
   /** Locale key for the part this interviewer plays in the hiring loop. */
   readonly role: 'hiringManager' | 'technicalLead' | 'recruiter'
   readonly medium: InterviewerMedium
@@ -25,14 +30,14 @@ export interface AppliedJob {
 
 /** The video hiring-manager interviewer selected before the user chooses another. */
 export const DEFAULT_INTERVIEWER: Interviewer = {
-  id: 'maya-chen', name: 'Maya Chen', role: 'hiringManager', medium: 'video',
+  id: 'maya-chen', name: 'Maya Chen', avatar: mayaAvatar, role: 'hiringManager', medium: 'video',
 }
 
 /** Interviewers offered by the pre-join room, video-capable first. */
 export const INTERVIEWERS: readonly Interviewer[] = [
   DEFAULT_INTERVIEWER,
-  { id: 'daniel-okafor', name: 'Daniel Okafor', role: 'technicalLead', medium: 'video' },
-  { id: 'priya-raman', name: 'Priya Raman', role: 'recruiter', medium: 'voice' },
+  { id: 'daniel-okafor', name: 'Daniel Okafor', avatar: danielAvatar, role: 'technicalLead', medium: 'video' },
+  { id: 'priya-raman', name: 'Priya Raman', avatar: priyaAvatar, role: 'recruiter', medium: 'voice' },
 ]
 
 /** Applications seeded by the Employment overview, newest first. */
