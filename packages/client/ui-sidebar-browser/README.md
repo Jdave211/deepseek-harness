@@ -40,7 +40,9 @@ The package has no plugin configuration. A Web profile enables the shipped entry
   disabled: false
 ```
 
-Client plugins can open a tab through `ctx.sidebarRight.openTab('browser', { params: { url } })`. The optional URL passes the same validation as address-bar input before navigation.
+Client plugins can open a tab through `ctx.sidebarRight.openTab('browser', { params: { url } })`. The optional URL passes the same validation as address-bar input before navigation; page-initiated popups keep the strict HTTP(S) parser and never become searches.
+
+The address bar is an omnibox: a host or URL opens directly, and any other text becomes a Google search. An empty tab shows the five most recently visited pages, newest first, each with its favicon, title and host plus path; Google search visits are identified by their query, so session parameters do not create duplicates. The list persists in local storage for that application origin.
 
 The `browser.new` command opens a separate Browser page in the focused dock pane, replacing a guide and retaining existing content pages. From the conversation or a floating content page, it uses the active dock pane. Desktop defaults to Cmd+T on macOS and Ctrl+T on Windows; Windows and macOS Web use the [shortcut service’s platform defaults](../shortcuts/README.md); Linux Web leaves the command unbound. The guide button uses a blue globe and displays the effective shortcut inline without a duplicate tooltip.
 
@@ -56,7 +58,7 @@ The toolbar provides Back, Forward, Reload, Go, and Open in system browser. Web 
 
 ### Protocol policy
 
-The address parser accepts HTTP and HTTPS, including loopback targets. It rejects `file:` URLs, script/data/blob input, embedded credentials, the DSH application origin, and malformed addresses. Document Preview owns local-file rendering.
+The address parser accepts HTTP and HTTPS, including loopback targets, and turns non-address text into a Google search. It rejects `file:` URLs, script/data/blob input, embedded credentials, the DSH application origin, and malformed addresses. Document Preview owns local-file rendering.
 
 ### Iframe carrier
 

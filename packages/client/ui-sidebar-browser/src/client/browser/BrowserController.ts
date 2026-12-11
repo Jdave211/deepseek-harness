@@ -6,7 +6,8 @@ import type { BrowserFrameState } from './BrowserFrame.ts'
 import type { BrowserPage, BrowserPageFactory } from './BrowserPage.ts'
 import { currentBrowserTarget, type BrowserTabState } from './BrowserPersistence.ts'
 import type { BrowserStore } from './store.ts'
-import { parseBrowserAddress, type BrowserAddressFailure, type BrowserTarget } from './url.ts'
+import { parseBrowserAddress, parseBrowserEntry, type BrowserAddressFailure, type BrowserTarget } from './url.ts'
+import { rememberVisit } from './recent.ts'
 
 /** Live tab state; navigation comes from its provider and draft validation stays local. */
 export interface BrowserControllerState {
@@ -65,6 +66,9 @@ export class BrowserController implements HostObservable<BrowserControllerState>
       const current = this.store.getSnapshot()
       const frame = this.page.frame.getSnapshot()
       const changed = frame.target?.url !== current.frame.target?.url
+      if (frame.target !== undefined && frame.address !== 'empty' && frame.error === undefined) {
+        rememberVisit(frame.target.url, frame.target.title)
+      }
       this.store.set({ frame, restoreTarget: frame.target === undefined ? currentBrowserTarget(this.checkpoint) : undefined,
         addressFailure: changed ? undefined : current.addressFailure,
         addressRevision: current.addressRevision + Number(changed) })
@@ -109,7 +113,7 @@ export class BrowserController implements HostObservable<BrowserControllerState>
    */
   loadUrl(value: string): void {
     if (this.disposed) return
-    const parsed = parseBrowserAddress(value, this.options.applicationOrigin)
+    const parsed = parseBrowserEntry(value, this.options.applicationOrigin)
     if (!parsed.ok) { this.addressFailed(parsed.reason); return }
     this.command(() => { this.page.frame.loadUrl(parsed.target) })
   }
