@@ -92,6 +92,28 @@ const recordOperation = z.object({
   }
 })
 
+/** Sourced-posting operations. */
+const postingOperation = z.object({
+  op: z.enum(['save', 'list', 'update']),
+  id: z.string().min(1).optional(),
+  company: z.string().min(1).optional(),
+  role: z.string().min(1).optional(),
+  url: z.string().min(1).optional(),
+  origin: z.string().min(1).optional(),
+  requisition: z.string().min(1).optional(),
+  location: z.string().min(1).optional(),
+  salary: z.string().min(1).optional(),
+  source: z.string().min(1).optional(),
+  notes: z.string().min(1).optional(),
+  status: z.enum(['sourced', 'shortlisted', 'applied', 'dismissed']).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'save' && (value.company === undefined || value.role === undefined || value.url === undefined || value.origin === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'save requires company, role, url and origin' })
+  }
+  if (value.op === 'update' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'update requires id' })
+})
+
 /**
  * Register the browser, answer-bank and record tools without granting them authority.
  * @param ctx - Host tool registry and the shared Apply store.
@@ -167,7 +189,7 @@ export function apply(ctx: Context): void {
   }))
   ctx.tools.register(defineTool({
     name: 'apply_record', environment: 'independent', timeoutMs: 15_000,
-    description: 'Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Never mark an application submitted without a receipt; leave an uncertain outcome paused until it is reconciled. Records persist across restarts.',
+    description: 'Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the tailored resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. One URL keeps one record: update it rather than creating another. The configured weekly and per-run caps are enforced here, so a refused create means the cap is reached. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Submitting requires both the portal or email receipt and the resume_tailor artifact id and sha256. Records persist across restarts.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -194,7 +216,7 @@ export function apply(ctx: Context): void {
     },
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    async execute(args) {
+    async execute(args, exec) {
       const request = recordOperation.parse(args)
       switch (request.op) {
         case 'create': return { result: json({ application: await core.createApplication({
@@ -202,7 +224,7 @@ export function apply(ctx: Context): void {
           ...request.requisition === undefined ? {} : { requisition: request.requisition },
           ...request.resumeArtifactId === undefined ? {} : { resumeArtifactId: request.resumeArtifactId },
           ...request.resumeSha256 === undefined ? {} : { resumeSha256: request.resumeSha256 },
-        }) }) }
+        }, exec.agent?.session.id) }) }
         case 'update': {
           const application = await core.updateApplication(request.id ?? '', {
             ...request.status === undefined ? {} : { status: request.status },
@@ -232,6 +254,60 @@ export function apply(ctx: Context): void {
         case 'list': {
           const applications = core.listApplications(request.status)
           return { result: json({ applications: applications.slice(0, request.limit ?? applications.length) }) }
+        }
+      }
+    },
+  }))
+  ctx.tools.register(defineTool({
+    name: 'apply_jobs', environment: 'independent', timeoutMs: 15_000,
+    description: 'Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one; re-saving the same role keeps one record, and a dismissed posting returns to sourced when found again. List postings to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Searching itself uses the web tools; this tool is the sourcing ledger. Postings persist across restarts.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['save', 'list', 'update'] },
+          id: { type: 'string', description: 'update: posting identity.' },
+          company: { type: 'string', description: 'save: employer name.' },
+          role: { type: 'string', description: 'save: role title.' },
+          url: { type: 'string', description: 'save: posting or application URL.' },
+          origin: { type: 'string', description: 'save: exact site origin.' },
+          requisition: { type: 'string', description: 'save: employer requisition identity.' },
+          location: { type: 'string', description: 'save/update: location text.' },
+          salary: { type: 'string', description: 'save/update: posted compensation text.' },
+          source: { type: 'string', description: 'save: where the posting was found.' },
+          notes: { type: 'string', description: 'save/update: shortlist notes.' },
+          status: { type: 'string', enum: ['sourced', 'shortlisted', 'applied', 'dismissed'], description: 'update/list: posting state.' },
+          limit: { type: 'number', description: 'list: maximum postings, 1–100.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args) {
+      const request = postingOperation.parse(args)
+      switch (request.op) {
+        case 'save': {
+          const saved = await core.savePosting({
+            company: request.company ?? '', role: request.role ?? '', url: request.url ?? '', origin: request.origin ?? '',
+            ...request.requisition === undefined ? {} : { requisition: request.requisition },
+            ...request.location === undefined ? {} : { location: request.location },
+            ...request.salary === undefined ? {} : { salary: request.salary },
+            ...request.source === undefined ? {} : { source: request.source },
+            ...request.notes === undefined ? {} : { notes: request.notes },
+          })
+          return { result: json(saved) }
+        }
+        case 'list': {
+          const postings = core.listPostings(request.status)
+          return { result: json({ postings: postings.slice(0, request.limit ?? postings.length) }) }
+        }
+        case 'update': {
+          const posting = await core.updatePosting(request.id ?? '', {
+            ...request.status === undefined ? {} : { status: request.status },
+            ...request.notes === undefined ? {} : { notes: request.notes },
+            ...request.location === undefined ? {} : { location: request.location },
+            ...request.salary === undefined ? {} : { salary: request.salary },
+          })
+          if (posting === undefined) throw new Error(`unknown posting ${request.id ?? ''}`)
+          return { result: json({ posting }) }
         }
       }
     },

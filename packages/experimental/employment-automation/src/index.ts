@@ -5,7 +5,10 @@ import Schema from '@deepseek-ai/schemastery'
 // Type-only: the Loader's `loader/volatile-update` event merge.
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type { ApplyAutomationMode, ApplyAutomationSettings } from './automation-settings.ts'
+import type {} from './policy.ts'
 import { automationDomain, reconcileScheduledRun } from './runner.ts'
+
+export type { ApplyPolicy } from './policy.ts'
 
 export const name = 'employment-automation'
 
@@ -65,6 +68,7 @@ export function currentPolicy(config: Config): ApplyAutomationSettings {
  * @param config - the live automation policy.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
+  ctx.effect(() => ctx.provide('applyPolicy', { current: () => currentPolicy(config) }), 'employment-automation: policy service')
   const domain = await ctx.storageDomain.open(automationDomain)
   ctx.effect(() => () => domain.close(), 'employment-automation: domain')
   let passing = false

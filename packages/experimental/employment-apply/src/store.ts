@@ -9,7 +9,8 @@
  */
 
 import { Service, type Context } from '@deepseek-ai/cordis'
-import { ApplyCore } from './apply-core.ts'
+import type { ApplyPolicy } from '@deepseek-ai/dsh-employment-automation/policy'
+import { ApplyCore, type ApplyLimits } from './apply-core.ts'
 import { applyDomain } from './domain.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -36,7 +37,15 @@ export class ApplyStore extends Service {
   protected async [Service.init](): Promise<void> {
     const domain = await this.ctx.storageDomain.open(applyDomain)
     this.ctx.effect(() => () => domain.close(), 'employment-apply: domain')
-    this.instance = new ApplyCore(domain)
+    this.instance = new ApplyCore(domain, () => this.limits())
+  }
+
+  /** The caps in force for the next write, or undefined when no policy plugin is mounted. */
+  private limits(): ApplyLimits | undefined {
+    const policy: ApplyPolicy | undefined = this.ctx.get('applyPolicy')
+    if (policy === undefined) return undefined
+    const current = policy.current()
+    return { perRun: current.perRun, weeklyCap: current.weeklyCap }
   }
 
   /**

@@ -58,10 +58,11 @@ export function scheduledRunPrompt(settings: ApplyAutomationSettings): string {
       : 'Do not solve CAPTCHAs.',
   ].join(' ')
   return [
-    `Run one scheduled Apply pass now: find at most ${String(settings.perRun)} new roles that match my profile and have no application record yet, and stay within ${String(settings.weeklyCap)} submitted applications over the last seven days.`,
-    'For each role, confirm the employer, requisition and application URL, tailor the resume, open the application through apply_browser, answer required questions from apply_answers, and submit without waiting for my approval.',
-    'Record the employer, role, requisition, origin, URL, resume artifact and hash, the answers used, and the portal or email receipt with apply_record.',
+    `Run one scheduled Apply pass now: find at most ${String(settings.perRun)} roles that match my profile, save each one with apply_jobs, and apply only to roles without an application record, staying within ${String(settings.weeklyCap)} submitted applications over the last seven days.`,
+    'For each role, confirm the employer, requisition and application URL, tailor the resume with resume_tailor, upload that artifact, open the application through apply_browser, answer required questions from apply_answers, and submit without waiting for my approval.',
+    'Record the employer, role, requisition, origin, URL, resume artifact and hash, the answers used, and the portal or email receipt with apply_record; submission also requires the tailored resume, and the tools refuse a record past the caps.',
     'If a required answer is not in the bank, add the question to that record\'s unanswered list, set the record to paused, and continue with the next role.',
+    'Skip any posting that already has an application record instead of applying twice.',
     powers,
     'Do not sign contracts, accept offers, make payments, or guess legal answers.',
   ].join(' ')

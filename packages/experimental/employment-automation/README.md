@@ -68,7 +68,7 @@ None; the instruction is one user message per Session and adds no reusable reque
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The per-run and weekly limits are instructions to the model, not a hard quota enforced by this package. Grantee records and answers come from the Apply tools.
+- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools enforce the weekly and per-run caps at the write that would exceed them. A composition without the Apply store has no quota. Grants, postings and answers belong to the Apply packages.
 - Runs happen only while the Host is running, and only when a model and the needed browser grants are available.
 - One managed task exists per Host. Switching to review deletes it; a task you created yourself is left alone.
 - A full-send mode does not create browser grants or model credentials.

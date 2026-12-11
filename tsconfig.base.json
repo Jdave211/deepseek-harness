@@ -589,6 +589,7 @@
       "@deepseek-ai/dsh-employment": ["./packages/bundle/employment/src"],
       "@deepseek-ai/dsh-employment-apply": ["./packages/experimental/employment-apply/src"],
       "@deepseek-ai/dsh-employment-automation": ["./packages/experimental/employment-automation/src"],
+      "@deepseek-ai/dsh-employment-automation/policy": ["./packages/experimental/employment-automation/src/policy.ts"],
       "@deepseek-ai/dsh-employment-interview": ["./packages/experimental/employment-interview/src"],
       "@deepseek-ai/dsh-employment-apply-protected": ["./packages/experimental/employment-apply-protected/src"],
       "@deepseek-ai/dsh-employment-mcp": ["./packages/connector/employment-mcp/src"],

@@ -50,6 +50,10 @@ export type ApplyApplication = {
   readonly status: ApplyApplicationStatus
   readonly createdAt: number
   readonly updatedAt: number
+  /** Session whose run created the record, which is what the per-run cap counts. */
+  readonly createdBy?: string | undefined
+  /** Sourced posting this application came from, when one matched. */
+  readonly postingId?: string | undefined
   readonly submittedAt?: number | undefined
   readonly resumeArtifactId?: string | undefined
   readonly resumeSha256?: string | undefined
@@ -57,6 +61,47 @@ export type ApplyApplication = {
   readonly unanswered: string[]
   readonly receipt?: ApplyReceipt | undefined
   readonly notes?: string | undefined
+}
+
+/** Lifecycle of one sourced posting that is not yet an application. */
+export type ApplyPostingStatus = 'sourced' | 'shortlisted' | 'applied' | 'dismissed'
+
+/** One role the runner found while sourcing, before it becomes an application. */
+export type ApplyPosting = {
+  readonly id: string
+  readonly company: string
+  readonly role: string
+  readonly url: string
+  readonly origin: string
+  readonly requisition?: string | undefined
+  readonly location?: string | undefined
+  readonly salary?: string | undefined
+  readonly source?: string | undefined
+  readonly notes?: string | undefined
+  readonly status: ApplyPostingStatus
+  readonly discoveredAt: number
+  readonly updatedAt: number
+}
+
+/** One sourced posting supplied by a run or a user. */
+export interface ApplyPostingInput {
+  readonly company: string
+  readonly role: string
+  readonly url: string
+  readonly origin: string
+  readonly requisition?: string
+  readonly location?: string
+  readonly salary?: string
+  readonly source?: string
+  readonly notes?: string
+}
+
+/** Mutable fields of a sourced posting. */
+export interface ApplyPostingPatch {
+  readonly status?: ApplyPostingStatus
+  readonly notes?: string
+  readonly location?: string
+  readonly salary?: string
 }
 
 /** New answer supplied by a user or an import. */
@@ -140,6 +185,8 @@ const applicationSchema: z.ZodType<ApplyApplication> = z.object({
   status: z.enum(['draft', 'paused', 'submitted', 'failed', 'withdrawn']),
   createdAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
+  createdBy: z.string().min(1).optional(),
+  postingId: z.string().min(1).optional(),
   submittedAt: z.number().int().positive().optional(),
   resumeArtifactId: z.string().min(1).optional(),
   resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
@@ -149,6 +196,22 @@ const applicationSchema: z.ZodType<ApplyApplication> = z.object({
   notes: z.string().optional(),
 }).strict()
 
+const postingSchema: z.ZodType<ApplyPosting> = z.object({
+  id: z.string().min(1),
+  company: z.string().min(1),
+  role: z.string().min(1),
+  url: z.string().min(1),
+  origin: z.string().min(1),
+  requisition: z.string().min(1).optional(),
+  location: z.string().min(1).optional(),
+  salary: z.string().min(1).optional(),
+  source: z.string().min(1).optional(),
+  notes: z.string().min(1).optional(),
+  status: z.enum(['sourced', 'shortlisted', 'applied', 'dismissed']),
+  discoveredAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
 /** The application state Apply owns across restarts. */
 export const applyDomain = defineDomain({
   name: 'employment_apply',
@@ -156,5 +219,6 @@ export const applyDomain = defineDomain({
   tables: {
     answers: domainTable<string, ApplyAnswer>(answerSchema),
     applications: domainTable<string, ApplyApplication>(applicationSchema),
+    postings: domainTable<string, ApplyPosting>(postingSchema),
   },
 })

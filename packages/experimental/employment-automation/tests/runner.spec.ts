@@ -114,7 +114,7 @@ describe('scheduled full-send runs', () => {
     expect(request.title).toBe(SCHEDULED_RUN_TITLE)
     expect(request.timing).toEqual({ kind: 'every', every_seconds: 3 * 86_400 })
     expect(request.target).toEqual({ kind: 'new', create: { agentPreset: 'apply' } })
-    expect(request.prompt).toContain('at most 3 new roles')
+    expect(request.prompt).toContain('at most 3 roles')
     expect(request.prompt).toContain('9 submitted applications')
     expect(request.prompt).toContain('You may create an account on a site that already has a standing Apply grant.')
     expect(request.prompt).toContain('You may solve a supported CAPTCHA')
@@ -130,7 +130,7 @@ describe('scheduled full-send runs', () => {
     expect(benchRun.create).toHaveBeenCalledTimes(1)
     const [editCall] = benchRun.edit.mock.calls[0]!
     expect(editCall).toMatchObject({ id: 'schedule-1', action: 'update' })
-    expect(editCall.patch?.prompt).toContain('at most 5 new roles')
+    expect(editCall.patch?.prompt).toContain('at most 5 roles')
   })
 
   it('removes the managed task when full send is turned off', async () => {
