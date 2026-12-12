@@ -48,11 +48,11 @@ export const IconClockFillRegular = productIcon('clock-fill', 'regular')
 /** Medium IconClockFill artwork (fill-only glyph). */
 export const IconClockFillMedium = productIcon('clock-fill', 'medium')
 
-/** Regular one-pixel IconPlugOutline artwork. */
-export const IconPlugOutlineRegular = productIcon('plug-outline', 'regular')
+/** Solid-weight IconWrench artwork for tool destinations. */
+export const IconWrenchRegular = productIcon('wrench', 'regular')
 
-/** Medium IconPlugOutline artwork with a 1.3px stroke. */
-export const IconPlugOutlineMedium = productIcon('plug-outline', 'medium')
+/** Solid-weight IconWrench artwork (one weight, matching the filled glyphs). */
+export const IconWrenchMedium = productIcon('wrench', 'medium')
 
 /** Regular one-pixel IconHomeOutline artwork. */
 export const IconHomeOutlineRegular = productIcon('home-outline', 'regular')
