@@ -37,11 +37,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     save: (field, value) => automation.set(field, value),
   })
   ctx.effect(() => ctx.configForms.whileServed(['employment-automation'], () => {
-    return ctx.slots.inject('settings.section', () => ctx.slots.register({
-      name: 'settings.section', id: 'employment-automation', order: 5,
+    return ctx.slots.inject('settings.general.group', () => ctx.slots.register({
+      name: 'settings.general.group', id: 'employment-automation', order: 5,
       label: () => ctx.locale.bind('employment.automation')('automationNav'),
       locale: 'employment.automation', inject: injected,
     }, AutomationSection))
-  }), 'employment.automation: settings section')
+  }), 'employment.automation: preferences group')
   return async () => { await unmountApplyRemote?.() }
 }

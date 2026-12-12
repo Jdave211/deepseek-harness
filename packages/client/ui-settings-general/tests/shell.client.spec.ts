@@ -46,7 +46,7 @@ const CHILD_NAMES = Object.keys(CHILD_SPECS) as Array<keyof typeof CHILD_SPECS>
  */
 const PRODUCT_SECTIONS: readonly string[] = [
   'general', 'appearance', 'notifications', 'providers', 'models', 'projects', 'agent-presets',
-  'browser', 'remote-connection', 'about', 'plugins',
+  'browser', 'remote-connection', 'about',
 ]
 /** Onboarding steps the web-app roster registers, in coordinator order; both come from ui-settings-models. */
 const PRODUCT_ONBOARDING: readonly { id: string; order: number }[] = [
@@ -111,7 +111,7 @@ describe('ui-settings-general shell', () => {
     // Group rank leads, so declared order is not globally monotonic: known groups precede ungrouped rows.
     expect(rows.map(row => row.group)).toEqual([
       'preferences', 'preferences', 'preferences', 'models', 'models', 'models', 'models',
-      'browser', 'browser', 'about', undefined, undefined, undefined,
+      'browser', 'browser', 'about', undefined, undefined,
     ])
     // Snapshot identity is stable until the ledger moves (uSES contract).
     expect(sections.getSnapshot()).toBe(rows)

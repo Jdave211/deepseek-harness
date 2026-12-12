@@ -3,7 +3,7 @@
 import { useId, useState, type ChangeEvent } from 'react'
 import { Input, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApplyAutomationSettings } from '../automation-settings.ts'
 import { DEFAULT_APPLY_AUTOMATION } from '../automation-settings.ts'
 import type { AutomationLocaleKey } from './locales.ts'
@@ -16,7 +16,7 @@ export interface AutomationInjected {
   readonly save: (field: keyof ApplyAutomationSettings, value: ApplyAutomationSettings[keyof ApplyAutomationSettings]) => Promise<boolean>
 }
 
-type Props = PropsRuntime<'settings.section'> & PropsLocale<'employment.automation'> & InjectFace<AutomationInjected>
+type Props = PropsLocale<'employment.automation'> & InjectFace<AutomationInjected>
 
 /** One numeric limit rendered as a titled row with a number field on the right. */
 const LIMITS = [
@@ -39,7 +39,7 @@ const LIMITS = [
 export function AutomationSection({ useAutomation, save, t }: Props) {
   const snapshot = useAutomation(value => value)
   const settings: ApplyAutomationSettings = { ...DEFAULT_APPLY_AUTOMATION, ...snapshot.value }
-  return <AutomationSectionView settings={settings} save={save} t={t} />
+  return <AutomationSectionView settings={settings} save={save} t={t} embedded />
 }
 
 /** Props for the pure policy view. */
@@ -47,13 +47,15 @@ interface AutomationViewProps {
   readonly settings: ApplyAutomationSettings
   readonly save: AutomationInjected['save']
   readonly t: (key: AutomationLocaleKey) => string
+  /** Render inside the Preferences group card instead of as a settings page. */
+  readonly embedded?: boolean
 }
 
 /**
  * Render the Apply automation policy from resolved settings.
  * @param props - current policy, write callback and locale seat.
  */
-export function AutomationSectionView({ settings, save, t }: AutomationViewProps) {
+export function AutomationSectionView({ settings, save, t, embedded = false }: AutomationViewProps) {
   const id = useId()
   const [status, setStatus] = useState<'idle' | 'saved' | 'failed'>('idle')
   const fullSend = settings.mode === 'full-send'
@@ -82,11 +84,11 @@ export function AutomationSectionView({ settings, save, t }: AutomationViewProps
       commit([[field, value]])
     }
 
-  return <section className={css.section} aria-labelledby={`${id}-title`}>
-    <header className={css.header}>
+  return <section className={`${css.section}${embedded ? ` ${css.embedded}` : ''}`} aria-labelledby={`${id}-title`}>
+    {embedded ? null : <header className={css.header}>
       <h2 id={`${id}-title`} className={css.title}>{t('automationTitle')}</h2>
       <p className={css.subtitle}>{t('automationDescription')}</p>
-    </header>
+    </header>}
 
     <section className={css.group} aria-labelledby={`${id}-permissions`}>
       <h3 id={`${id}-permissions`} className={css.groupTitle}>{t('automationPermissions')}</h3>

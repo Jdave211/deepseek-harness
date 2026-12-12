@@ -120,3 +120,11 @@
   font-size: 12px;
   line-height: 18px;
 }
+
+/* Embedded in the Preferences group: the page header and outer card chrome
+   belong to the group, so only the policy rows remain. */
+.embedded { padding: 0; }
+.embedded .header { display: none; }
+.embedded .group { margin-top: 0; }
+.embedded .groupTitle { margin-top: 12px; }
+.embedded .card { border: 0; background: transparent; padding: 0; }
