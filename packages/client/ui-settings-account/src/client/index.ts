@@ -338,7 +338,7 @@ export function apply(ctx: Context): void {
     const update = () => {
       if (snapshot.view?.status === 'credential-stored') {
         unregister ??= ctx.slots.register({
-          name: 'settings.section', id: 'account', order: -10, label: () => t('nav'),
+          name: 'settings.section', id: 'account', order: 3, group: 'preferences', label: () => t('nav'),
           locale: 'settings.account', inject: () => operations,
         }, AccountSection)
       } else {

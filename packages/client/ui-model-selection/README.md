@@ -27,7 +27,7 @@ The Web GUI lets users switch the model and reasoning effort for an existing ses
 <a id="use-this-package"></a>
 ## Use this package
 
-DeepSeek account and API-key routes appear as separate provider groups, each exposing the same configured model catalog.
+DeepSeek account and API-key routes appear as separate provider groups, each exposing the configured model catalog filtered by the Models settings page's picker visibility. An absent or empty visibility selection shows every model; a disabled model disappears from both entries, while the saved Session selection stays visible so the trigger keeps naming the model a prompt will use. Filtering changes no provider catalog, request routing, or saved selection, and choosing any visible row still submits exactly one model.
 
 When no model is selected or the saved selection is absent from the catalog, the composer shows “Select model” in regular weight and hides the reasoning effort caption. Clicking it opens the model list directly; Escape and Shift+Tab close it. An empty catalog hides the model menu from display and the accessibility tree and displays “No models available.” in a status region.
 

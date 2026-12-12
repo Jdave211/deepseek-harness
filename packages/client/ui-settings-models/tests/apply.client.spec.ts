@@ -15,6 +15,7 @@ import {
   WELCOME_NOTICE_ACK_FIELD, WELCOME_NOTICE_SETTINGS_NAMESPACE, WELCOME_NOTICE_VERSION,
 } from '../src/onboarding-copy.ts'
 import { ModelsSection } from '../src/client/ModelsSection.tsx'
+import { ProvidersSection } from '../src/client/ProvidersSection.tsx'
 import { DeepSeekOnboardingDialog } from '../src/client/DeepSeekOnboardingDialog.tsx'
 import { WelcomeNotice } from '../src/client/WelcomeNotice.tsx'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -47,7 +48,13 @@ async function bench(mock = RemoteMock.create().load(remoteDefaultResponses), se
       ...services,
     },
     settings: mock.remote.settings,
-    models: { initializeDefaultModel: vi.fn(async () => ({ ok: true, value: undefined })) },
+    models: {
+      initializeDefaultModel: vi.fn(async () => ({ ok: true, value: undefined })),
+      catalog: vi.fn(async () => ({
+        ok: true as const,
+        value: { default: { provider: 'deepseek-official', model: 'deepseek-v4-flash' }, routableProviders: [], groups: [], failures: [] },
+      })),
+    },
   })
   await ctx.plugin({ inject: [...settingsInject], apply: settingsApply }).await()
   return { ctx, slots: ctx.get('slots') as SlotRegistry, locale, remote }
@@ -85,7 +92,7 @@ describe('ui-settings-models apply', () => {
       })
       await plugin.await()
       expect(slots.entries('settings.onboarding')).toEqual([])
-      expect(slots.entries('settings.section').map(entry => entry.options.id)).toEqual(['models'])
+      expect(slots.entries('settings.section').map(entry => entry.options.id)).toEqual(['providers', 'models'])
       value.set(true)
       expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['welcome-notice', 'deepseek-official'])
       value.set(false)
@@ -111,7 +118,7 @@ describe('ui-settings-models apply', () => {
       await plugin.await()
       expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['welcome-notice', 'deepseek-official'])
       expect(automaticSource(slots).getSnapshot()).toBe(false)
-      expect(slots.entries('settings.section').map(entry => entry.options.id)).toEqual(['models'])
+      expect(slots.entries('settings.section').map(entry => entry.options.id)).toEqual(['providers', 'models'])
       await plugin.dispose()
       expect(slots.entries('settings.onboarding')).toEqual([])
     } finally {
@@ -164,15 +171,18 @@ describe('ui-settings-models apply', () => {
     const before = await bench()
     declare(before.slots)
     await before.ctx.plugin({ inject: [...inject], apply }, syncedConfig({})).await()
-    const entry = before.slots.entries('settings.section')[0]!
-    expect(entry.component).toBe(ModelsSection)
-    expect(entry.options).toMatchObject({ id: 'models', order: 10 })
+    const entries = before.slots.entries('settings.section')
+    expect(entries.map(candidate => candidate.component)).toEqual([ProvidersSection, ModelsSection])
+    expect(entries[0]!.options).toMatchObject({ id: 'providers', order: 10, group: 'models' })
+    expect(entries[1]!.options).toMatchObject({ id: 'models', order: 11, group: 'models' })
+    const entry = entries[0]!
     // The section claims its two extension seats in the same registration.
     expect(before.slots.spec('settings.models.provider-card')).toMatchObject({ kind: 'keyed', scope: 'root' })
     expect(before.slots.spec('settings.models.footer')).toMatchObject({ kind: 'list', scope: 'root' })
     // The nav label is a locale-following thunk; owners resolve at read time.
-    expect(resolveSlotLabel(entry.options.label)).toBe('模型')
-    const injected = (entry.inject as unknown as () => import('../src/client/ModelsSection.tsx').ModelsSectionInjected)()
+    expect(resolveSlotLabel(entry.options.label)).toBe('提供商')
+    const injected = (entry.inject as unknown as () => import('../src/client/ProvidersSection.tsx').ProvidersSectionInjected)()
+    expect(injected.t('navProviders')).toBe('提供商')
     expect(injected.t('nav')).toBe('模型')
     expect(injected.t('deleteTitle')).toBe('删除 {provider}？')
     expect(typeof injected.controller.load).toBe('function')
@@ -205,10 +215,10 @@ describe('ui-settings-models apply', () => {
     expect(after.slots.entries('settings.onboarding')).toHaveLength(0)
     declare(after.slots)
     await Promise.resolve()
-    expect(after.slots.entries('settings.section')[0]!.component).toBe(ModelsSection)
+    expect(after.slots.entries('settings.section')[0]!.component).toBe(ProvidersSection)
     expect(after.slots.entries('settings.onboarding')).toHaveLength(2)
     // The self-inflicted ledger notifications hit the duplicate guard.
-    expect(after.slots.entries('settings.section')).toHaveLength(1)
+    expect(after.slots.entries('settings.section')).toHaveLength(2)
   })
 
   it('the label thunk follows the active locale without re-registration', async () => {
@@ -216,11 +226,11 @@ describe('ui-settings-models apply', () => {
     declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({})).await()
     b.locale.setLocale('en')
-    expect(resolveSlotLabel(b.slots.entries('settings.section')[0]!.options.label)).toBe('Models')
-    const injected = b.slots.entries('settings.section')[0]!.inject as unknown as () => import('../src/client/ModelsSection.tsx').ModelsSectionInjected
+    expect(resolveSlotLabel(b.slots.entries('settings.section')[0]!.options.label)).toBe('Providers')
+    const injected = b.slots.entries('settings.section')[0]!.inject as unknown as () => import('../src/client/ProvidersSection.tsx').ProvidersSectionInjected
     expect(injected().t('deleteTitle')).toBe('Delete {provider}?')
     b.locale.setLocale('zh')
-    expect(resolveSlotLabel(b.slots.entries('settings.section')[0]!.options.label)).toBe('模型')
+    expect(resolveSlotLabel(b.slots.entries('settings.section')[0]!.options.label)).toBe('提供商')
     expect(injected().t('deleteTitle')).toBe('删除 {provider}？')
   })
 
@@ -236,7 +246,7 @@ describe('ui-settings-models apply', () => {
     const b = await bench()
     const redeclare = declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({})).await()
-    expect(b.slots.entries('settings.section')).toHaveLength(1)
+    expect(b.slots.entries('settings.section')).toHaveLength(2)
     // Declarer unload: the cascade removes our entry while our local
     // disposer variable goes stale.
     redeclare()
@@ -244,11 +254,11 @@ describe('ui-settings-models apply', () => {
     expect(b.slots.entries('settings.onboarding')).toHaveLength(0)
     declare(b.slots)
     await Promise.resolve()
-    expect(b.slots.entries('settings.section')[0]!.component).toBe(ModelsSection)
+    expect(b.slots.entries('settings.section')[0]!.component).toBe(ProvidersSection)
     expect(b.slots.entries('settings.onboarding')).toHaveLength(2)
     // The locale path also recovers through the same ledger re-check.
     b.locale.setLocale('en')
-    expect(resolveSlotLabel(b.slots.entries('settings.section')[0]!.options.label)).toBe('Models')
+    expect(resolveSlotLabel(b.slots.entries('settings.section')[0]!.options.label)).toBe('Providers')
     b.locale.setLocale('zh')
   })
 
@@ -381,10 +391,10 @@ describe('pushed invalidations', () => {
     declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({})).await()
     const entry = b.slots.entries('settings.section')
-      .find(candidate => candidate.options.id === 'models')!
+      .find(candidate => candidate.options.id === 'providers')!
     const injected = (
       entry.inject as unknown as
-      () => import('../src/client/ModelsSection.tsx').ModelsSectionInjected
+      () => import('../src/client/ProvidersSection.tsx').ProvidersSectionInjected
     )()
     await injected.controller.load()
     expect(injected.hooks.snapshot.getSnapshot().namespaces.get('llm-test')?.revision).toBe(1)

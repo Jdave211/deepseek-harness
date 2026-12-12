@@ -78,7 +78,7 @@ async function bench() {
   ctx.slots.register({
     name: 'root',
     children: {
-      'settings.general.group.display.item': { kind: 'list', scope: 'root' },
+      'settings.general.group.notifications.item': { kind: 'list', scope: 'root' },
       'conversation.input.permission': { kind: 'single', scope: 'session' },
     },
   } as never, () => null)
@@ -146,7 +146,7 @@ async function bench() {
       if (ui.kind !== 'popupSelect') throw new Error('expected the popupSelect kind')
       return ui
     },
-    permissionRow: () => ctx.slots.entries('settings.general.group.display.item')
+    permissionRow: () => ctx.slots.entries('settings.general.group.notifications.item')
       .find(entry => entry.component === PermissionRow),
     permissionSelect: () => ctx.slots.entries('conversation.input.permission')
       .find(entry => entry.component === PermissionSelect),

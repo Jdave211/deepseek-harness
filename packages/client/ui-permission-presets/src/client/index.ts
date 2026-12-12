@@ -166,8 +166,8 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => () => { controller.dispose() }, 'ui-permission: settings row directory')
 
-  ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
-    name: 'settings.general.group.display.item',
+  ctx.slots.inject('settings.general.group.notifications.item', () => ctx.slots.register({
+    name: 'settings.general.group.notifications.item',
     id: 'permission',
     order: 0,
     locale: 'settings.permission',

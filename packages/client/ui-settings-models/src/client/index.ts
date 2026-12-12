@@ -1,6 +1,8 @@
 /**
- * Models settings and product-onboarding plugin, browser half. It registers
- * the Models page plus the ordered preview-notice and official-DeepSeek
+ * Providers and Models settings plugin, browser half. It registers the
+ * Providers page (provider rows, dormant providers with Connect, and the add
+ * card) and the Models page (per-provider catalog switches filtered by picker
+ * visibility), plus the ordered preview-notice and official-DeepSeek
  * onboarding dialogs, whose UI shares this package's modal wrapper. The Host
  * settings and credential contracts stay behind their existing wire APIs.
  * Export discipline:
@@ -18,6 +20,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (settings/credentials invalidations ride the allowlist) into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import { createModelVisibilitySource } from '@deepseek-ai/dsh-util-model-visibility'
+import { ProvidersSection } from './ProvidersSection.tsx'
+import type { ProvidersSectionInjected } from './ProvidersSection.tsx'
 import { ModelsSection } from './ModelsSection.tsx'
 import type { ModelsSectionInjected } from './ModelsSection.tsx'
 import { DeepSeekOnboardingDialog } from './DeepSeekOnboardingDialog.tsx'
@@ -33,6 +38,7 @@ import { WELCOME_NOTICE_SETTINGS_NAMESPACE } from '../onboarding-copy.ts'
 import type { ModelsConfig } from '../types.ts'
 
 export type { ModelsSectionInjected, ModelsSectionProps } from './ModelsSection.tsx'
+export type { ProvidersSectionInjected, ProvidersSectionProps } from './ProvidersSection.tsx'
 export type { ModelsFooterOwnerProps, ProviderCardExtrasOwnerProps } from './slot-contract.ts'
 export type { ModelsKey } from './locales.ts'
 
@@ -97,12 +103,22 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   const controller = new ModelsSettingsStore(ctx, schema, ctx.configForms.describe())
   // Registration-time text (the nav label thunk) and the inject faces share
   // one bound translate; copy freshness rides the locale revision.
-  const t = ctx.locale.bind(NS) as ModelsSectionInjected['t']
-  const injected = (): ModelsSectionInjected => ({
+  const t = ctx.locale.bind(NS) as ProvidersSectionInjected['t']
+  const visibility = createModelVisibilitySource()
+  ctx.effect(() => () => { visibility.dispose() }, 'ui-settings-models: model visibility')
+  const injected = (): ProvidersSectionInjected => ({
     controller,
     hooks: { snapshot: controller.store },
     operations,
     schema,
+    t,
+  })
+  const modelsInjected = (): ModelsSectionInjected => ({
+    controller,
+    hooks: { snapshot: controller.store, visibility },
+    setModelEnabled: (provider, model, enabled, allModelIds) => {
+      visibility.setModelEnabled(provider, model, enabled, allModelIds)
+    },
     t,
   })
   const deepSeekOnboardingInjected = (): DeepSeekOnboardingInjected => ({
@@ -142,14 +158,23 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
-    id: 'models',
+    id: 'providers',
     order: 10,
-    label: () => t('nav'),
+    group: 'models',
+    label: () => t('navProviders'),
     inject: injected,
     children: {
       'settings.models.provider-card': { kind: 'keyed', scope: 'root' },
       'settings.models.footer': { kind: 'list', scope: 'root' },
     },
+  }, ProvidersSection))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'models',
+    order: 11,
+    group: 'models',
+    label: () => t('nav'),
+    inject: modelsInjected,
   }, ModelsSection))
   const mountOnboarding = (): (() => void) => {
     if (config.productOnboarding.get() === false) return () => {}

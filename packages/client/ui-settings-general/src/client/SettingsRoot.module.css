@@ -168,6 +168,19 @@
   overflow-y: auto;
 }
 
+/* One navigation group: its cells keep the 4px stack, and a group boundary
+   adds plain air, matching the reference sidebar's grouped rail. */
+.navGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.navGroupSpaced {
+  margin-top: 12px;
+}
+
 /* Nav cell (figma .Setting-nav-cell 501:29962): 40px high, r12, pad
    (12,9,16,9), gap 8; label 14/400 lh22; selected fill #EBEEF2. */
 .navCell {
@@ -319,6 +332,16 @@
 
   :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navList::-webkit-scrollbar {
     display: none;
+  }
+
+  /* The horizontal strip flattens the groups: their cells share the row and a
+     group boundary adds no vertical gap. */
+  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navGroup {
+    display: contents;
+  }
+
+  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navGroupSpaced {
+    margin-top: 0;
   }
 
   /* Cells grow into spare width and hold a 108px floor. The four shipped

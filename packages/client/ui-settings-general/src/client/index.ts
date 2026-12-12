@@ -14,10 +14,14 @@ import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 // Type-only: pulls the ctx.remote merge and its fixed Host facts.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
+// Type-only: pulls the ctx.workspaces service merge.
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/types'
 // Type-only: pulls the ctx.modules merge.
 import type {} from '@deepseek-ai/dsh-client-modules/client'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: the settings slot declarations plus the ctx.configForms Context
 // merge. Cross-plugin collaboration goes through the service, never a value
@@ -32,7 +36,7 @@ import type {
   SettingsOnboardingStep, SettingsRootInjected, SettingsSectionRow,
 } from './shell-contract.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { compareGroupOrder } from './group-order.ts'
+import { compareGroupOrder, compareSectionOrder } from './group-order.ts'
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
@@ -42,8 +46,13 @@ import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { GeneralSection, type GeneralSectionInjected } from './GeneralSection.tsx'
+import { AppearanceSection } from './AppearanceSection.tsx'
+import { NotificationsSection } from './NotificationsSection.tsx'
+import { ProjectsSection, projectRows, type ProjectRow, type ProjectsSectionInjected } from './ProjectsSection.tsx'
+import { BrowserSection } from './BrowserSection.tsx'
+import { AboutSection } from './AboutSection.tsx'
 import { SettingsSectionView } from './SettingsSectionView.tsx'
-import { GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup } from './GeneralGroup.tsx'
+import { GeneralGroup, DisplayGroup, InteractionGroup, DataGroup } from './GeneralGroup.tsx'
 import { CurrentVersionRow, type CurrentVersionRowInjected } from './CurrentVersionRow.tsx'
 import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
@@ -78,7 +87,7 @@ const NS = 'settings'
  * ui-settings' apply, whose activation order relative to this one is NOT
  * constrained; registrations depend on their slots through `slots.inject()`.
  */
-export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess']
+export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess', 'workspaces']
 
 /**
  * Register the `settings` dictionaries, the chrome content, and the General
@@ -163,20 +172,10 @@ export function apply(ctx: ClientContext): void {
     children: { 'settings.general.group.interaction.item': { kind: 'list', scope: 'root' } },
   }, InteractionGroup))
   ctx.slots.inject('settings.general.group', () => ctx.slots.register({
-    name: 'settings.general.group', id: 'notifications', order: 40,
-    label: () => t('general.group.notifications'),
-    children: { 'settings.general.group.notifications.item': { kind: 'list', scope: 'root' } },
-  }, NotificationsGroup))
-  ctx.slots.inject('settings.general.group', () => ctx.slots.register({
     name: 'settings.general.group', id: 'data', order: 50,
     label: () => t('general.group.data'),
     children: { 'settings.general.group.data.item': { kind: 'list', scope: 'root' } },
   }, DataGroup))
-  ctx.slots.inject('settings.general.group', () => ctx.slots.register({
-    name: 'settings.general.group', id: 'updates', order: 60,
-    label: () => t('general.group.updates'),
-    children: { 'settings.general.group.updates.item': { kind: 'list', scope: 'root' } },
-  }, UpdatesGroup))
   // The shared ConfigForm mirror updates after document commits and reconnects.
   const documentController = ctx.remote.$host.isLoopback
     ? new SettingsDocumentStore(ctx, ctx.configForms.describe())
@@ -218,8 +217,9 @@ export function apply(ctx: ClientContext): void {
                 id: e.options.id ?? '',
                 order: e.options.order ?? 0,
                 label: resolveSlotLabel(e.options.label) ?? '',
+                ...e.options.group === undefined ? {} : { group: e.options.group },
               }))
-              .sort((a, b) => a.order - b.order)
+              .sort(compareSectionOrder)
           }
           return rows
         },
@@ -251,12 +251,14 @@ export function apply(ctx: ClientContext): void {
       },
     },
   })
+  // The settings shell store is created once so a section can navigate to a
+  // sibling page through the same instance the shell renders from.
+  const shellHandle = createSettingsShellStore()
+  const shellInstance = shellHandle.create()
+  const shellStore: typeof shellHandle = { ...shellHandle, create: () => shellInstance }
   // The settings shell reads this host's configuration, so it follows access to its description.
   ctx.remoteAccess.whenAccess('settings/describe', () =>
     ctx.slots.inject('sidebar.settings', () => {
-      const shellHandle = createSettingsShellStore()
-      const shellInstance = shellHandle.create()
-      const shellStore: typeof shellHandle = { ...shellHandle, create: () => shellInstance }
       const disposeCommand = ctx.shortcuts.register({
         id: 'settings.open' as ShortcutCommandId, label: () => t('shortcut.open'), aliases: ['settings', 'preferences'],
         defaults: {
@@ -319,6 +321,7 @@ export function apply(ctx: ClientContext): void {
     name: 'settings.section',
     id: 'general',
     order: 0,
+    group: 'preferences',
     label: () => t('general.nav'),
     locale: NS,
     children: { 'settings.general.group': { kind: 'list', scope: 'root' } },
@@ -353,6 +356,66 @@ export function apply(ctx: ClientContext): void {
       } } }
     },
   }, GeneralSection))
+  const workspaceList = ctx.workspaces.list
+  let lastWorkspaceItems: readonly WorkspaceView[] | undefined
+  let projects: readonly ProjectRow[] = []
+  const projectsSource: ObservableSnapshot<readonly ProjectRow[]> = {
+    getSnapshot: () => {
+      const items = workspaceList.getSnapshot().items
+      if (items !== lastWorkspaceItems) {
+        lastWorkspaceItems = items
+        projects = projectRows(items)
+      }
+      return projects
+    },
+    subscribe: listener => workspaceList.subscribe(listener),
+  }
+  const projectsInjected = (): ProjectsSectionInjected => ({ hooks: { projects: projectsSource } })
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'appearance',
+    order: 1,
+    group: 'preferences',
+    label: () => t('appearance.nav'),
+    locale: NS,
+    children: { 'settings.appearance.item': { kind: 'list', scope: 'root' } },
+  }, AppearanceSection))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'notifications',
+    order: 2,
+    group: 'preferences',
+    label: () => t('notifications.nav'),
+    locale: NS,
+    children: { 'settings.general.group.notifications.item': { kind: 'list', scope: 'root' } },
+  }, NotificationsSection))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'projects',
+    order: 12,
+    group: 'models',
+    label: () => t('projects.nav'),
+    locale: NS,
+    inject: projectsInjected,
+  }, ProjectsSection))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'browser',
+    order: 30,
+    group: 'browser',
+    label: () => t('browser.nav'),
+    locale: NS,
+    inject: () => ({ openRemoteConnection: () => { shellInstance.actions.openSection('remote-connection') } }),
+  }, BrowserSection))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'about',
+    order: 40,
+    group: 'about',
+    label: () => t('about.nav'),
+    locale: NS,
+    children: { 'settings.general.group.updates.item': { kind: 'list', scope: 'root' } },
+  }, AboutSection))
   // The page's module system applies no plugin update from another Host release; this dialog offers the reload.
   const releasePromptInjected = (): HostReleasePromptInjected => ({
     dismissRelease: () => { ctx.modules.entries.dismissRelease() },

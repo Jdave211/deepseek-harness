@@ -472,6 +472,7 @@
     { "path": "./packages/util/timeout" },
     { "path": "./packages/util/crypto" },
     { "path": "./packages/util/text-search" },
+    { "path": "./packages/util/model-visibility" },
     { "path": "./packages/util/deque" },
     { "path": "./packages/util/chunked-list" },
     { "path": "./packages/util/values" },

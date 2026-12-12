@@ -18,7 +18,7 @@ The root-scoped lists `sidebar.panellist.actions`, `conversation.session.header.
 
 [ui-session-panel](../../packages/client/ui-session-panel/README.md#contribute-a-section) documents the Session panel's activity-icon, section, title-control, and row extension positions.
 
-General Settings declares the root-scoped list `settings.general.group`; each group entry owns its child item-list declaration. The settings base declares the six built-in grouped item keys and exports their union as `SettingsGeneralGroupItemSlot`; custom groups declaration-merge their exact `settings.general.group.<id>.item` key into `SlotMap`. The default Preferences group owns the compatible `settings.general.item` key. [ui-settings-general](../../packages/client/ui-settings-general/README.md#the-general-section) documents group labels, ordering, shared cards, and registration examples.
+General Settings declares the root-scoped list `settings.general.group`; each group entry owns its child item-list declaration. The settings base declares the six built-in grouped item keys and exports their union as `SettingsGeneralGroupItemSlot`; custom groups declaration-merge their exact `settings.general.group.<id>.item` key into `SlotMap`. The default Preferences group owns the compatible `settings.general.item` key. The Appearance page owns `settings.appearance.item`, the Notifications page owns `settings.general.group.notifications.item`, and the About page owns `settings.general.group.updates.item`. [ui-settings-general](../../packages/client/ui-settings-general/README.md#the-general-section) documents group labels, ordering, shared cards, and registration examples.
 
 ## Declaration and lifecycle
 
@@ -62,7 +62,7 @@ The slot declaration fixes two independent axes.
 | Axis | Value | Meaning |
 |---|---|---|
 | cardinality | `single` | One cell. The active priority winner renders. Use a child slot instead of treating this as an additive list. |
-| cardinality | `list` | Cells are addressed by required `id` and ordered by `order`, then registration order. |
+| cardinality | `list` | Cells are addressed by required `id` and ordered by `order`, then registration order. An optional `group` carries owner-defined grouping metadata; settings navigation uses it to separate section rows. |
 | cardinality | `keyed` | The owner dispatches an `entryKey`; the matching cell renders with any key-specific props. |
 | cardinality | `chain` | Each entry supplies a pure `select(owner)` function. The first non-null result in priority order renders and receives that result as `matched`; otherwise the owner fallback renders. |
 | cardinality | `hoc` | Entries nest around the owner's `renderSlot(key, owner, { children })` content, lowest outermost; an optional `key` selects layers by the owner's `entryKey`. See [Hoc layers](#hoc-layers). |

@@ -3,34 +3,37 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-general/README.md
 /:
-  en: b12def981d836df5
+  en: 1c156e45065ad350
   zh: 9d813c1937f22c61
 /deepseek-ai-dsh-client-ui-settings-general:
   en: 1017c980d55e1945
   zh: d3febd2062fce20f
 /deepseek-ai-dsh-client-ui-settings-general/summary:
-  en: cd94b4a8dae32670
-  zh: 333b8603e77f92d7
+  en: 3510afd955c6ac97
+  zh: 70fa27894a6b4105
 /deepseek-ai-dsh-client-ui-settings-general/table-of-contents:
-  en: c70d04baca0434f1
-  zh: e0361f83e76dd846
+  en: cb86e767934b3b2a
+  zh: 3bfc92a589d315d1
 /deepseek-ai-dsh-client-ui-settings-general/use-this-package:
-  en: 2b3320655142ffdf
-  zh: 20dde077885f62aa
-/deepseek-ai-dsh-client-ui-settings-general/use-this-package/the-general-section:
-  en: 550753491891c6e2
-  zh: 58f913fd50f64019
+  en: 01917e72ab41ef37
+  zh: 6a80dbb864df7336
+/deepseek-ai-dsh-client-ui-settings-general/use-this-package/the-preferences-section:
+  en: fea95584d201f06d
+  zh: 124099a7c636f188
+/deepseek-ai-dsh-client-ui-settings-general/use-this-package/other-settings-pages:
+  en: 560c705843ae087f
+  zh: 092d8df741c3747d
 /deepseek-ai-dsh-client-ui-settings-general/use-this-package/opening-the-configuration-file:
   en: 597df68b5913e8d7
   zh: bc9114f3e877679a
 /deepseek-ai-dsh-client-ui-settings-general/use-this-package/onboarding-steps:
-  en: ed89dd007e755f96
+  en: c3180d847da6609e
   zh: 386305c37dff89ed
 /deepseek-ai-dsh-client-ui-settings-general/understand-the-implementation:
   en: 2ba62c7be5b79052
   zh: 9220e867a0e88076
 /deepseek-ai-dsh-client-ui-settings-general/understand-the-implementation/ledger-projections:
-  en: 4769ac7bd4aa431a
+  en: f272cade7dd1378b
   zh: c634e562776f4bf0
 /deepseek-ai-dsh-client-ui-settings-general/understand-the-implementation/connection-recovery:
   en: e37fb7df883ea356
@@ -54,7 +57,7 @@
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
 /deepseek-ai-dsh-client-ui-settings-general/known-limitations-and-deferred-work:
-  en: b04b2de0ec3624b9
+  en: decb2b5828313786
   zh: d9b295d415937274
 /deepseek-ai-dsh-client-ui-settings-general/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773

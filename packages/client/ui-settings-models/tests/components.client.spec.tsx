@@ -11,9 +11,9 @@ import type {
 } from '@deepseek-ai/dsh-api-remotes/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import {
-  ModelsSection, needsSetup, providerCopy, providerTargetLabel, removeProviderProfile,
-} from '../src/client/ModelsSection.tsx'
-import type { ModelsSectionInjected, ModelsSectionProps } from '../src/client/ModelsSection.tsx'
+  ProvidersSection, needsSetup, providerCopy, providerTargetLabel, removeProviderProfile,
+} from '../src/client/ProvidersSection.tsx'
+import type { ProvidersSectionInjected, ProvidersSectionProps } from '../src/client/ProvidersSection.tsx'
 import { ApiKeyInput } from '../src/client/ApiKeyInput.tsx'
 import { ProviderEditor, pathOps } from '../src/client/ProviderEditor.tsx'
 import type { ProviderEditorProps } from '../src/client/ProviderEditor.tsx'
@@ -31,7 +31,7 @@ import { settingsSchema } from './settings-schema.client.ts'
 
 afterEach(cleanup)
 
-const t: ModelsSectionInjected['t'] = key => en[key]
+const t: ProvidersSectionInjected['t'] = key => en[key]
 const OPENAI_TARGET = { provider: 'openai', displayName: 'openai' }
 const openaiCopy = (template: string): string => providerCopy(template, OPENAI_TARGET)
 const DEEPSEEK_TARGET = { provider: 'deepseek-official', displayName: 'DeepSeek' }
@@ -217,6 +217,7 @@ function scriptedFace(overrides: {
   mutate?: ReturnType<typeof vi.fn>
   set?: ReturnType<typeof vi.fn>
   unset?: ReturnType<typeof vi.fn>
+  extraProviders?: readonly { provider: string; displayName: string }[]
 } = {}) {
   const providerNamespace = wireNamespaces().find(view => view.ns === 'llm-pi-ai')!
   const update = overrides.update ?? vi.fn(() => Promise.resolve(remoteOk(providerNamespace)))
@@ -243,6 +244,9 @@ function scriptedFace(overrides: {
         { provider: 'zombie', displayName: 'zombie', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'zombie'], active: false },
         { provider: 'broken', displayName: 'broken', settingsNs: 'llm-pi-ai', settingsPath: ['nope', 'x'], active: false },
         { provider: 'plain', displayName: 'plain', settingsNs: 'llm-plain', settingsPath: ['profiles', 'plain'], active: false },
+        ...(overrides.extraProviders ?? []).map(provider => ({
+          ...provider, settingsNs: 'llm-pi-ai', settingsPath: ['providers', provider.provider], active: false,
+        })),
       ].map(({ active: _active, ...entry }) => entry)))),
       discoverModels: vi.fn(() => Promise.resolve(remoteOk([]))),
     },
@@ -281,7 +285,18 @@ function ctxWith(face: object): PageContext {
   const existing = contexts.get(face)
   if (existing !== undefined) return existing
   const ctx = Object.assign(new Context(), { remote: { ...face,
-    models: { initializeDefaultModel: async () => ({ ok: true, value: undefined }) },
+    models: {
+      initializeDefaultModel: async () => ({ ok: true, value: undefined }),
+      catalog: async () => ({
+        ok: true,
+        value: {
+          default: { provider: 'openai', model: 'gpt-5' },
+          routableProviders: [],
+          groups: [],
+          failures: [],
+        },
+      }),
+    },
   } })
   contexts.set(face, ctx)
   return ctx
@@ -362,15 +377,15 @@ async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
   const controller = new ModelsSettingsStore(ctx, settingsSchema, mirror)
   await controller.load()
   const renderSlot = stubRenderSlot()
-  const injected: ModelsSectionProps = {
+  const injected: ProvidersSectionProps = {
     controller,
     useSnapshot: bindSnapshotSelector(controller.store),
     operations: operationsWith(face),
     schema: settingsSchema,
     t,
-    renderSlot: renderSlot as unknown as ModelsSectionProps['renderSlot'],
+    renderSlot: renderSlot as unknown as ProvidersSectionProps['renderSlot'],
   }
-  const view = render(<ModelsSection {...injected} />)
+  const view = render(<ProvidersSection {...injected} />)
   return { view, ctx, face, update, mutate, set, unset, controller, mirror, renderSlot }
 }
 
@@ -435,7 +450,7 @@ async function withProviderRows(scripted = scriptedFace(), team = 'hub-team') {
 const TEAM_TARGET = { provider: 'team-gateway', displayName: 'Team Gateway' }
 const BUNDLE_TARGET = { provider: 'bundle-gateway', displayName: 'Bundle Gateway' }
 
-describe('ModelsSection', () => {
+describe('ProvidersSection', () => {
   it('lays out a pi-ai provider row as a pi-ai route with the config it runs with, and offers no removal', async () => {
     const { controller, mutate } = await mountFace(await withProviderRows())
     const rows = new Map(controller.store.getSnapshot().rows.map(row => [row.entry.provider, row]))
@@ -538,7 +553,7 @@ describe('ModelsSection', () => {
     try {
       await act(async () => { refreshing = controller.load(); await started.promise })
       expect(controller.store.getSnapshot().namespaces.get('llm-deepseek')?.revision).toBe(0)
-      render(<ModelsSection
+      render(<ProvidersSection
         controller={controller}
         useSnapshot={bindSnapshotSelector(controller.store)}
         operations={operationsWith(face)}
@@ -789,8 +804,8 @@ describe('ModelsSection', () => {
   })
 
   it('renders nothing before the slot injects its dependencies', () => {
-    const uninjected = {} as ModelsSectionProps
-    render(<ModelsSection {...uninjected} />)
+    const uninjected = {} as ProvidersSectionProps
+    render(<ProvidersSection {...uninjected} />)
     expect(document.body.textContent).toBe('')
   })
 
@@ -914,7 +929,7 @@ describe('ModelsSection', () => {
     )))
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
     await controller.load()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -940,7 +955,7 @@ describe('ModelsSection', () => {
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
     await controller.load()
     cleanup()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -1882,7 +1897,7 @@ describe('ModelsSection', () => {
     face.credentials.describe = vi.fn(() => Promise.resolve(remoteFail('no credential provider')))
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
     await controller.load()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -2004,7 +2019,7 @@ describe('ModelsSection', () => {
     const controller = new ModelsSettingsStore(
       ctxWith(face.face), settingsSchema, new SettingsDescribeMirror(ctxWith(face.face)))
     await controller.load()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face.face)}
@@ -2027,7 +2042,7 @@ describe('ModelsSection', () => {
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
     await controller.load()
     cleanup()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -2132,7 +2147,7 @@ describe('ModelsSection', () => {
   it('seats the provider-card extension above the editor in the setup card and the add card', async () => {
     const { view, controller, face } = await mountFirstRun()
     view.unmount()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -2450,7 +2465,7 @@ describe('ModelsSection', () => {
   it('loads on first render of an idle controller', async () => {
     const { face } = scriptedFace()
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -3176,6 +3191,32 @@ it('renders the localized account row as signed in without an edit action', asyn
   const item = screen.getByText(en.deepSeekAccount).closest('li')!
   expect(within(item).getByText(en.accountSignedIn)).toBeTruthy()
   expect(within(item).queryByText(en.edit)).toBeNull()
+})
+
+it('lists dormant providers under Popular providers and connects one through the catalog card', async () => {
+  await mountSection()
+  expect(screen.getByRole('heading', { name: en.connectedProviders })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: en.popularProviders })).toBeTruthy()
+  const connect = providerCopy(en.connectProvider, { provider: 'anthropic', displayName: 'anthropic' })
+  fireEvent.click(screen.getByRole('button', { name: connect }))
+  const provider = screen.getByRole('combobox', { name: en.provider })
+  expect((provider as HTMLSelectElement).value).toBe('anthropic')
+  // The custom-provider entry stays available beside the per-provider Connect actions.
+  expect(screen.queryByText(en.add)).toBeNull()
+})
+
+it('reveals the remaining dormant providers through Show more providers', async () => {
+  const extraProviders = Array.from({ length: 7 }, (_, index) => ({
+    provider: `extra-${String(index)}`,
+    displayName: `Extra ${String(index)}`,
+  }))
+  await mountSection({ extraProviders })
+  expect(screen.queryByText('Extra 6')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.showMoreProviders }))
+  expect(screen.getByText('Extra 6')).toBeTruthy()
+  expect(screen.getByRole('button', { name: en.showFewerProviders })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en.showFewerProviders }))
+  expect(screen.queryByText('Extra 6')).toBeNull()
 })
 
 it.each([es, fr, de, ru, pt])('keeps capacity examples in translated validation messages parseable', (dictionary) => {

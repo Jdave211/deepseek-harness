@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/util/model-visibility/README.md
+/:
+  en: b3e7274d065b4e6f
+  zh: 3d876f1077508f4d
+/deepseek-ai-dsh-util-model-visibility:
+  en: 7ce7a1e02f2695e4
+  zh: 6571acb7b2acbff2
+/deepseek-ai-dsh-util-model-visibility/summary:
+  en: 70dbd86c6296da87
+  zh: a97ac52e59863567
+/deepseek-ai-dsh-util-model-visibility/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-util-model-visibility/use-this-package:
+  en: 1a6013d264d16c32
+  zh: 7dd823c649dc60be
+/deepseek-ai-dsh-util-model-visibility/understand-the-implementation:
+  en: e318ff681b62ab74
+  zh: c3e3d0038896bc3b
+/deepseek-ai-dsh-util-model-visibility/further-exploration:
+  en: cdc41fb76af5a5e6
+  zh: 8947744ac91665d7
+/deepseek-ai-dsh-util-model-visibility/model-experience:
+  en: 12a504ef75bacc86
+  zh: 5f54ae04c5ea4219
+/deepseek-ai-dsh-util-model-visibility/model-experience/kv-cache-effect:
+  en: bc3ea10e3e124908
+  zh: 1dffcea245a78045
+/deepseek-ai-dsh-util-model-visibility/known-limitations-and-deferred-work:
+  en: 3ccecbd22494ae4e
+  zh: d79db93aaef37957
+/deepseek-ai-dsh-util-model-visibility/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

@@ -42,7 +42,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 
   seatHint: 'Choose the agent preset for your new task',
   headerHint: 'The agent preset chosen when this task started',
-  nav: 'Agent presets',
+  nav: 'Presets',
 
   setDefault: 'Set as new task default',
   view: 'View configuration',
@@ -87,7 +87,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
 
   seatHint: '选择新任务使用的 Agent 预设',
   headerHint: '本任务的 Agent 预设，在任务开始时确定',
-  nav: 'Agent 预设',
+  nav: '预设',
 
   setDefault: '设为新任务默认',
   view: '查看配置',
@@ -134,7 +134,7 @@ export const ja = {
   'sectionIntro': 'エージェントのツールと動作を選択します。日々のタスクには標準モードを、{productShortName} に機能を追加するにはクリエイターモードを使用してください。',
   'seatHint': '新しいタスクで使用するエージェントプリセットを選択',
   'headerHint': 'このタスクの開始時に選択されたエージェントプリセット',
-  'nav': 'エージェントプリセット',
+  'nav': 'プリセット',
   'setDefault': '新しいタスクの既定に設定',
   'view': '設定を表示',
   'presetStandardName': '標準モード',
@@ -167,7 +167,7 @@ export const es = {
 
   seatHint: 'Elija el agente preestablecido para su nueva tarea',
   headerHint: 'El agente preestablecido elegido cuando comenzó esta tarea',
-  nav: 'Ajustes preestablecidos del agente',
+  nav: 'Preajustes',
 
   setDefault: 'Establecer como nueva tarea predeterminada',
   view: 'Ver configuración',
@@ -212,7 +212,7 @@ export const fr = {
 
   seatHint: "Choisissez le préréglage d'agent pour votre nouvelle tâche",
   headerHint: "Le préréglage d'agent choisi au démarrage de cette tâche",
-  nav: "Préréglages d'agent",
+  nav: 'Préréglages',
 
   setDefault: 'Définir comme nouvelle tâche par défaut',
   view: 'Afficher la configuration',
@@ -257,7 +257,7 @@ export const de = {
 
   seatHint: 'Wählen Sie die Agentenvoreinstellung für Ihre neue Aufgabe',
   headerHint: 'Die Agentenvoreinstellung, die beim Start dieser Aufgabe ausgewählt wurde',
-  nav: 'Agentenvoreinstellungen',
+  nav: 'Voreinstellungen',
 
   setDefault: 'Als Standard für neue Aufgabe festlegen',
   view: 'Konfiguration anzeigen',
@@ -302,7 +302,7 @@ export const ru = {
 
   seatHint: 'Выберите предустановку агента для вашей новой задачи',
   headerHint: 'Предварительная настройка агента, выбранная при запуске этой задачи',
-  nav: 'Настройки агента',
+  nav: 'Пресеты',
 
   setDefault: 'Установить в качестве новой задачи по умолчанию',
   view: 'Посмотреть конфигурацию',
@@ -347,7 +347,7 @@ export const pt = {
 
   seatHint: 'Escolha a predefinição de agente para sua nova tarefa',
   headerHint: 'A predefinição do agente escolhida quando esta tarefa foi iniciada',
-  nav: 'Predefinições de agente',
+  nav: 'Predefinições',
 
   setDefault: 'Definir como nova tarefa padrão',
   view: 'Ver configuração',

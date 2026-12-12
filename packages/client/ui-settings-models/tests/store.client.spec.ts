@@ -107,6 +107,7 @@ const NAMESPACES = [
 
 function api(overrides: {
   accountAvailable?: boolean
+  catalogFailed?: boolean
   providers?: () => Promise<RpcResponse<{ providers: typeof DIRECTORY }>>
   describeSettings?: () => Promise<RemoteAnswer<{ writable: boolean; hasDocument: boolean; namespaces: SettingsNamespaceView[] }>>
   describeCredentials?: (refs: readonly string[]) => Promise<RemoteAnswer<Record<string, unknown>>>
@@ -131,8 +132,15 @@ function api(overrides: {
       : remoteFail(response.result.error.message)
   }
   const face = {
-    models: { catalog: async () => remoteOk({ groups: overrides.accountAvailable
-      ? [{ id: 'deepseek-account', models: [{ id: 'deepseek-flash' }] }] : [] }) },
+    models: {
+      catalog: async () => {
+        if (overrides.catalogFailed === true) return remoteFail('catalog offline')
+        const groups = overrides.accountAvailable === true
+          ? [{ id: 'deepseek-account', models: [{ id: 'deepseek-flash' }] }]
+          : []
+        return remoteOk({ groups })
+      },
+    },
     llm: {
       listProviders: () => mapProviderBatch(rows => rows
         .filter(row => row.active)
@@ -209,6 +217,13 @@ describe('ModelsSettingsStore', () => {
     // A route without a mounted namespace keeps its directory address as its adapter.
     expect(byProvider.get('ghost')).toMatchObject({ configured: false, removable: false, adapterNs: '' })
     expect(state.namespaces.get('llm-pi-ai')?.ns).toBe('llm-pi-ai')
+  })
+
+  it('keeps the page ready without model groups when the catalog read fails', async () => {
+    const { ctx, mirror } = api({ catalogFailed: true })
+    const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
+    await store.load()
+    expect(store.store.getSnapshot()).toMatchObject({ status: 'ready', groups: [] })
   })
 
   it('names the pi-ai adapter for a namespace whose whole form is a pi-ai profile, and the namespace itself otherwise', async () => {

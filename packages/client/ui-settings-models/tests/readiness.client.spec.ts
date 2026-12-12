@@ -50,6 +50,7 @@ function state(overrides: Partial<ModelsSettingsState> = {}): ModelsSettingsStat
     credentialError: null,
     writable: true,
     rows: [row()],
+    groups: [],
     namespaces: new Map(),
     ...overrides,
   }

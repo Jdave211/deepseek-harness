@@ -12,6 +12,9 @@
       "path": "../../util/text-search"
     },
     {
+      "path": "../../util/model-visibility"
+    },
+    {
       "path": "../config"
     },
     {
@@ -40,6 +43,9 @@
     },
     {
       "path": "../../api/remotes/tsconfig.client.json"
+    },
+    {
+      "path": "../../api/settings-controller"
     },
     {
       "path": "../product-analytics/tsconfig.client.json"

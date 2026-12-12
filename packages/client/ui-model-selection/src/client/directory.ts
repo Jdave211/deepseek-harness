@@ -15,6 +15,7 @@ import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { modelEnabled, type ModelVisibilitySource } from '@deepseek-ai/dsh-util-model-visibility'
 import type { ModelCatalogDirectory } from './catalog.ts'
 
 /** Directory snapshot both entries render from. */
@@ -58,12 +59,14 @@ export class ModelDirectory {
   private disposed = false
   private readonly unsubscribeCatalog: () => void
   private readonly unsubscribeSelection: () => void
+  private readonly unsubscribeVisibility: () => void
 
   /**
    * @param selectModel - submit a choice through this Session's owning Remote service.
    * @param sessionId - the owning session.
    * @param address - direct-parent address for a child, absent for an ordinary Session.
    * @param catalog - Host-generation catalog shared by every Session.
+   * @param visibility - picker visibility stored by the Models settings page.
    * @param projected - durable model selection projected from Session history.
    * @param isBlank - whether this Session has no first message yet.
    * @param track - desktop-only callback after a successful user selection.
@@ -75,12 +78,14 @@ export class ModelDirectory {
     private readonly sessionId: SessionId,
     private readonly address: () => SubagentAddress | undefined,
     private readonly catalog: ModelCatalogDirectory,
+    private readonly visibility: ModelVisibilitySource,
     private readonly projected: ObservableSnapshot<unknown>,
     private readonly isBlank: () => boolean,
     private readonly track?: TrackProductEvent,
   ) {
     this.unsubscribeCatalog = catalog.store.subscribe(() => { this.syncInputs() })
     this.unsubscribeSelection = projected.subscribe(() => { this.syncInputs() })
+    this.unsubscribeVisibility = visibility.subscribe(() => { this.syncInputs() })
     this.syncInputs()
   }
 
@@ -153,6 +158,7 @@ export class ModelDirectory {
     this.disposed = true
     this.unsubscribeSelection()
     this.unsubscribeCatalog()
+    this.unsubscribeVisibility()
   }
 
   private assertAvailable(): void {
@@ -173,12 +179,13 @@ export class ModelDirectory {
     const effort = intended?.reasoningEffort ?? reasoning?.defaultEffort
     const retainedEffort = effort === undefined ? undefined
       : reasoning?.efforts.find(level => level.id === effort)?.name ?? effort
+    const selection = projected?.next ?? defaultSelection
     if (catalog.status !== 'ready' || catalog.value === null || projected === undefined) {
       this.store.set({
         current: catalog.value === null ? null : this.store.getSnapshot().current,
         ...retainedEffort === undefined ? {} : { retainedEffort },
         routable: null,
-        groups: catalog.value?.groups ?? [],
+        groups: catalog.value === null ? [] : visibleGroups(catalog.value.groups, selection, this.visibility),
         failures: catalog.value?.failures ?? [],
         status: catalog.status === 'error' ? 'error' : 'loading',
         pending: this.store.getSnapshot().pending,
@@ -186,14 +193,13 @@ export class ModelDirectory {
       })
       return
     }
-    const selection = projected.next ?? defaultSelection
     const routable = selection !== undefined && catalog.value.groups.some(group => group.id === selection.provider
       && group.models.some(model => model.id === selection.model))
     this.store.set({
       current: selection ?? null,
       ...retainedEffort === undefined ? {} : { retainedEffort },
       routable,
-      groups: catalog.value.groups,
+      groups: visibleGroups(catalog.value.groups, selection, this.visibility),
       failures: catalog.value.failures,
       status: this.store.getSnapshot().status === 'selecting'
         ? 'selecting'
@@ -202,6 +208,30 @@ export class ModelDirectory {
       error: null,
     })
   }
+}
+
+/**
+ * Apply the Models page's picker visibility to one catalog read.
+ *
+ * The saved selection stays visible even after the user turns its model off:
+ * the trigger keeps naming the model a prompt will use, and the list marks it
+ * as the one value in use.
+ * @param groups - provider groups from the Host catalog.
+ * @param selection - the Session's intended selection, when it has one.
+ * @param visibility - picker visibility stored by the Models settings page.
+ * @returns the groups and models the picker offers.
+ */
+function visibleGroups(
+  groups: readonly ModelProviderGroup[],
+  selection: ModelSelection | undefined,
+  visibility: ModelVisibilitySource,
+): readonly ModelProviderGroup[] {
+  const current = visibility.getSnapshot()
+  return groups.map(group => ({
+    ...group,
+    models: group.models.filter(model => modelEnabled(current, group.id, model.id)
+      || (selection?.provider === group.id && selection.model === model.id)),
+  })).filter(group => group.models.length > 0)
 }
 
 function modelSelectionProjection(value: unknown): ModelSelectionProjection | undefined {

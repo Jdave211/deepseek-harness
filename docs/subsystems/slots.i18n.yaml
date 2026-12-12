@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/slots.md
 /web-client-slots:
-  en: 4f8aa525218ff471
-  zh: 038d1d6374247784
+  en: 3ef8b3dcf4c353b9
+  zh: abbf0ae7c7591dba
 /web-client-slots/declaration-and-lifecycle:
   en: f2d2c0d3b8f14ec7
   zh: 441ed13ff3f81d2a
 /web-client-slots/cardinality-and-scope:
-  en: 53a6af350e6fcd10
-  zh: a1ddbc9f718b4877
+  en: c7f0e4e11ad58237
+  zh: 1555749c14e4c6b6
 /web-client-slots/cardinality-and-scope/which-package-supplies-the-rendered-content:
   en: d25989b253bf5909
   zh: 6c8fbf78e63fd7c4
