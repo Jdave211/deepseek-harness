@@ -30,19 +30,11 @@ function media(): { getUserMedia: ReturnType<typeof vi.fn> } {
   return navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
 }
 
-/** One enumerated device with the fields the room reads. */
-function device(kind: MediaDeviceKind, deviceId: string, label: string): MediaDeviceInfo {
-  return { kind, deviceId, label, groupId: '', toJSON: () => ({}) }
-}
-
 beforeEach(() => {
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
     value: {
       getUserMedia: vi.fn(async () => mediaStream()),
-      enumerateDevices: vi.fn(async () => []),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
     },
   })
 })
@@ -75,31 +67,6 @@ it('joins with voice after the camera is turned off', async () => {
   expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
   expect(start).toHaveBeenCalledWith('Voice interview', 'audio', { muted: false })
-})
-
-it('shortens device labels and passes the chosen camera to capture', async () => {
-  const enumerated = navigator.mediaDevices as unknown as { enumerateDevices: ReturnType<typeof vi.fn> }
-  enumerated.enumerateDevices.mockResolvedValue([
-    device('audioinput', 'mic-1', 'Default - AirPods (Bluetooth)'),
-    device('videoinput', 'cam-1', 'EMEET SmartCam Nova 4K (328f:00af)'),
-    device('videoinput', 'cam-2', ''),
-    device('videoinput', 'cam-3', 'Dave’s iPhone Microphone'),
-    device('audiooutput', 'spk-1', 'Mac mini Speakers (Built-in)'),
-  ])
-  const { start } = room()
-  await waitFor(() => {
-    expect(screen.getAllByRole('option', { name: 'AirPods' }).length).toBeGreaterThan(0)
-  })
-  expect(screen.getAllByRole('option', { name: 'EMEET SmartCam Nova 4K' }).length).toBeGreaterThan(0)
-  expect(screen.getAllByRole('option', { name: 'Mac mini Speakers' }).length).toBeGreaterThan(0)
-  expect(screen.getByRole('option', { name: 'Camera 2' })).toBeTruthy()
-  expect(screen.getByRole('option', { name: 'Dave’s iPhone Microphone' })).toBeTruthy()
-  fireEvent.change(screen.getByRole('combobox', { name: en.camera }), { target: { value: 'cam-1' } })
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: en.camera }).getAttribute('aria-pressed')).toBe('true')
-  })
-  fireEvent.click(screen.getByRole('button', { name: en.joinNow }))
-  expect(start).toHaveBeenCalledWith('Video interview', 'video', { videoDeviceId: 'cam-1', muted: false })
 })
 
 it('keeps the room template and joins with voice when camera access is denied', async () => {

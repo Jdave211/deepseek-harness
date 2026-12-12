@@ -33,7 +33,7 @@
   grid-template-rows: auto auto; flex: 0 1 auto; align-items: start; justify-content: center;
   column-gap: clamp(18px, 3.5vw, 56px); row-gap: clamp(8px, 1.4vh, 12px); min-height: 0;
   padding-block: clamp(6px, 1.6vh, 24px); }
-/* Transparency keeps the tile and its device row in the left grid column while
+/* Transparency keeps the tile in the left grid column while
    the join panel centers against the tile itself, not the taller column. */
 .meetLeft { display: contents; }
 .previewTile { position: relative; grid-column: 1; grid-row: 1; width: 100%; aspect-ratio: 16 / 9; min-height: 0; border-radius: 12px;
@@ -92,13 +92,6 @@
 .roundControl[data-pressed='true'] { background: color-mix(in srgb, var(--dsw-alias-label-on-color) 88%, var(--dsw-alias-bg-presentation-stage)); }
 .roundControl[data-muted='true'] { background: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-label-on-color); }
 .roundControl:disabled { cursor: default; opacity: 0.45; }
-.deviceBar { display: flex; grid-column: 1; grid-row: 2; flex-wrap: wrap; gap: 8px; }
-.devicePill { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 32px; padding: 0 12px;
-  overflow: hidden; border: 1px solid var(--dsw-alias-separator); border-radius: 16px; corner-shape: round;
-  background: var(--dsw-alias-card-fill); color: var(--dsw-alias-label-secondary); }
-.devicePill select { min-width: 0; width: auto; max-width: 160px; flex: 0 1 auto; appearance: none; border: 0; background: transparent;
-  color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; text-overflow: ellipsis; }
-.devicePill > svg:last-child { flex: none; }
 
 .joinPanel { display: grid; grid-column: 2; grid-row: 1; align-self: center; justify-items: center; align-content: center;
   gap: 14px; min-width: 0; text-align: center; }
@@ -208,9 +201,7 @@
   .meetRoom { gap: 8px; padding-block: 8px; }
   .meetHeader { min-height: 28px; }
   .meetWordmark { font-size: 18px; }
-  .devicePill { height: 26px; }
 }
 @media (max-width: 520px) { .row { flex-direction: column; align-items: stretch; } .actions { justify-content: flex-start; }
-  .devicePill select { max-width: 120px; }
   .joinButton { width: 100%; max-width: 320px; }
   .practice { padding: 16px; } .practiceHeader { flex-direction: column; gap: 4px; } }
