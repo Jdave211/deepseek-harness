@@ -1,0 +1,92 @@
+/**
+ * Durable Interview-owned storage.
+ *
+ * The domain contains preparation scopes and immutable import snapshots only.
+ * No table mirrors main-memory records, and no consumer writes these tables
+ * from Apply or Outbound.
+ * @module @deepseek-ai/dsh-employment-interview/store-domain
+ */
+
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
+import type { CandidateId, CompanyId, FactCategory, FactId, ImportedContent, RoleId } from '@deepseek-ai/dsh-employment-memory/types'
+import { factCategories, factStatuses } from '@deepseek-ai/dsh-employment-memory'
+import z from 'zod'
+import type { InterviewImport, InterviewPreparation, PreparationId, ImportId } from '../practice.ts'
+
+const preparationId = z.string().min(1).transform(value => brandString<PreparationId>(value))
+const importId = z.string().min(1).transform(value => brandString<ImportId>(value))
+const candidateId = z.string().min(1).transform(value => brandString<CandidateId>(value))
+const roleId = z.string().min(1).transform(value => brandString<RoleId>(value))
+const companyId = z.string().min(1).transform(value => brandString<CompanyId>(value))
+const factId = z.string().min(1).transform(value => brandString<FactId>(value))
+
+const sourceSchema = z.object({
+  kind: z.enum(['user', 'answer_bank', 'resume', 'artifact', 'portal', 'import', 'model']),
+  quality: z.enum(['primary', 'user_confirmed', 'unverified', 'model_derived']),
+}).strict()
+
+const importedContentSchema: z.ZodType<ImportedContent> = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('fact'),
+    factId,
+    version: z.number().int().positive(),
+    category: z.enum(factCategories),
+    key: z.string().min(1),
+    statement: z.string().min(1),
+    status: z.enum(factStatuses),
+    source: sourceSchema,
+    observedAt: z.number().int().nonnegative(),
+  }).strict(),
+  z.object({
+    kind: z.literal('role'),
+    roleId,
+    revision: z.number().int().positive(),
+    companyId,
+    title: z.string().min(1),
+    requisition: z.string().min(1).optional(),
+    jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+    jdExcerpt: z.string().min(1).optional(),
+    jdTruncated: z.boolean(),
+    jdCapturedAt: z.number().int().nonnegative(),
+  }).strict(),
+  z.object({
+    kind: z.literal('company'),
+    companyId,
+    revision: z.number().int().positive(),
+    name: z.string().min(1),
+  }).strict(),
+])
+
+const preparationSchema: z.ZodType<InterviewPreparation> = z.object({
+  id: preparationId,
+  candidateId,
+  roleId: roleId.optional(),
+  companyId: companyId.optional(),
+  categories: z.array(z.enum(factCategories)),
+  from: z.number().int().nonnegative().optional(),
+  to: z.number().int().nonnegative().optional(),
+  status: z.enum(['active', 'closed']),
+  revision: z.number().int().positive(),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
+const importSchema: z.ZodType<InterviewImport> = z.object({
+  id: importId,
+  preparationId,
+  content: importedContentSchema,
+  importedAt: z.number().int().nonnegative(),
+}).strict()
+
+/** Interview-owned preparation and import domain. */
+export const interviewDomain = defineDomain({
+  name: 'employment_interview',
+  version: 1,
+  tables: {
+    preparations: domainTable<string, InterviewPreparation>(preparationSchema),
+    imports: domainTable<string, InterviewImport>(importSchema),
+  },
+})
+
+export type { FactCategory }

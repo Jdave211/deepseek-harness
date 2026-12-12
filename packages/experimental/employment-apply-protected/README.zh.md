@@ -10,7 +10,7 @@ kind: "package-reference"
 <a id="summary"></a>
 ## 概述
 
-Employment 的 Apply 预设在自己的智能体作用域加载此私有策略插件。Outbound 与 Interviewing 保留各自工具策略。此插件没有独立应用入口。
+Employment 的 Apply 预设在自己的智能体作用域加载此私有兼容行。Apply 能力目录现位于 `@deepseek-ai/dsh-employment-policy`；此行让较早的组合配置继续使用该目录。Outbound 与 Interviewing 直接以各自预设身份加载共享策略。此插件没有独立应用入口。
 
 <a id="table-of-contents"></a>
 ## 目录
@@ -33,7 +33,7 @@ Employment 的 Apply 预设在自己的智能体作用域加载此私有策略�
 <details>
 <summary>实现细节</summary>
 
-每次工具调用都会检查。允许浏览器代理、简历工具、研究辅助工具及已连接服务中的部分读取操作；拒绝任意 shell、文件编辑、不受限浏览器代码执行、子智能体及未知工具。MCP 操作名称会按读取与修改动词进行保守检查；提供商更改名称可能需要更新策略。
+每次工具调用都会通过 `@deepseek-ai/dsh-employment-policy` 中的共享 Apply 清单检查。允许浏览器代理、Apply 记录、主记忆工具、简历工具、研究辅助工具及已连接服务中的部分读取操作；拒绝任意 shell、文件编辑、不受限浏览器代码执行、子智能体及未知工具。MCP 操作名称会按读取与修改动词进行保守检查；提供商更改名称可能需要更新策略。
 
 </details>
 

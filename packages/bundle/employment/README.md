@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Employment opens the original desktop with Apply, Outbound, and Interviewing sessions. The source launcher adds this private bundle after the base and Web layers. Stock account onboarding, vendor billing prompts, recommendations, and hosted vendor routes are disabled. The domain workflow engine is separate work.
+Employment opens the original desktop with Apply, Outbound, and Interviewing sessions. The source launcher adds this private bundle after the base and Web layers. Stock account onboarding, vendor billing prompts, recommendations, and hosted vendor routes are disabled. Apply and Outbound share one versioned main-memory store mounted at composition level; each preset keeps its own instructions and capability manifest. Interviewing mounts a separate preparation service and a read-only selector over main memory.
 
 ## Table of Contents
 
@@ -31,7 +31,7 @@ Run `pnpm run start:employment` after building from the repository root. The lau
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The [patch](cordis.patch.yml) inserts three durable agent presets, configures the existing session partitions, supplies the Employment identity, and disables vendor-specific rows. Later user profile patches can override it. The [launcher helper](../../../employment/deployment.mjs) backs up a previous generated home layer before migrating to bundle composition.
+The [patch](cordis.patch.yml) inserts three durable agent presets, configures the existing session partitions, supplies the Employment identity, and disables vendor-specific rows. Later user profile patches can override it. Apply and Outbound mount the shared main-memory tools and their own `employment-policy` manifest; Interviewing mounts only the interview preparation tools and an interviewing manifest. The composition-level `employment-memory-store` and `employment-interview-store` rows open one domain each for the process. The [launcher helper](../../../employment/deployment.mjs) backs up a previous generated home layer before migrating to bundle composition.
 </details>
 
 <a id="further-exploration"></a>
@@ -55,7 +55,9 @@ The shared persona changes the request prefix; each inserted tool package owns i
 <a id="known-limitations-and-deferred-work"></a>
 
 - Model providers require independent configuration in Models.
-- The full domain task/fact engine remains separate work. Installed connection plugins require each user’s authorization.
+- Main memory covers candidate facts, employers, exact roles and artifacts. Contacts, messages, action receipts and application lifecycle still live in their owning packages until the action controller lands.
+- Interview preparation persists scopes and imports; practice sessions and rubric results remain in the existing conversation and recording library.
+- Installed connection plugins require each user's authorization. A connected account is not standing action authority.
 - The source development app is verified; release packaging, signing, update feeds, and distribution remain separate work.
 
 <a id="dev-note"></a>

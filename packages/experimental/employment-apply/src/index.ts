@@ -171,7 +171,7 @@ export function apply(ctx: Context): void {
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args) {
-      const request = answerOperation.parse(args)
+      const { operation: request } = z.object({ operation: answerOperation }).parse(args)
       switch (request.op) {
         case 'find': return { result: json({ answers: core.findAnswers({
           question: request.question ?? '', ...request.company === undefined ? {} : { company: request.company },
@@ -223,7 +223,7 @@ export function apply(ctx: Context): void {
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
-      const request = recordOperation.parse(args)
+      const { operation: request } = z.object({ operation: recordOperation }).parse(args)
       switch (request.op) {
         case 'create': return { result: json({ application: await core.createApplication({
           company: request.company ?? '', role: request.role ?? '', url: request.url ?? '', origin: request.origin ?? '',
@@ -289,7 +289,7 @@ export function apply(ctx: Context): void {
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args) {
-      const request = postingOperation.parse(args)
+      const { operation: request } = z.object({ operation: postingOperation }).parse(args)
       switch (request.op) {
         case 'save': {
           const saved = await core.savePosting({

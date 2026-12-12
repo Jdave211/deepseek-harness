@@ -9,6 +9,9 @@
 
 ```mermaid
 flowchart LR
+  pkg_employment_automation["employment-automation"]
+  svc_applyPolicy["ctx.applyPolicy<br/>Apply automation policy"]
+  pkg_employment_apply["employment-apply"]
   pkg_remote_config["remote-config"]
   svc_remoteConfig["ctx.remoteConfig<br/>Remote configuration"]
   pkg_client_remote_connection["client-remote-connection"]
@@ -441,6 +444,7 @@ flowchart LR
   pkg_deepseek_auth --> svc_deepseekAuth
   pkg_deepseek_chat_import --> svc_deepseekChatImport
   pkg_deepseek_llm_api_extensions --> svc_deepseekLlmApiExtensions
+  pkg_employment_automation --> svc_applyPolicy
   pkg_environment --> svc_environments
   pkg_environment_local --> svc_environments
   pkg_environment_ssh --> svc_environments
@@ -594,6 +598,7 @@ flowchart LR
   svc_agents --> pkg_acp
   svc_agents --> pkg_agent_loop
   svc_agents --> pkg_subagent
+  svc_applyPolicy --> pkg_employment_apply
   svc_approval --> pkg_acp
   svc_approval --> pkg_tool_bash
   svc_approval --> pkg_tools
@@ -784,6 +789,7 @@ flowchart LR
 
 | ctx 键 | 角色 | 所属包 | 实现 | 直接消费方 | 配套插件 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
+| `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | 发布 Apply 工具在写入时执行的实时自主级别与运行上限设置；调度运行由 automation 插件持有。 |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | 在 Desktop 上默认获取并持久保存已校验的配置；消费者负责由此产生的产品行为。 |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | 管理二维码邀请、获批的配对申请、Remote 浏览器凭据和匿名登录文档；Client 提供审批控件及独立的 Token 链接入口。 |
 | `ctx.actionCards` | `service` | [`action-cards`](../packages/interaction/action-cards) | - | [`creation-recommendations`](../packages/extensions/creation-recommendations), [`client-ui-action-cards`](../packages/client/ui-action-cards) | - | 负责卡片状态、用户操作和状态通知；各卡片种类注册自己的动作和处理器。 |

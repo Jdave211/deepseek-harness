@@ -415,6 +415,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'applyPolicy',
+    summary: 'Current automation policy, provided by the automation plugin.',
+    description: 'Current automation policy, provided by the automation plugin.',
+    methods: [
+      {
+        signature: 'current(): ApplyAutomationSettings',
+        description: 'Read the live automation policy.',
+        parameters: [],
+        returns: 'the live policy snapshot; volatile settings change without remounting.',
+      },
+    ],
+  },
+  {
     key: 'approval',
     summary: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session.',
     description: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session. It exposes deterministic policy changes to the model through the runtime-context snapshot and switch notices.',
@@ -1050,6 +1063,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Remove one reference from a configuration surface.',
         parameters: [{ name: 'ref', description: 'reference name to remove.' }],
         throws: ['RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.'],
+      },
+      {
+        signature: '@Remote signIn(provider: string, method: string): ProviderSignInView',
+        description: 'Start one user-owned OAuth sign-in through the installed provider flow.',
+        parameters: [{ name: 'provider', description: 'catalog provider route.' }, { name: 'method', description: 'requested OAuth method.' }],
+        returns: 'an expiring attempt identity and its current safe progress.',
+      },
+      {
+        signature: '@Remote signInStatus(id: ProviderSignInId): ProviderSignInView',
+        description: 'Read notices and pending questions without returning their answers.',
+        parameters: [{ name: 'id', description: 'opaque attempt identity.' }],
+        returns: 'safe sign-in progress, or rejects an expired attempt.',
+      },
+      {
+        signature: '@Remote signInAnswer(id: ProviderSignInId, prompt: ProviderSignInPromptId, value: string): void',
+        description: 'Answer the exact pending question; the answer is never logged or echoed.',
+        parameters: [{ name: 'id', description: 'opaque attempt identity.' }, { name: 'prompt', description: 'pending question identity.' }, { name: 'value', description: 'the human\'s answer.' }],
+      },
+      {
+        signature: '@Remote signInCancel(id: ProviderSignInId): void',
+        description: 'Withdraw one attempt and discard its pending interaction.',
+        parameters: [{ name: 'id', description: 'opaque attempt identity; expired identities are harmless.' }],
       },
     ],
   },
@@ -7442,6 +7477,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ApiSessionAgentResult = {\n    readonly agent: Agent;\n} | {\n    readonly error: ApiSessionAgentError;\n};',
   },
   {
+    name: 'ApplyAutomationMode',
+    declaration: 'export type ApplyAutomationMode = \'review\' | \'full-send\';',
+  },
+  {
+    name: 'ApplyAutomationSettings',
+    declaration: 'export interface ApplyAutomationSettings {\n    mode: ApplyAutomationMode;\n    accountCreation: boolean;\n    captcha: boolean;\n    cadenceDays: number;\n    perRun: number;\n    weeklyCap: number;\n    captchaBudget: number;\n}',
+  },
+  {
     name: 'ApprovalOutcome',
     declaration: 'export type ApprovalOutcome = \'allowed-once\' | \'rejected\' | \'cancelled\' | \'unavailable\';',
   },
@@ -10075,7 +10118,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'McpOAuthConfig',
-    declaration: 'export interface McpOAuthConfig {\n    credentialKey: string;\n    clientId?: string;\n    clientSecretRef?: string;\n    scope?: string;\n    requestTimeoutMs: number;\n    authorizationTimeoutMs: number;\n}',
+    declaration: 'export interface McpOAuthConfig {\n    credentialKey: string;\n    clientId?: string;\n    clientSecretRef?: string;\n    scope?: string;\n    clientName: string;\n    requestTimeoutMs: number;\n    authorizationTimeoutMs: number;\n}',
   },
   {
     name: 'McpProbeFailure',
@@ -10820,6 +10863,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProviderRequestId',
     declaration: 'export type ProviderRequestId = Branded<\'ProviderRequestId\'>;',
+  },
+  {
+    name: 'ProviderSignInId',
+    declaration: 'export type ProviderSignInId = Branded<\'ProviderSignInId\'>;',
+  },
+  {
+    name: 'ProviderSignInPromptId',
+    declaration: 'export type ProviderSignInPromptId = Branded<\'ProviderSignInPromptId\'>;',
+  },
+  {
+    name: 'ProviderSignInView',
+    declaration: 'export interface ProviderSignInView {\n    readonly id: ProviderSignInId;\n    readonly status: \'pending\' | \'authorized\' | \'cancelled\' | \'failed\';\n    readonly notice?: {\n        readonly message: string;\n        readonly url?: string;\n        readonly code?: string;\n    };\n    readonly prompt?: {\n        readonly id: ProviderSignInPromptId;\n        readonly kind: \'text\' | \'secret\' | \'select\';\n        readonly message: string;\n        readonly placeholder?: string;\n        readonly options?: readonly {\n            readonly id: string;\n            readonly label: string;\n            readonly description?: string;\n        }[];\n    };\n}',
   },
   {
     name: 'PrunedEntry',
@@ -13115,11 +13170,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Transcript',
-    declaration: 'export interface Transcript {\n    readonly text: string;\n    readonly audioSeconds: number;\n    readonly inferenceSeconds: number;\n}',
+    declaration: 'export interface Transcript {\n    readonly text: string;\n    readonly audioSeconds: number;\n    readonly inferenceSeconds: number;\n    readonly segments?: readonly TranscriptSegment[];\n}',
   },
   {
     name: 'TranscriptionRequest',
     declaration: 'export interface TranscriptionRequest {\n    readonly audioBase64: string;\n    readonly providerId?: SpeechProviderId;\n    readonly language?: string;\n}',
+  },
+  {
+    name: 'TranscriptSegment',
+    declaration: 'export interface TranscriptSegment {\n    readonly text: string;\n    readonly startSeconds: number;\n    readonly endSeconds: number;\n}',
   },
   {
     name: 'TranslationProvider',

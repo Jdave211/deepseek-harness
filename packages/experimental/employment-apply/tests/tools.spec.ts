@@ -1,0 +1,97 @@
+/** The real Apply tools accept the operation envelope their declared schema sends. */
+import { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createScope } from '@deepseek-ai/dsh-scope'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjection from '@deepseek-ai/dsh-session-projection'
+import Storage from '@deepseek-ai/dsh-storage'
+import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import Tools from '@deepseek-ai/dsh-tools'
+import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import ApplyStore from '@deepseek-ai/dsh-employment-apply/store'
+import * as ApplyTools from '@deepseek-ai/dsh-employment-apply'
+import * as Policy from '@deepseek-ai/dsh-employment-policy'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { expect, it, onTestFinished } from 'vitest'
+
+/** Boot the real Apply store, tools and protected policy over an in-memory medium. */
+async function harness() {
+  const ctx = new Context()
+  onTestFinished(async () => { await ctx.fiber.dispose() })
+  await ctx.plugin(PersistedSessionData)
+  await ctx.plugin(SessionProjection)
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools)
+  await ctx.plugin(NativeRoot)
+  await ctx.plugin(Storage)
+  ctx.storage.backend.register('memory', new MemoryStorageBackend(new MemoryMediaPool()))
+  const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+  ctx.storage.mount('domain', facility)
+  ctx.provide('storageDomain', facility)
+  await ctx.plugin(ApplyStore)
+  const agent = { session: { id: 'apply-tool-session' } } as Agent
+  await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
+    const scoped = createScope(inner, agent).ctx
+    await scoped.plugin(ApplyTools)
+    await scoped.plugin(Policy, { preset: 'apply' })
+  } })
+  return { ctx, agent }
+}
+
+/** Run one Apply tool and return its JSON result. */
+async function call(
+  ctx: Context,
+  agent: Agent,
+  name: string,
+  operation: Record<string, unknown>,
+  id: string,
+): Promise<Record<string, unknown>> {
+  const result = await executeToolFixture(ctx, {
+    callId: ToolCallId(id),
+    name,
+    arguments: { operation },
+    signal: new AbortController().signal,
+    agent,
+  })
+  if (result.isError) throw new Error(`tool ${name} failed: ${JSON.stringify(result)}`)
+  const value: unknown = result.value
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`tool ${name} returned a non-object result`)
+  }
+  const envelope = value as { readonly result?: unknown }
+  const payload = envelope.result ?? value
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    throw new Error(`tool ${name} returned a non-object payload`)
+  }
+  return payload as Record<string, unknown>
+}
+
+it('runs the answer bank, sourcing ledger and application record through the protected guard', async () => {
+  const { ctx, agent } = await harness()
+  const saved = await call(ctx, agent, 'apply_answers', {
+    op: 'put', question: 'Are you authorized to work here?', answer: 'Yes.', scope: 'global',
+  }, 'answer-put')
+  expect(saved.answer).toMatchObject({ question: 'Are you authorized to work here?', answer: 'Yes.' })
+  const found = await call(ctx, agent, 'apply_answers', {
+    op: 'find', question: 'Authorized to work?',
+  }, 'answer-find')
+  expect(found.answers).toEqual([expect.objectContaining({ answer: 'Yes.' })])
+
+  const posting = await call(ctx, agent, 'apply_jobs', {
+    op: 'save', company: 'Acme', role: 'Staff Engineer', url: 'https://jobs.acme.test/1',
+    origin: 'https://jobs.acme.test', requisition: 'A-1', source: 'company site',
+  }, 'posting-save')
+  expect(posting.posting).toMatchObject({ requisition: 'A-1', status: 'sourced' })
+
+  const created = await call(ctx, agent, 'apply_record', {
+    op: 'create', company: 'Acme', role: 'Staff Engineer', url: 'https://jobs.acme.test/1',
+    origin: 'https://jobs.acme.test', requisition: 'A-1',
+  }, 'record-create')
+  const application = created.application as { id: string; status: string }
+  expect(application.status).toBe('draft')
+  const read = await call(ctx, agent, 'apply_record', { op: 'get', id: application.id }, 'record-get')
+  expect(read.application).toMatchObject({ id: application.id, requisition: 'A-1' })
+})

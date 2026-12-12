@@ -732,6 +732,22 @@ type ObjectJsonSchema = JsonSchemaNode & { type: 'object' }
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxapplypolicy--applypolicy"></a>
+
+### `ctx.applyPolicy` — `ApplyPolicy`
+
+Current automation policy, provided by the automation plugin.
+
+```ts cordis-catalog
+/**
+ * Read the live automation policy.
+ * @returns the live policy snapshot; volatile settings change without remounting.
+ */
+current(): ApplyAutomationSettings
+```
+
+Source: [`packages/experimental/employment-automation/src/policy.ts`](../../packages/experimental/employment-automation/src/policy.ts)
+
 <a id="ctxenvironmentoption--environmentoptionservice"></a>
 
 ### `ctx.environmentOption` — `EnvironmentOptionService`

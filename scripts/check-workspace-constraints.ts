@@ -724,6 +724,8 @@ const PRIVATE_DEPLOYMENT_DEPENDENCIES: ReadonlyMap<string, ReadonlySet<string>> 
     '@deepseek-ai/dsh-employment-apply',
     '@deepseek-ai/dsh-employment-automation',
     '@deepseek-ai/dsh-employment-apply-protected',
+    '@deepseek-ai/dsh-employment-memory',
+    '@deepseek-ai/dsh-employment-policy',
     '@deepseek-ai/dsh-employment-interview',
     '@deepseek-ai/dsh-employment-resume',
     '@deepseek-ai/dsh-experimental-api-speech-to-text',

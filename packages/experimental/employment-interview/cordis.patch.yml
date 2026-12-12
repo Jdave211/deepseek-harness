@@ -1,3 +1,3 @@
-- insert:
-    - id: employment-interview
-      name: '@deepseek-ai/dsh-employment-interview'
+# The composition-level store row is inserted by the Employment bundle.
+# This package still declares the client half so its practice room loads.
+- insert: []

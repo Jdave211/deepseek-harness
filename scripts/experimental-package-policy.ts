@@ -9,6 +9,8 @@ export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, strin
   'packages/experimental/employment-apply': '@deepseek-ai/dsh-employment-apply',
   'packages/experimental/employment-automation': '@deepseek-ai/dsh-employment-automation',
   'packages/experimental/employment-apply-protected': '@deepseek-ai/dsh-employment-apply-protected',
+  'packages/experimental/employment-memory': '@deepseek-ai/dsh-employment-memory',
+  'packages/experimental/employment-policy': '@deepseek-ai/dsh-employment-policy',
   'packages/experimental/employment-interview': '@deepseek-ai/dsh-employment-interview',
   'packages/experimental/employment-resume': '@deepseek-ai/dsh-employment-resume',
   'packages/experimental/environment-local': '@deepseek-ai/dsh-environment-local',
@@ -143,6 +145,8 @@ export const PRIVATE_EXPERIMENTAL_PACKAGE_DIRECTORIES: readonly string[] = [
   'packages/experimental/employment-apply',
   'packages/experimental/employment-automation',
   'packages/experimental/employment-apply-protected',
+  'packages/experimental/employment-memory',
+  'packages/experimental/employment-policy',
   'packages/experimental/employment-resume',
   'packages/experimental/employment-interview',
 ]

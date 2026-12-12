@@ -1324,6 +1324,83 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-dingtalk -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-automation -->
+<a id="deepseek-aidsh-employment-automation"></a>
+
+## `@deepseek-ai/dsh-employment-automation`
+
+- `inject`: `storageDomain` · `schedule`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/experimental/employment-automation/src/index.ts:22`](../packages/experimental/employment-automation/src/index.ts)
+
+```ts config-catalog
+/**
+ * Standing Apply automation policy. The settings page edits these fields in
+ * place, so the Host reads each reference again instead of capturing a value.
+ */
+export interface Config {
+  /** Autonomy level: review drafts before external actions, or full send. */
+  readonly mode: Volatile<ApplyAutomationMode>
+  /** Whether a full-send run may create an account on a granted origin. */
+  readonly accountCreation: Volatile<boolean>
+  /** Whether a full-send run may spend the saved CAPTCHA budget. */
+  readonly captcha: Volatile<boolean>
+  /** Days between scheduled runs. */
+  readonly cadenceDays: Volatile<number>
+  /** Applications attempted per run. */
+  readonly perRun: Volatile<number>
+  /** Applications allowed in a rolling seven-day window. */
+  readonly weeklyCap: Volatile<number>
+  /** CAPTCHA attempts allowed in a rolling seven-day window. */
+  readonly captchaBudget: Volatile<number>
+}
+
+/** How much of an application Apply may complete without asking. */
+export type ApplyAutomationMode = 'review' | 'full-send'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-automation -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-memory -->
+<a id="deepseek-aidsh-employment-memory"></a>
+
+## `@deepseek-ai/dsh-employment-memory`
+
+- `inject`: `tools` · `memoryStore`
+- `source`: [`packages/experimental/employment-memory/src/index.ts:29`](../packages/experimental/employment-memory/src/index.ts)
+
+```ts config-catalog
+/** Tool bounds supplied by the composition. */
+export interface Config {
+  /** Maximum facts admitted to one context manifest. */
+  maxContextFacts: number
+  /** Maximum job-description characters in one manifest or import. */
+  maxJdChars: number
+  /** Maximum search results. */
+  maxSearchResults: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-memory -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-policy -->
+<a id="deepseek-aidsh-employment-policy"></a>
+
+## `@deepseek-ai/dsh-employment-policy`
+
+- `inject`: `tools`
+- `source`: [`packages/experimental/employment-policy/src/index.ts:147`](../packages/experimental/employment-policy/src/index.ts)
+
+```ts config-catalog
+/** Loader configuration naming the preset whose catalog this row enforces. */
+export interface Config {
+  /** Durable preset identity. */
+  preset: PresetCapability
+}
+
+/** Preset identity a manifest describes. */
+export type PresetCapability = 'apply' | 'outbound' | 'interviewing'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-policy -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-resume -->
 <a id="deepseek-aidsh-employment-resume"></a>
 
@@ -6563,9 +6640,9 @@ export interface Config {
 | `@deepseek-ai/dsh-deepseek-auth` | — | [`packages/account/deepseek-auth/src/index.ts`](../packages/account/deepseek-auth/src/index.ts) |
 | `@deepseek-ai/dsh-deepseek-llm-api-extensions` | — | [`packages/llm/deepseek-llm-api-extensions/src/index.ts`](../packages/llm/deepseek-llm-api-extensions/src/index.ts) |
 | `@deepseek-ai/dsh-deliverable-file-references` | `systemPrompt` | [`packages/deliverables/deliverable-file-references/src/index.ts`](../packages/deliverables/deliverable-file-references/src/index.ts) |
-| `@deepseek-ai/dsh-employment-apply` | `tools` | [`packages/experimental/employment-apply/src/index.ts`](../packages/experimental/employment-apply/src/index.ts) |
+| `@deepseek-ai/dsh-employment-apply` | `tools` · `applyStore` | [`packages/experimental/employment-apply/src/index.ts`](../packages/experimental/employment-apply/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply-protected` | `tools` | [`packages/experimental/employment-apply-protected/src/index.ts`](../packages/experimental/employment-apply-protected/src/index.ts) |
-| `@deepseek-ai/dsh-employment-interview` | — | [`packages/experimental/employment-interview/src/index.ts`](../packages/experimental/employment-interview/src/index.ts) |
+| `@deepseek-ai/dsh-employment-interview` | `tools` · `interviewStore` · `memoryStore` | [`packages/experimental/employment-interview/src/index.ts`](../packages/experimental/employment-interview/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-stats` | — | [`packages/experimental/client-ui-stats/src/index.ts`](../packages/experimental/client-ui-stats/src/index.ts) |
@@ -6726,6 +6803,7 @@ export interface Config {
 | `@deepseek-ai/dsh-util-crypto` | — | [`packages/util/crypto/src/index.ts`](../packages/util/crypto/src/index.ts) |
 | `@deepseek-ai/dsh-util-file-drag` | — | [`packages/util/file-drag/src/index.ts`](../packages/util/file-drag/src/index.ts) |
 | `@deepseek-ai/dsh-util-file-operations` | — | [`packages/util/file-operations/src/index.ts`](../packages/util/file-operations/src/index.ts) |
+| `@deepseek-ai/dsh-util-model-visibility` | — | [`packages/util/model-visibility/src/index.ts`](../packages/util/model-visibility/src/index.ts) |
 | `@deepseek-ai/dsh-util-ripgrep` | — | [`packages/util/ripgrep/src/index.ts`](../packages/util/ripgrep/src/index.ts) |
 | `@deepseek-ai/dsh-util-text-search` | — | [`packages/util/text-search/src/index.ts`](../packages/util/text-search/src/index.ts) |
 | `@deepseek-ai/dsh-util-time` | — | [`packages/util/time/src/index.ts`](../packages/util/time/src/index.ts) |

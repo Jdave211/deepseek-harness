@@ -20,12 +20,19 @@ export const inject = ['storageDomain', 'schedule']
  * place, so the Host reads each reference again instead of capturing a value.
  */
 export interface Config {
+  /** Autonomy level: review drafts before external actions, or full send. */
   readonly mode: Volatile<ApplyAutomationMode>
+  /** Whether a full-send run may create an account on a granted origin. */
   readonly accountCreation: Volatile<boolean>
+  /** Whether a full-send run may spend the saved CAPTCHA budget. */
   readonly captcha: Volatile<boolean>
+  /** Days between scheduled runs. */
   readonly cadenceDays: Volatile<number>
+  /** Applications attempted per run. */
   readonly perRun: Volatile<number>
+  /** Applications allowed in a rolling seven-day window. */
   readonly weeklyCap: Volatile<number>
+  /** CAPTCHA attempts allowed in a rolling seven-day window. */
   readonly captchaBudget: Volatile<number>
 }
 

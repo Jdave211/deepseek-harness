@@ -68,7 +68,11 @@ export function scheduledRunPrompt(settings: ApplyAutomationSettings): string {
   ].join(' ')
 }
 
-/** Recurrence published for one policy. */
+/**
+ * Build the recurrence published for one policy.
+ * @param settings - current Apply automation policy.
+ * @returns the fixed-interval schedule timing.
+ */
 export function scheduledRunTiming(settings: ApplyAutomationSettings): ScheduleTiming {
   return { kind: 'every', every_seconds: Math.round(settings.cadenceDays * 86_400) }
 }

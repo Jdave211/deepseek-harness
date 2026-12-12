@@ -33,7 +33,11 @@ export class ApplyLimitError extends HarnessError {
 /** Rolling window the weekly cap counts over. */
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Normalize a question for matching across punctuation and spacing. */
+/**
+ * Normalize a question for matching across punctuation and spacing.
+ * @param question - question text as written by a portal or the user.
+ * @returns lowercase words separated by single spaces.
+ */
 export function normalizeQuestion(question: string): string {
   return question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
@@ -155,7 +159,10 @@ export class ApplyCore {
       .slice(0, query.limit ?? 5)
   }
 
-  /** @returns every unexpired saved answer, newest first. */
+  /**
+   * List every unexpired saved answer.
+   * @returns the answers, newest first.
+   */
   listAnswers(): ApplyAnswer[] {
     const now = Date.now()
     return [...this.domain.table('answers').entries()]
@@ -280,6 +287,7 @@ export class ApplyCore {
   }
 
   /**
+   * Read one application record.
    * @param id - application identity.
    * @returns the record, or undefined when absent.
    */

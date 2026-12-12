@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-The Interviewing partition opens a Meet-style pre-join room instead of the Apply home. It launches the camera preview on open, offers microphone and camera picks, falls back to a room template, and can add an interviewer linked to an applied job. The chosen interviewer appears in the meeting participant row, not the preview tile, and shows its company. Camera on starts video; camera off starts voice-only practice. Both record locally, and a saved recording can be transcribed into timestamped segments and reviewed against a job listing in a new Interviewing session. It adds no model tool.
+The Interviewing partition opens a Meet-style pre-join room with camera preview, microphone and camera picks, interviewer selection and a linked application. It records locally, transcribes with timestamped segments, and can debrief against a job listing in a new Interviewing session. The Host adds a separate preparation service: practice reads a bounded selection of main-memory facts and exact roles only after an explicit import. No tool writes practice answers back into main memory.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -51,6 +51,8 @@ Transcription reads the stored container back through Main, decodes it with `Aud
 
 The blank-home `conversation.hero.home` chain slot supplies the practice room, and the Session-scoped `useSessionPartition` hook keeps the dock and Session panel contributions to Interviewing. The room owns the preview stream, microphone and camera picks, interviewer selection and the picker modal; the shared capture controller owns recording, transcription and the library. The dock shows readiness and the recording count; the Session panel shows the library, transcription state and debrief action. The generic composer recorder hides for Interviewing so one capture control owns the practice surface.
 
+The Host package opens the `employment_interview` domain once for the process. A preparation names at most one exact role and employer, the admitted fact categories and an observation window. `interview_search` reads current standard-confidentiality records inside that scope through the main-memory selector. `interview_import` appends an immutable snapshot carrying the source identity, version and content; a later correction marks that snapshot stale without rewriting it, and a refresh appends a new snapshot. `interview_context` reports staleness and whether each import still falls inside the current scope. The Interviewing preset mounts only these tools and `ask_user_question`; its capability manifest denies main-memory writes, Apply tools, filesystem and shell access, connected services and delegated agents, including tools registered after composition.
+
 </details>
 
 <a id="further-exploration"></a>
@@ -63,16 +65,29 @@ The blank-home `conversation.hero.home` chain slot supplies the practice room, a
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as no tool reads a recording; transcription runs through the speech Remote and a debrief only prepares unsent draft text.
+### Tool calls and results
+
+#### What the model sees
+
+`interview_prepare` returns the preparation scope. `interview_search` returns visible fact summaries with source and version. `interview_import` returns the immutable snapshot, including `content.kind`, source identity and version. `interview_context` returns the preparation plus each import's `stale` and `inScope` flags. A refused import names its reason; a denied non-Interview tool returns `InterviewCapabilityDenied`.
+
+#### Token effect
+
+The four tool definitions are fixed for the Interviewing preset. Results carry only the selected scope, matching facts and imported snapshots; the selector's result bound and the configured job-description budget cap their size.
 
 #### KV Cache effect
 
-None; this package assembles no model requests.
+Tool definitions are stable. Imports append history and changed scope or source revisions alter later results, so requests rebuilt from them stop reusing an earlier prefix.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- Practice sessions, per-answer rubric results and progress stay in the existing conversation and recording library; this slice persists preparation and imports only.
+- The context drawer that displays imports is not part of this slice; `interview_context` returns the data it needs.
+- Imports cover main-memory facts, exact roles and companies. Episodic history selection arrives with the action record.
+- The selector reads lexical matches over current facts; no embedding index exists.
+- The Interviewing practice room still needs a direct list of imported snapshots in its UI.
 - The interviewer and linked application are room context for the practice call; the conversation still runs through the Session model selected in the composer, and there is no live interviewer.
 - The picker mirrors the seeded Employment applications; it does not yet read a live application tracker.
 - Transcription needs the SenseVoice model download on first use and CPU inference near real time. There is no live transcription or live interviewer.

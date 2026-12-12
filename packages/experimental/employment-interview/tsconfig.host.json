@@ -7,11 +7,19 @@
   },
   "files": [
     "src/index.ts",
+    "src/practice.ts",
+    "src/store/core.ts",
+    "src/store/domain.ts",
+    "src/store/index.ts",
     "src/types.ts"
   ],
   "references": [
-    {
-      "path": "../../../vendor/cordis"
-    }
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../core/tools" },
+    { "path": "../../storage/storage-domain" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/values" },
+    { "path": "../employment-memory" }
   ]
 }

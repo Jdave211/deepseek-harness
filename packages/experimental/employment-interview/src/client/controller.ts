@@ -106,7 +106,12 @@ function clock(ms: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
-/** Store a provider transcript in the local shape, keeping one span when the provider reports no segments. */
+/**
+ * Store a provider transcript in the local shape, keeping one span when the provider reports no segments.
+ * @param transcript - provider text and timestamps.
+ * @param durationMs - recording duration used for the single-span fallback.
+ * @returns the persisted transcript shape.
+ */
 export function storedTranscript(transcript: Transcript, durationMs: number): InterviewTranscript {
   const segments = (transcript.segments ?? []).map(segment => ({
     text: segment.text,

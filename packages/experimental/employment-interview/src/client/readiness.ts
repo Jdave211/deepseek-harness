@@ -38,7 +38,11 @@ export function speechLabel(speech: InterviewSpeechState | undefined, t: PropsLo
   return t(PHASE_COPY[speech.phase])
 }
 
-/** Whether readiness invites an explicit preparation request. */
+/**
+ * Decide whether readiness invites an explicit preparation request.
+ * @param speech - current speech readiness, or undefined before it is known.
+ * @returns true when the local model is unprepared or cancelled.
+ */
 export function needsPreparation(speech: InterviewSpeechState | undefined): boolean {
   return speech !== undefined && (speech.phase === 'unprepared' || speech.phase === 'cancelled')
 }

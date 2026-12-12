@@ -95,7 +95,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-directory-picker-browse` | no | In-app directory browsing surface: provider of the `directory.browser.web` Component Factory, rendering the host's listing and creation primitives |
 | `@deepseek-ai/dsh-client-ui-directory-picker-native` | no | Native directory-picker surface: provider of the `directory.browser.native` Component Factory, a renderless driver of the local Desktop or Host OS chooser |
 | `@deepseek-ai/dsh-client-ui-dockkit` | no | Docking layout kit: split-tree engine with invertible operations, and the React components that render and drive it (zero cordis) |
-| `@deepseek-ai/dsh-client-ui-employment` | yes | Employment identity in the existing desktop sidebar and conversation |
+| `@deepseek-ai/dsh-client-ui-employment` | yes | Employment identity and application pipeline overview in the existing desktop shell |
 | `@deepseek-ai/dsh-client-ui-entry-customization` | no | Customize plugin entries in the left sidebar, conversation views, and right sidebar, and quickly create new plugins. |
 | `@deepseek-ai/dsh-client-ui-file-actions` | no | Original-file saving and image clipboard actions for Web and Desktop |
 | `@deepseek-ai/dsh-client-ui-file-drag` | no | Application-owned file drag transfers and localized failure feedback |
@@ -243,7 +243,10 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-deepseek-chat-import` | yes | Import DeepSeek chat exports as stored Sessions in a chosen Workspace |
 | `@deepseek-ai/dsh-employment-apply` | no | Account creation, bounded application actions and model-blind passwords |
 | `@deepseek-ai/dsh-employment-apply-protected` | no | Protected Apply mode: denies shell, file-editing and browser-evaluation tools |
-| `@deepseek-ai/dsh-employment-interview` | no | Record, replay and delete local interview audio |
+| `@deepseek-ai/dsh-employment-automation` | yes | Apply automation policy: autonomy modes, full-send powers and run limits |
+| `@deepseek-ai/dsh-employment-interview` | no | Interview practice, scoped preparation imports, local recording and transcription |
+| `@deepseek-ai/dsh-employment-memory` | yes | Versioned shared memory for Career Harness Apply and Outbound work |
+| `@deepseek-ai/dsh-employment-policy` | yes | Career Harness preset capability manifests and dispatch policy |
 | `@deepseek-ai/dsh-employment-resume` | yes | Tailor source-backed resume PDFs to a job listing and verify their exact upload bytes |
 | `@deepseek-ai/dsh-environment` | yes | Runs tool-owned functions in provider-managed execution processes, with calls back to host handlers |
 | `@deepseek-ai/dsh-environment-local` | yes | Local execution environment provider using a managed Node process |

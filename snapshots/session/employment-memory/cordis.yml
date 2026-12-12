@@ -1,0 +1,25 @@
+# Career Harness memory tools and the Apply capability policy in a replay composition.
+- insert:
+    - id: employment-memory-store
+      name: '@deepseek-ai/dsh-employment-memory/store'
+
+    - id: employment-memory-tools
+      name: '@deepseek-ai/dsh-employment-memory'
+      config:
+        maxContextFacts: 8
+        maxJdChars: 100
+        maxSearchResults: 8
+
+    - id: employment-policy
+      name: '@deepseek-ai/dsh-employment-policy'
+      config:
+        preset: apply
+
+- id: agent-default-model
+  config:
+    provider: deepseek-official
+    model: deepseek-v4-flash
+
+# Authored snapshot: the fallback title avoids a second recorded model request.
+- id: session-title-llm
+  disabled: true

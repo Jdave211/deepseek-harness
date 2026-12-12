@@ -10,7 +10,10 @@ import type { ApplyAutomationSettings } from './automation-settings.ts'
 
 /** Current automation policy, provided by the automation plugin. */
 export interface ApplyPolicy {
-  /** @returns the live policy snapshot; volatile settings change without remounting. */
+  /**
+   * Read the live automation policy.
+   * @returns the live policy snapshot; volatile settings change without remounting.
+   */
   current(): ApplyAutomationSettings
 }
 

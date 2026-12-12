@@ -15,6 +15,12 @@
     - id: employment-apply-store
       name: '@deepseek-ai/dsh-employment-apply/store'
 - insert:
+    - id: employment-memory-store
+      name: '@deepseek-ai/dsh-employment-memory/store'
+- insert:
+    - id: employment-interview-store
+      name: '@deepseek-ai/dsh-employment-interview/store'
+- insert:
     - id: preset-apply
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -26,7 +32,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions.
+              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. At the start of application work, call memory_context with task=apply and the exact role when known, and rely on the returned revisions instead of remembered values.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -155,8 +161,16 @@
             name: '@deepseek-ai/dsh-employment-apply'
           - id: employment-resume
             name: '@deepseek-ai/dsh-employment-resume'
-          - id: employment-apply-protected
-            name: '@deepseek-ai/dsh-employment-apply-protected'
+          - id: employment-memory-tools
+            name: '@deepseek-ai/dsh-employment-memory'
+            config:
+              maxContextFacts: 32
+              maxJdChars: 4000
+              maxSearchResults: 20
+          - id: employment-policy
+            name: '@deepseek-ai/dsh-employment-policy'
+            config:
+              preset: apply
 
     - id: preset-outbound
       name: '@deepseek-ai/dsh-agent-preset'
@@ -169,7 +183,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions.
+              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. At the start of outreach work, call memory_context with task=outbound and the exact role when known, and rely on the returned revisions instead of remembered values.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -292,6 +306,16 @@
           - id: tool-plugin-market
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
+          - id: employment-memory-tools
+            name: '@deepseek-ai/dsh-employment-memory'
+            config:
+              maxContextFacts: 24
+              maxJdChars: 4000
+              maxSearchResults: 20
+          - id: employment-policy
+            name: '@deepseek-ai/dsh-employment-policy'
+            config:
+              preset: outbound
 
     # Interviewing is a practice room, not a workbench: one question at a time,
     # no Apply tools, and rehearsal stays separate from confirmed experience.
@@ -316,6 +340,8 @@
                 Use the job listing in this conversation to ground questions and feedback. If the listing is missing, ask for it once before evaluating.
 
                 Practice answers and hypothetical statements are rehearsal, not verified experience. Never turn them into resume facts, and separate what an answer demonstrated from what still needs confirmation.
+
+                Use interview_prepare to set the role and employer scope, interview_search to find facts inside it, and interview_import to keep an immutable snapshot for this practice. Do not assume access to the rest of the candidate's memory, and never claim that a practice answer was added to confirmed experience.
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
           - id: tool-ask-user
@@ -335,6 +361,12 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
+          - id: employment-interview-tools
+            name: '@deepseek-ai/dsh-employment-interview'
+          - id: employment-policy
+            name: '@deepseek-ai/dsh-employment-policy'
+            config:
+              preset: interviewing
 
 # Employment has no hosted-vendor account or top-up flow.
 - id: ui-settings-models

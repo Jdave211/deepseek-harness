@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-The Employment Apply preset mounts this private policy plugin inside its own agent scope. Outbound and Interviewing retain their separate tool policies. This plugin has no standalone application entrypoint.
+The Employment Apply preset mounts this private compatibility row inside its own agent scope. The Apply capability catalog now lives in `@deepseek-ai/dsh-employment-policy`; this row keeps older composed profiles on that catalog. Outbound and Interviewing mount the shared policy directly with their own preset identity. This plugin has no standalone application entrypoint.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -33,7 +33,7 @@ See the [Employment deployment](../../../employment/README.md) for source launch
 <details>
 <summary>Implementation internals</summary>
 
-Every tool dispatch is checked. The broker, resume tools, research helpers and selected read operations from connected services are allowed; arbitrary shell, file editing, unrestricted browser evaluation, subagents and unknown tools are denied. MCP operation names are conservatively checked for read and mutation verbs; provider naming changes can require policy updates.
+Every tool dispatch is checked through the shared Apply manifest in `@deepseek-ai/dsh-employment-policy`. The browser broker, Apply ledger, main-memory tools, resume tools, research helpers and selected read operations from connected services are allowed; arbitrary shell, file editing, unrestricted browser evaluation, subagents and unknown tools are denied. MCP operation names are conservatively checked for read and mutation verbs; provider naming changes can require policy updates.
 
 </details>
 

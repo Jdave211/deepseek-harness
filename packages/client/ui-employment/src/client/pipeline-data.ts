@@ -143,6 +143,7 @@ function application(index: number, path: readonly PipelineStage[]): PipelineApp
 /**
  * Seed the reviewed pipeline distribution: 32 applications, 15 replies,
  * 9 initial interviews, 5 finals, 2 offers, and one acceptance.
+ * @returns the synthetic pipeline records used by the preview fixture.
  */
 export function seedApplications(): readonly PipelineApplication[] {
   const paths: readonly (readonly PipelineStage[])[] = [

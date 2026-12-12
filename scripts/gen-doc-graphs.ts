@@ -108,6 +108,14 @@ const GROUP_ORDER = [
 
 const SERVICE_ROLES: ServiceRole[] = [
   {
+    key: 'applyPolicy',
+    pkg: 'employment-automation',
+    title: 'Apply automation policy',
+    mode: 'service',
+    consumers: ['employment-apply'],
+    note: 'Publishes the live autonomy and run-limit settings that Apply tools enforce at write time; the automation plugin owns the scheduled run.',
+  },
+  {
     key: 'remoteConfig',
     pkg: 'remote-config',
     title: 'Remote configuration',

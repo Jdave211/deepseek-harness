@@ -9,26 +9,35 @@
   en: 2f820e8edd5e6e76
   zh: 4539fcc81dfc4749
 /deepseek-ai-dsh-employment-interview/summary:
-  en: df88e43b5871c3ea
-  zh: 5cc51be0c7617218
+  en: d6dc9f91c28888e4
+  zh: 66bf7a51a8aa11a3
 /deepseek-ai-dsh-employment-interview/table-of-contents:
   en: 23386452a66b2fbd
   zh: 7e1f5a05f6f2121b
 /deepseek-ai-dsh-employment-interview/use-this-package:
-  en: af7c88f93917a8a9
-  zh: fe79765d34e06566
+  en: 97847f228f8e23de
+  zh: 69dbee01db90ff6e
 /deepseek-ai-dsh-employment-interview/further-exploration:
   en: 1bb352db5b5106cf
   zh: 146c8056faf301cd
 /deepseek-ai-dsh-employment-interview/model-experience:
-  en: 016617f7d1260079
-  zh: 4d61a4019259940b
-/deepseek-ai-dsh-employment-interview/model-experience/kv-cache-effect:
-  en: 9e383f09a4d92029
-  zh: 347f406fbc0a7f3f
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-employment-interview/model-experience/tool-calls-and-results:
+  en: c6e5f487b71385cb
+  zh: 36748550a0b4c0dd
+/deepseek-ai-dsh-employment-interview/model-experience/tool-calls-and-results/what-the-model-sees:
+  en: 5749b9d3be6508de
+  zh: 3d768c7d0f1e2801
+/deepseek-ai-dsh-employment-interview/model-experience/tool-calls-and-results/token-effect:
+  en: 7520f526468309a0
+  zh: d78aa2956dd6bcb7
+/deepseek-ai-dsh-employment-interview/model-experience/tool-calls-and-results/kv-cache-effect:
+  en: e8a14696eda2d4bd
+  zh: 94f90b97b7c70e02
 /deepseek-ai-dsh-employment-interview/known-limitations-and-deferred-work:
-  en: d4dd7a2246baed1d
-  zh: eb37c900dc95edfb
+  en: 4f739b5aa3c7ac19
+  zh: c5f01b0810773886
 /deepseek-ai-dsh-employment-interview/known-limitations-and-deferred-work/dev-note:
   en: 3b4f7ed5463e6d17
   zh: f9b2c95872ecfa63

@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-Employment 在原桌面中提供 Apply、Outbound 与 Interviewing 会话。源码启动器在 base 与 Web 层之后加载此私有组合包。内置账号引导、供应商计费提示、推荐与托管供应商路由均被禁用。领域流程引擎仍是独立工作。
+Employment 在原桌面中提供 Apply、Outbound 与 Interviewing 会话。源码启动器在 base 与 Web 层之后加载此私有组合包。内置账号引导、供应商计费提示、推荐与托管供应商路由均被禁用。Apply 与 Outbound 共享一个在组合层挂载的版本化主记忆存储；每个预设保留自己的指令与能力清单。Interviewing 挂载独立的准备服务以及主记忆的只读选择器。
 
 ## 目录
 
@@ -31,7 +31,7 @@ Employment 在原桌面中提供 Apply、Outbound 与 Interviewing 会话。源�
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-[补丁](cordis.patch.yml)插入三个持久化智能体预设，配置现有会话分区、提供 Employment 标识并禁用供应商专属配置行。后续用户配置补丁可覆盖这些设置。[启动辅助代码](../../../employment/deployment.mjs)在迁移到组合包配置前备份原生成的 home 配置层。
+[补丁](cordis.patch.yml)插入三个持久化智能体预设，配置现有会话分区、提供 Employment 标识并禁用供应商专属配置行。后续用户配置补丁可覆盖这些设置。Apply 与 Outbound 挂载共享主记忆工具及各自的 `employment-policy` 清单；Interviewing 只挂载面试准备工具与 interviewing 清单。组合层的 `employment-memory-store` 与 `employment-interview-store` 行为整个进程各打开一个域。[启动辅助代码](../../../employment/deployment.mjs)在迁移到组合包配置前备份原生成的 home 配置层。
 </details>
 
 <a id="further-exploration"></a>
@@ -55,7 +55,9 @@ Indirectly，通过插入的智能体预设与工具包影响模型。预设共�
 <a id="known-limitations-and-deferred-work"></a>
 
 - 模型提供商需在 Models 中独立配置。
-- 完整领域任务与事实引擎仍需单独完成。已安装的连接插件需要每位用户自行授权。
+- 主记忆覆盖候选人事实、雇主、精确职位与产物。联系人、消息、动作回执与申请生命周期仍属于各自包，直到动作控制器落地。
+- Interview 准备持久化作用域与导入；练习会话与评分结果仍保留在现有对话与录音库中。
+- 已安装的连接插件需要每位用户自行授权。已连接账户不构成常驻动作权限。
 - 已验证源码开发应用；发布打包、签名、更新源与分发仍需单独完成。
 
 <a id="dev-note"></a>

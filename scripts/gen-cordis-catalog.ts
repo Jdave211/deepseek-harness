@@ -64,6 +64,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   remoteConnection: 'web-server.md',
   'connection.authentication': 'web-server.md',
   pluginManager: 'boot.md',
+  applyPolicy: 'tools.md',
   actionCards: 'boot.md',
   pluginRecommendations: 'boot.md',
   pluginMarket: 'boot.md',
@@ -211,6 +212,10 @@ export const SERVICE_PAGE: Record<string, string> = {
  * subsystems page nor the model-visible runtime catalog publishes it.
  */
 export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
+  applyStore: 'experimental Employment store service — packages/experimental/employment-apply/README.md owns its domain and lifecycle',
+  applyPipeline: 'client-side Employment pipeline source — packages/client/ui-employment/README.md owns the API',
+  memoryStore: 'experimental Career Harness main-memory service — packages/experimental/employment-memory/README.md owns its domain and lifecycle',
+  interviewStore: 'experimental Career Harness Interview preparation service — packages/experimental/employment-interview/README.md owns its domain and lifecycle',
   cuaInputPreference: 'profile setting internal to the native Computer Use bundle — packages/experimental/cua/README.md owns its storage and precedence',
   desktopFrameReceiver: 'internal Desktop receiver for the experimental frame-forwarding plugin — packages/experimental/frame-forwarding/README.md owns its availability and lifecycle',
   timeline: 'experimental session data service internal to the bundle — packages/experimental/timeline/README.md owns its behavior',
@@ -1117,6 +1122,9 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   CredentialRef: 'credentials.md',
   CredentialKey: 'credentials.md',
   CredentialInfo: 'credentials.md',
+  ProviderSignInView: 'credentials.md',
+  ProviderSignInId: 'credentials.md',
+  ProviderSignInPromptId: 'credentials.md',
   CredentialRecord: 'credentials.md',
   CredentialRecordEntry: 'credentials.md',
   CredentialRecordInfo: 'credentials.md',
@@ -1247,6 +1255,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   RemoteConfigSnapshot: 'packages/boot/remote-config/README.md',
+  ApplyAutomationSettings: 'standing automation policy is owned by packages/experimental/employment-automation/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',
