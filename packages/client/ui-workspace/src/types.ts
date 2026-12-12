@@ -20,4 +20,6 @@ export interface WorkspaceNavigationConfig {
   recentViewLimit: Volatile<number>
   /** Ordered preset partitions; an empty list keeps the ordinary unpartitioned browser. */
   sessionPartitions: Volatile<SessionPartition[]>
+  /** Whether the browsing list shows its current blank Session row. */
+  showBlankSession: Volatile<boolean>
 }

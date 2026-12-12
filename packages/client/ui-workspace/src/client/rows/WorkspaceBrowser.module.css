@@ -90,6 +90,10 @@
   padding-right: 1px;
 }
 
+.sectionHeaderPortaled {
+  justify-content: flex-start;
+}
+
 .sectionLabel {
   position: relative;
   left: -1px;

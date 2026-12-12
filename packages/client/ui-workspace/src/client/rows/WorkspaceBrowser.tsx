@@ -18,6 +18,7 @@ import {
   type ComponentProps, type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState,
 } from 'react'
 import clsx from 'clsx'
+import { createPortal } from 'react-dom'
 import { WorkspaceDialogs } from './WorkspaceDialogs.tsx'
 import {
   AnimatedRows, HoverCardGroup, IconArchiveCheckOutlineRegular, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular,
@@ -983,6 +984,7 @@ export function WorkspaceBrowser({
   requestAddWorkspace,
   closeAddWorkspace,
   setDirectoryBusy,
+  useShowBlankSession,
   renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu,
   t,
 }: WorkspaceBrowserProps) {
@@ -991,8 +993,19 @@ export function WorkspaceBrowser({
   const searchShortcut = shortcuts.find(row => row.id === 'session.search')
   const addShortcut = shortcuts.find(row => row.id === 'workspace.add')
   const shortcutState = useWorkspaceShortcuts(state => state)
+  const showBlankSession = useShowBlankSession(value => value ?? true)
   // Ordering remains live while the rail or search replaces the list body.
-  const list = useSessions(state => state)
+  const sessionsList = useSessions(state => state)
+  // A deployment can keep its current blank Session out of the list, leaving
+  // the New Session action as the only way to start one.
+  const list = useMemo(() => {
+    if (showBlankSession) return sessionsList
+    const blankIds = new Set<string>(sessionsList.ids.filter(id => sessionsList.byId[id]?.blank === true))
+    const byId = Object.fromEntries(
+      Object.entries(sessionsList.byId).filter(([id]) => !blankIds.has(id)),
+    ) as typeof sessionsList.byId
+    return { ...sessionsList, ids: sessionsList.ids.filter(id => !blankIds.has(id)), byId }
+  }, [sessionsList, showBlankSession])
   const configuredPartitions = useSessionPartitions(value => value)
   const partitions = configuredPartitions ?? []
   const savedPartition = useStore(state => state.partitionPreset)
@@ -1151,7 +1164,11 @@ export function WorkspaceBrowser({
   const [searchExpanded, setSearchExpanded] = useState(false)
   const [searchSpacingMotionEnabled, setSearchSpacingMotionEnabled] = useState(false)
   const [searchOnExpand, setSearchOnExpand] = useState(false)
+  const [headerActionsTarget, setHeaderActionsTarget] = useState<HTMLElement | null>(null)
   const [lastSearchRequest, setLastSearchRequest] = useState(0)
+  useEffect(() => {
+    setHeaderActionsTarget(document.querySelector<HTMLElement>('[data-sidebar-header-actions]'))
+  }, [])
   // Search state must commit before the effect expands the shell's external store.
   if (lastSearchRequest !== shortcutState.searchRequest) {
     setLastSearchRequest(shortcutState.searchRequest)
@@ -1304,120 +1321,129 @@ export function WorkspaceBrowser({
     startSession(workspaceId, { clearPreviousDraft: false })
   }, [closeAddWorkspace, startSession])
   const closePicker = useCallback((): void => { closeAddWorkspace() }, [closeAddWorkspace])
+
+  // The sidebar's header row hosts these controls when the deployment renders
+  // the persistent rail; otherwise they stay in this section's header.
+  const headerControls = <>
+    {wide && (
+      <div className={clsx(css.searchSlot, searchExpanded && css.searchSlotExpanded)}>
+        <div
+          ref={searchRoot}
+          className={clsx(css.search, searchExpanded && css.searchExpanded)}
+          onClick={() => {
+            closeAddWorkspace()
+            changeSearchExpanded(true)
+            focusSearch()
+          }}
+        >
+          <Tooltip label={t('search')} shortcutKeys={searchShortcut?.keys} side="bottom" delayMs={500} disabled={searchExpanded} portal>
+            <button
+              type="button"
+              className={css.searchButton}
+              aria-label={t('search.sessions.aria')}
+              aria-keyshortcuts={searchShortcut?.aria}
+              aria-expanded={searchExpanded}
+              onClick={() => {
+                requestSearch()
+              }}
+            >
+              <IconSearchOutlineRegular size={searchExpanded ? 11 : 14} />
+            </button>
+          </Tooltip>
+          <input
+            ref={searchInput}
+            className={css.searchInput}
+            type="text"
+            placeholder={t('search.placeholder')}
+            maxLength={SEARCH_QUERY_MAX_CODE_UNITS}
+            value={query}
+            tabIndex={searchExpanded ? 0 : -1}
+            onChange={(e) => { setQuery(sanitizeSearchQuery(e.target.value)) }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return
+              setQuery('')
+              changeSearchExpanded(false)
+            }}
+          />
+          {searchExpanded && (
+            <button
+              type="button"
+              className={css.clearButton}
+              aria-label={t('search.clear')}
+              onClick={(e) => {
+                e.stopPropagation()
+                setQuery('')
+                changeSearchExpanded(false)
+              }}
+            >
+              <IconCloseFillRegular />
+            </button>
+          )}
+        </div>
+      </div>
+    )}
+    <div className={clsx(css.headerActions, wide && searchExpanded && css.headerActionsHidden)}>
+      {wide && (
+        <ViewOptionsMenu
+          groupBy={groupBy}
+          orderBy={orderBy}
+          archivedFilter={archivedFilter}
+          onGroupPick={actions.setGroupBy}
+          onOrderPick={pickOrder}
+          onArchivedFilterPick={actions.setArchivedFilter}
+          t={t}
+        />
+      )}
+      {/* Adding is the button's one action, so a composition with no
+          picking affordance has nothing to offer here: the region hides the
+          button rather than leaving a dead one in the header. */}
+      {directoryFlowAvailable && (
+        <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" delayMs={500} portal>
+          <button
+            ref={wsPlusRef}
+            type="button"
+            className={css.iconButton}
+            aria-label={t('workspace.add')}
+            aria-keyshortcuts={addShortcut?.aria}
+            onClick={() => {
+              requestAddWorkspace()
+            }}
+          >
+            <IconProjectAddOutlineRegular size={wide ? 16 : 18} />
+          </button>
+        </Tooltip>
+      )}
+    </div>
+    {/* Add flow + its error dialog (same package — direct composition). */}
+    <WorkspacePickFlow
+      t={t}
+      open={wsPickerOpen}
+      anchorRef={wsPlusRef}
+      useWorkspaces={useWorkspaces}
+      createWorkspace={createWorkspace}
+      useDirectoryFlow={useDirectoryFlow}
+      renderDirectoryFlow={renderDirectoryFlow}
+      addOnly
+      onBusyChange={setDirectoryBusy}
+      side="right"
+      onPick={pickWorkspace}
+      onClose={closePicker}
+    />
+  </>
   return (
     <div className={clsx(css.root, !wide && css.rail)}>
       {wide && <div className={css.pipelineSeat} data-sidebar-pipeline-seat="">{renderSlot('sidebar.workspaces.pipeline', {})}</div>}
-      <div className={clsx(css.sectionHeader, wide && searchSpacingMotionEnabled && css.searchSpacingMotion)} data-sidebar-workspace-header="">
+      <div className={clsx(css.sectionHeader, wide && searchSpacingMotionEnabled && css.searchSpacingMotion,
+        headerActionsTarget !== null && css.sectionHeaderPortaled)} data-sidebar-workspace-header="">
         {wide && (
           <span className={clsx(css.sectionLabel, css.wide, searchExpanded && css.sectionLabelHidden)}>
             {partition !== undefined || groupBy === 'flat' ? t('section.sessions') : t('section.workspaces')}
           </span>
         )}
-        {wide && (
-          <div className={clsx(css.searchSlot, searchExpanded && css.searchSlotExpanded)}>
-            <div
-              ref={searchRoot}
-              className={clsx(css.search, searchExpanded && css.searchExpanded)}
-              onClick={() => {
-                closeAddWorkspace()
-                changeSearchExpanded(true)
-                focusSearch()
-              }}
-            >
-              <Tooltip label={t('search')} shortcutKeys={searchShortcut?.keys} side="bottom" delayMs={500} disabled={searchExpanded} portal>
-                <button
-                  type="button"
-                  className={css.searchButton}
-                  aria-label={t('search.sessions.aria')}
-                  aria-keyshortcuts={searchShortcut?.aria}
-                  aria-expanded={searchExpanded}
-                  onClick={() => {
-                    requestSearch()
-                  }}
-                >
-                  <IconSearchOutlineRegular size={searchExpanded ? 11 : 14} />
-                </button>
-              </Tooltip>
-              <input
-                ref={searchInput}
-                className={css.searchInput}
-                type="text"
-                placeholder={t('search.placeholder')}
-                maxLength={SEARCH_QUERY_MAX_CODE_UNITS}
-                value={query}
-                tabIndex={searchExpanded ? 0 : -1}
-                onChange={(e) => { setQuery(sanitizeSearchQuery(e.target.value)) }}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Escape') return
-                  setQuery('')
-                  changeSearchExpanded(false)
-                }}
-              />
-              {searchExpanded && (
-                <button
-                  type="button"
-                  className={css.clearButton}
-                  aria-label={t('search.clear')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setQuery('')
-                    changeSearchExpanded(false)
-                  }}
-                >
-                  <IconCloseFillRegular />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-        <div className={clsx(css.headerActions, wide && searchExpanded && css.headerActionsHidden)}>
-          {wide && (
-            <ViewOptionsMenu
-              groupBy={groupBy}
-              orderBy={orderBy}
-              archivedFilter={archivedFilter}
-              onGroupPick={actions.setGroupBy}
-              onOrderPick={pickOrder}
-              onArchivedFilterPick={actions.setArchivedFilter}
-              t={t}
-            />
-          )}
-          {/* Adding is the button's one action, so a composition with no
-              picking affordance has nothing to offer here: the region hides the
-              button rather than leaving a dead one in the header. */}
-          {directoryFlowAvailable && (
-            <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" delayMs={500} portal>
-              <button
-                ref={wsPlusRef}
-                type="button"
-                className={css.iconButton}
-                aria-label={t('workspace.add')}
-                aria-keyshortcuts={addShortcut?.aria}
-                onClick={() => {
-                  requestAddWorkspace()
-                }}
-              >
-                <IconProjectAddOutlineRegular size={wide ? 16 : 18} />
-              </button>
-            </Tooltip>
-          )}
-        </div>
-        {/* Add flow + its error dialog (same package — direct composition). */}
-        <WorkspacePickFlow
-          t={t}
-          open={wsPickerOpen}
-          anchorRef={wsPlusRef}
-          useWorkspaces={useWorkspaces}
-          createWorkspace={createWorkspace}
-          useDirectoryFlow={useDirectoryFlow}
-          renderDirectoryFlow={renderDirectoryFlow}
-          addOnly
-          onBusyChange={setDirectoryBusy}
-          side="right"
-          onPick={pickWorkspace}
-          onClose={closePicker}
-        />
+        {headerActionsTarget === null ? headerControls : null}
       </div>
+
+      {headerActionsTarget === null ? null : createPortal(headerControls, headerActionsTarget)}
 
       {wide && partition !== undefined && (
         <SegmentedControl id="session-partition" value={partition}

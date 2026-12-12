@@ -125,6 +125,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     useContextMenuOpener: selector => selector(null),
     useShortcuts: select => select([]),
     useSessionPartitions: select => select([]),
+    useShowBlankSession: select => select(undefined),
     useWorkspaceShortcuts: bindSnapshotSelector(controls.state),
     requestSearch: controls.search,
     requestAddWorkspace: controls.add,
@@ -288,6 +289,22 @@ describe('WorkspaceBrowser', () => {
     expect(names()).toEqual(['b', 'a', 'c'])
     pick('手动排序')
     expect(names()).toEqual(['b', 'a', 'c'])
+  })
+
+  it('drops the blank Session row when the deployment hides it', () => {
+    localStorage.clear()
+    const preferences = createWorkspaceViewStore().create()
+    preferences.actions.setGroupBy('workspace')
+    preferences.actions.setGroupExpanded('alpha', true)
+    mount({
+      useSessions: hook(sessionState([
+        summary('blank', 1, { blank: true }), summary('existing', 2),
+      ], { main: sid('blank') })),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['blank', 'existing'])])),
+      useShowBlankSession: select => select(false),
+    })
+    const rows = () => screen.getAllByRole('treeitem').filter(row => row.getAttribute('aria-expanded') === null)
+    expect(rows().map(row => row.textContent)).toEqual([expect.stringContaining('existing')])
   })
 
   it.each(['workspace', 'flat'] as const)('keeps the provisional blank first and time ties stable in %s recency', (groupBy) => {

@@ -314,6 +314,8 @@ export type WorkspaceBrowserInjected = {
     workspaceShortcuts: HostObservable<WorkspaceShortcutState>
     /** Deployment-defined preset partitions, or undefined before Config arrives. */
     sessionPartitions: HostObservable<readonly SessionPartition[] | undefined>
+    /** Whether the browsing list renders its current blank Session row; undefined before Config arrives. */
+    showBlankSession: HostObservable<boolean | undefined>
     shortcuts: HostObservable<readonly ShortcutCatalogEntry[]>
   }
   /** Open the browser search and focus its input. */

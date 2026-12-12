@@ -91,6 +91,29 @@
   }
 }
 
+.headerActionsSeat {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.collapsed .headerActionsSeat {
+  display: none;
+}
+
+/* An expanded search takes the row from the wordmark, like the reference. */
+.logoRow:has(.headerActionsSeat [aria-expanded='true']) .brand {
+  display: none;
+}
+
+.headerActionsSeat:has([aria-expanded='true']) {
+  flex: 1 1 auto;
+}
+
 .railButtonActive {
   background: var(--dsw-alias-card-fill-hover);
   color: var(--dsw-alias-label-primary);

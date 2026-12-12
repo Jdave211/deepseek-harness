@@ -409,6 +409,9 @@ export function SidebarRoot({
             )
         })()}
         {!darwinDesktop && toggle}
+        {/* The workspace section ports its search and view controls into this
+            seat, so the header row carries them beside the brand. */}
+        {persistentRail && <div className={css.headerActionsSeat} data-sidebar-header-actions="" />}
       </div>
 
       {/* The label fades before the hover/focus shortcut, including on translucent backgrounds. */}

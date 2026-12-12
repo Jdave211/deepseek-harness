@@ -18,6 +18,7 @@ export const Config = z.object({
     label: z.string().required(),
     icon: z.union(['document', 'paper-plane', 'microphone']),
   })).default([]).volatile(),
+  showBlankSession: z.boolean().default(true).volatile(),
 })
 
 /** Register the browser plugin without Host behavior. */

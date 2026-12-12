@@ -2,6 +2,7 @@
 - id: ui-workspace
   config:
     recentViewLimit: 10
+    showBlankSession: false
     sessionPartitions:
       - { preset: apply, label: Apply, icon: document }
       - { preset: outbound, label: Outbound, icon: paper-plane }
@@ -372,7 +373,7 @@
     - id: ui-employment
       name: '@deepseek-ai/dsh-client-ui-employment'
       config:
-        productName: the harness for your next role
+        productName: employment
         monogram: ''
     - id: employment-automation
       name: '@deepseek-ai/dsh-employment-automation'
