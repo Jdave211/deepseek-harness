@@ -170,6 +170,10 @@ describe('SidebarRoot shell', () => {
     expect(labels).toEqual(['Home', 'Automation tasks', 'Plugins'])
     // The wide column no longer repeats the panel list under the search row.
     expect(screen.queryByRole('navigation', { name: 'Global panels' })).toBeNull()
+    // Settings keeps its bottom position, now as a rail control.
+    const settings = screen.getByTestId('settings-seat')
+    expect(rail.contains(settings)).toBe(true)
+    expect(settings.getAttribute('data-wide')).toBe('false')
     fireEvent.click(screen.getByRole('button', { name: 'Home' }))
     expect(shell.startSession).toHaveBeenCalledOnce()
   })

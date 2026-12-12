@@ -53,8 +53,22 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
   width: var(--dsh-sidebar-rail-width);
+  border-right: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.railTop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.railFoot {
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+  padding-bottom: 4px;
 }
 
 .railButton {

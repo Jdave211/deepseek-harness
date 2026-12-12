@@ -22,7 +22,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
 import {
-  FishLogo, IconAppsAddOutlineRegular, IconEditOutlineMedium, IconHomeOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
+  FishLogo, IconAppsAddOutlineRegular, IconEditOutlineMedium, IconHomeFillRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
   IconPanelLeftOutlineRegular, IconPinFillRegular, focusWithoutRing, isBehindModal, isDarwinDesktop, Menu, ShortcutKeys, Toast,
   Tooltip, useModalLayer, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -338,15 +338,22 @@ export function SidebarRoot({
           column keeps the brand name and the session surfaces. */}
       {persistentRail && wide && (
         <aside className={css.rail} aria-label={t('panels.label')}>
-          <Tooltip label={t('home')} side="right" delayMs={500} portal>
-            <button type="button" className={css.railButton} aria-label={t('home')} onClick={openNewSession}>
-              <IconHomeOutlineRegular size={20} />
-            </button>
-          </Tooltip>
-          {railPanels.map(({ id, label }) => (
-            <RailPanel key={id} id={id} label={label} usePanelInfo={usePanelInfo}
-              selectPanel={selectPanel} trackEntryClick={trackEntryClick} renderFactorySlot={renderFactorySlot} />
-          ))}
+          <div className={css.railTop}>
+            <Tooltip label={t('home')} side="right" delayMs={500} portal>
+              <button type="button" className={css.railButton} aria-label={t('home')} onClick={openNewSession}>
+                <IconHomeFillRegular size={20} />
+              </button>
+            </Tooltip>
+            {railPanels.map(({ id, label }) => (
+              <RailPanel key={id} id={id} label={label} usePanelInfo={usePanelInfo}
+                selectPanel={selectPanel} trackEntryClick={trackEntryClick} renderFactorySlot={renderFactorySlot} />
+            ))}
+          </div>
+          {/* Settings stays pinned to the foot of the rail, matching the main
+              column's bottom alignment while freeing its content column. */}
+          <div className={css.railFoot}>
+            {renderSlot('sidebar.settings', { wide: false })}
+          </div>
         </aside>
       )}
 
@@ -490,9 +497,11 @@ export function SidebarRoot({
         <div className={css.footerActions}>
           {renderSlot('sidebar.footer.action', { wide })}
         </div>
-        <div className={css.settingsArea}>
-          {renderSlot('sidebar.settings', { wide })}
-        </div>
+        {!(persistentRail && wide) && (
+          <div className={css.settingsArea}>
+            {renderSlot('sidebar.settings', { wide })}
+          </div>
+        )}
       </div>
     </div>
   )
