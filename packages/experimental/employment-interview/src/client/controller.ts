@@ -46,8 +46,12 @@ export interface InterviewSpeech {
 /** Start a new Interviewing practice session with a prepared debrief prompt. */
 export type StartPractice = (prompt: string) => void
 
-/** Capture choices from the pre-join room. */
+/** Optional capture choices from the pre-join room. */
 export interface InterviewCaptureOptions {
+  /** Exact audio input device; the system default when omitted. */
+  readonly audioDeviceId?: string
+  /** Exact camera device for video practice; the system default when omitted. */
+  readonly videoDeviceId?: string
   /** Start with the microphone track disabled. */
   readonly muted?: boolean
 }
@@ -197,7 +201,7 @@ export class InterviewController {
    * Acquire the microphone (and camera in video mode) and start a recording.
    * @param title - user-visible label; Main supplies a default for an empty value.
    * @param kind - audio-only or camera-plus-audio capture.
-   * @param options - initial mute state.
+   * @param options - selected devices and the initial mute state.
    */
   async start(title: string, kind: InterviewKind = 'audio', options: InterviewCaptureOptions = {}): Promise<void> {
     if (this.bridge === undefined || this.state.getSnapshot().phase !== 'idle') return
@@ -207,8 +211,14 @@ export class InterviewController {
       this.state.set({ ...this.state.getSnapshot(), phase: 'idle', failure: 'unavailable' })
       return
     }
+    const audio: MediaTrackConstraints | true = options.audioDeviceId === undefined
+      ? true
+      : { deviceId: { exact: options.audioDeviceId } }
+    const video: MediaTrackConstraints | true = options.videoDeviceId === undefined
+      ? true
+      : { deviceId: { exact: options.videoDeviceId } }
     try {
-      this.stream = await devices.getUserMedia(kind === 'video' ? { audio: true, video: true } : { audio: true })
+      this.stream = await devices.getUserMedia(kind === 'video' ? { audio, video } : { audio })
       if (options.muted === true) for (const track of this.stream.getAudioTracks()) track.enabled = false
     } catch (error) {
       this.state.set({ ...this.state.getSnapshot(), phase: 'idle', failure: captureFailure(error) })

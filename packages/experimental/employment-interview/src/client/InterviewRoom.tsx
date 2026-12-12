@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  Button, IconEllipsisOutlineRegular,
+  Button, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular,
   IconMicrophoneOutlineRegular, IconPlusOutlineRegular, IconUserOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -31,8 +31,27 @@ export interface InterviewRoomProps {
   readonly t: PropsLocale<'employment.interview'>['t']
 }
 
+/** Selectable capture devices for the pre-join pills. */
+interface RoomDevices {
+  readonly audio: readonly MediaDeviceInfo[]
+  readonly video: readonly MediaDeviceInfo[]
+}
+
 /** Locale key for each interviewer role. */
 const ROLE_LABELS = ROLE_LABEL_KEYS
+/** Read the selectable capture devices from the browser. */
+async function readDevices(md: MediaDevices): Promise<RoomDevices> {
+  const list = await md.enumerateDevices()
+  return {
+    audio: list.filter(device => device.kind === 'audioinput'),
+    video: list.filter(device => device.kind === 'videoinput'),
+  }
+}
+
+/** Trim the browser's default-device prefix and technical suffix for a pill. */
+function deviceLabel(label: string): string {
+  return label.replace(/^Default - /, '').replace(/\s+\([^)]*\)$/, '')
+}
 /** Browser media operations, absent in tests and unsupported shells. */
 function mediaDevices(): MediaDevices | undefined {
   return (navigator as Partial<Navigator>).mediaDevices
@@ -71,8 +90,11 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
   const [cameraRequesting, setCameraRequesting] = useState(false)
   const [cameraFailure, setCameraFailure] = useState<'permission' | 'unavailable' | null>(null)
   const [muted, setMuted] = useState(false)
+  const [audioDeviceId, setAudioDeviceId] = useState('')
+  const [videoDeviceId, setVideoDeviceId] = useState('')
   const [choice, setChoice] = useState<InterviewerChoice | undefined>(undefined)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [devices, setDevices] = useState<RoomDevices>({ audio: [], video: [] })
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const autoPreviewStarted = useRef(false)
 
@@ -97,14 +119,34 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
     return () => { element.srcObject = null }
   }, [controller, preview, recording, state.recordingKind])
 
-  const openCamera = useCallback(async (): Promise<void> => {
+  useEffect(() => {
+    const md = mediaDevices()
+    if (md === undefined) return undefined
+    let active = true
+    const load = async (): Promise<void> => {
+      try {
+        const next = await readDevices(md)
+        if (active) setDevices(next)
+      } catch (_error) { if (active) setDevices({ audio: [], video: [] }) }
+    }
+    const onChange = (): void => { void load() }
+    void load()
+    if (typeof md.addEventListener === 'function') md.addEventListener('devicechange', onChange)
+    return () => {
+      active = false
+      if (typeof md.removeEventListener === 'function') md.removeEventListener('devicechange', onChange)
+    }
+  }, [])
+
+  const openCamera = useCallback(async (deviceId: string): Promise<void> => {
     const md = mediaDevices()
     if (md === undefined) { setCameraFailure('unavailable'); return }
     setCameraRequesting(true)
     setCameraFailure(null)
     try {
-      replacePreview(await md.getUserMedia({ video: true }))
+      replacePreview(await md.getUserMedia({ video: deviceId === '' ? true : { deviceId: { exact: deviceId } } }))
       setCameraOn(true)
+      setDevices(await readDevices(md))
     } catch (error) {
       setCameraOn(false)
       setCameraFailure(captureFailure(error))
@@ -114,7 +156,7 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
   useEffect(() => {
     if (autoPreviewStarted.current || state.phase !== 'idle') return
     autoPreviewStarted.current = true
-    void openCamera()
+    void openCamera('')
   }, [openCamera, state.phase])
 
   const toggleCamera = (): void => {
@@ -125,7 +167,16 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
       setCameraFailure(null)
       return
     }
-    void openCamera()
+    void openCamera(videoDeviceId)
+  }
+
+  const pickCamera = (deviceId: string): void => {
+    setVideoDeviceId(deviceId)
+    if (cameraOn) {
+      replacePreview(null)
+      setCameraOn(false)
+      void openCamera(deviceId)
+    }
   }
 
   const toggleMute = (): void => {
@@ -145,7 +196,11 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
         : `${choice.interviewer.name} · ${choice.job.role} at ${choice.job.company}`
     replacePreview(null)
     setCameraOn(false)
-    void controller.start(title, nextKind, { muted })
+    void controller.start(title, nextKind, {
+      ...audioDeviceId === '' ? {} : { audioDeviceId },
+      ...videoDeviceId === '' ? {} : { videoDeviceId },
+      muted,
+    })
   }
 
   const stop = (): void => {
@@ -175,7 +230,7 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
         <strong>{placeholder.title}</strong>
         {placeholder.hint === '' ? null : <span>{placeholder.hint}</span>}
         {cameraFailure === null ? null : <button type="button" className={css.retryCamera}
-          onClick={() => { void openCamera() }}>{t('tryCamera')}</button>}
+          onClick={() => { void openCamera(videoDeviceId) }}>{t('tryCamera')}</button>}
       </div>}
     <span className={css.participantName}>{t('you')}</span>
     <details className={css.tileMenu}>
@@ -195,6 +250,29 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
     </div>
   </div>
 
+  const deviceBar = <div className={css.deviceBar}>
+    <label className={css.devicePill}>
+      <IconMicrophoneOutlineRegular size={14} />
+      <select aria-label={t('microphone')} value={audioDeviceId} onChange={(event) => { setAudioDeviceId(event.target.value) }}>
+        <option value="">{devices.audio[0]?.label === undefined || devices.audio[0].label === '' ? t('defaultDevice') : deviceLabel(devices.audio[0].label)}</option>
+        {devices.audio.map((device, index) => <option key={device.deviceId} value={device.deviceId}>
+          {device.label === '' ? `${t('microphone')} ${String(index + 1)}` : deviceLabel(device.label)}
+        </option>)}
+      </select>
+      <IconChevronDownOutlineRegular size={12} />
+    </label>
+    <label className={css.devicePill}>
+      <CameraMark size={14} />
+      <select aria-label={t('camera')} value={videoDeviceId} onChange={(event) => { pickCamera(event.target.value) }}>
+        <option value="">{devices.video[0]?.label === undefined || devices.video[0].label === '' ? t('defaultDevice') : deviceLabel(devices.video[0].label)}</option>
+        {devices.video.map((device, index) => <option key={device.deviceId} value={device.deviceId}>
+          {device.label === '' ? `${t('camera')} ${String(index + 1)}` : deviceLabel(device.label)}
+        </option>)}
+      </select>
+      <IconChevronDownOutlineRegular size={12} />
+    </label>
+  </div>
+
   const warnings = <>
     {muted ? <p className={css.joinWarning}>{t('mutedHint')}</p> : null}
   </>
@@ -208,6 +286,7 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
       <div className={css.meetBody}>
         <div className={css.meetLeft}>
           {previewTile}
+          {deviceBar}
         </div>
         <aside className={css.joinPanel}>
           <h2>{t('readyTitle')}</h2>
@@ -247,6 +326,7 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
   return <div className={css.studio}>
     <div className={css.studioMain}>
       {previewTile}
+      {deviceBar}
       {recording || saving
         ? <div className={css.callBar}>
           <div>
