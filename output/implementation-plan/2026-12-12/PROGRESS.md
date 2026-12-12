@@ -1,0 +1,139 @@
+# Career Harness implementation progress
+
+Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram](../../diagrams/careerops-final-design.excalidraw) and [diagram-to-implementation mapping](diagram-to-implementation.json). Planning baseline: the audited checkout; this record covers the first vertical slice only.
+
+## Status summary
+
+| Phase | Status | Live verification |
+| --- | --- | --- |
+| 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
+| 1 — shared main memory and logged context | Implemented and fixture-verified | None |
+| 2 — durable actions, grants and recovery | Not started | — |
+| 3 — one complete Apply workflow | Not started | — |
+| 4 — Outbound | Not started | — |
+| 5 — Interview service | Partial: preparation, read-only imports and context view | None |
+| 6 — realtime Interview | Not started | — |
+| 7 — evaluation and releases | Not started; baseline suites only | — |
+
+## Phase 0 — composition and isolation
+
+Diagram: `mode`, `policy`, both agent-loop boxes.
+
+Implemented:
+
+- `packages/experimental/employment-policy` defines one capability manifest per durable preset (`apply`, `outbound`, `interviewing`). Each manifest names its exact tool catalog, whether read-only connected services are admitted, and the structured denial identity.
+- The guard runs at dispatch in the preset scope, so dynamically loaded MCP tools and delegated agent scopes hit the same decision.
+- `employment-apply-protected` is now a compatibility row delegating to the Apply manifest, so older composed profiles keep working.
+- The Apply manifest admits `apply_answers`, `apply_record` and `apply_jobs`, which the scheduled runner names. It still refuses shell, filesystem, unrestricted page evaluation, mutation-capable connected-service operations, delegated agents and unknown tools.
+- Interviewing admits only `interview_prepare`, `interview_search`, `interview_import`, `interview_context` and `ask_user_question`. It admits no connector operation.
+- Outbound admits shared memory, outreach/research/document tools and read-only connectors; it refuses shell, filesystem, Apply tools, delegated agents and connector mutations.
+- Fixed the three Apply tools' argument parsing: their declared parameter schema wraps the operation object, but their handlers parsed the top level directly. The new tool test dispatches the real tools through the protected guard.
+- Employment composition mounts `employment-memory-store` and `employment-interview-store` once at composition level and gives each preset its policy and scoped tools.
+- A Loader-mounted preset test composes the shipped `preset-apply` and `preset-interviewing` rows with the real stores, dispatches `memory_fact`, and proves a tool registered after composition is denied.
+- A separate application smoke boots the real `dsh --profile headless` process with the Employment stores and policy over a mock model.
+
+Checks:
+
+```sh
+corepack pnpm exec vitest run \
+  packages/experimental/employment-policy/tests/policy.spec.ts \
+  packages/experimental/employment-apply-protected/tests/guard.spec.ts \
+  packages/experimental/employment-apply/tests/tools.spec.ts \
+  packages/bundle/employment/tests/composition.spec.ts
+```
+
+- Policy: 4 tests. Apply, Interviewing and Outbound dispatch their manifests; a tool registered after composition is denied; a child scope inherits the Interviewing denial; an unscoped context remains unrestricted.
+- Legacy guard: 1 test, unchanged behavior through the compatibility row.
+- Apply tools: 1 test covering answer put/find, posting save, application create/get through the real store and guard.
+- Composition: 4 tests reading the shipped `cordis.patch.yml`, parsing each policy row with its Loader schema, checking the scheduled-runner tool set against the Apply manifest, and asserting Interviewing has no main-harness tool row.
+- Booted preset: 2 tests mounting the shipped preset rows through Loader with the real stores; Apply exposes memory/ledger tools and denies a late tool, while Interviewing has no main-memory writer or Apply tool.
+- Application boot: 1 test starting the real headless application with the Employment stores and policy.
+
+Not verified: a booted desktop window, a real scheduled run, a live portal, and any connected account. The preset rows are booted through Loader in-process, not inside the Electron renderer.
+
+## Phase 1 — shared main memory and logged context
+
+Diagram: `playbooks`, `facts`, `events`, `context`, `review`.
+
+Implemented:
+
+- `packages/experimental/employment-memory` owns the `employment_memory` domain: candidates, versioned facts, companies, roles, earlier role revisions and artifacts.
+- Corrections append a fact version and mark the previous one `supersededBy`; history remains readable. Model proposals are always `unconfirmed` with `model_derived` quality, create a distinct logical fact when no id is given, and cannot replace a confirmed fact. `MemoryCore.confirmFact` is the trusted promotion path and is not a model tool.
+- Answer-bank assertions enter with `answer_bank` provenance and `unverified` quality.
+- Roles match only by exact requisition or canonical URL inside an employer. A changed job description appends a role revision and keeps the earlier one.
+- The composition-level `memoryStore` is the single owner of the `employment_memory` domain.
+- `memory_context` assembles a bounded manifest with fact versions, exact role revision, job-description excerpt, company revision, omitted count and a canonical content hash. The tool result is the logged record of what entered the request; replay reads it instead of today's records.
+- Concurrent corrections are serialized per logical fact, company and role identity within the Host process, so two writers cannot allocate the same version. `MemoryCore.artifactStaleness` reports whether a bound artifact became stale after a correction, but no production Apply/resume consumer enforces that result yet.
+- Default context excludes both `derived` status and `model_derived` source quality. Interview selection excludes them unconditionally. A role-scoped manifest derives the employer from the role and applies that employer to the fact filter.
+
+Checks: `packages/experimental/employment-memory/tests/memory.spec.ts` and `tests/tools.spec.ts`, 15 tests covering concurrent corrections, history, supersession, proposal/confirmation separation, model-derivation exclusion, role-employer scoping, answer-bank quality, cold restart, exact role matching and revision history, context bounds and hash changes, staleness, selector scope/private/other-role behavior, and the real tools' refusal to replace a confirmed fact.
+
+Not verified: UI evidence review, contexts built by a real model request, and mixed-record atomic writes.
+
+## Phase 5 (slice) — Interview preparation and one-way imports
+
+Diagram: `selector`, `provided`, `import`, `interview-context`, `interview-policy`.
+
+Implemented:
+
+- `employment-interview/store` owns `employment_interview`: preparation scopes and immutable import snapshots. It opens once for the process.
+- A preparation names at most one exact role and employer, admitted fact categories and an observation window; starting a new preparation closes the previous active one.
+- `interview_search` reads only current standard-confidentiality facts inside the scope through `MemorySelector`, which has no write method.
+- `interview_import` appends a snapshot with source identity, version and content. Repeat imports of the same source version return the existing snapshot. A later correction marks it stale without rewriting it; refresh appends a new snapshot.
+- `interview_context` returns the preparation and each import's `stale` and `inScope` flags.
+- Practice data cannot flow into main memory: there is no write route from the Interview store to `employment-memory`, main retrieval never reads the Interview domain, and the Interviewing manifest denies `memory_*` tools.
+
+Checks: `packages/experimental/employment-interview/tests/practice.spec.ts`, 3 tests booting the real stores and tools: scoped import, staleness after correction, refresh, no added main-memory facts, scope narrowing, and refusal of an out-of-scope import.
+
+Not verified: a rendered context drawer, practice/rubric persistence, and episodic history imports.
+
+## Verification run for this slice
+
+```sh
+corepack pnpm exec vitest run \
+  packages/experimental/employment-apply/tests/apply-core.spec.ts \
+  packages/experimental/employment-apply/tests/tools.spec.ts \
+  packages/experimental/employment-apply-protected/tests/guard.spec.ts \
+  packages/experimental/employment-automation/tests/runner.spec.ts \
+  packages/experimental/employment-memory/tests/memory.spec.ts \
+  packages/experimental/employment-memory/tests/tools.spec.ts \
+  packages/experimental/employment-interview/tests/practice.spec.ts \
+  packages/experimental/employment-policy/tests/policy.spec.ts \
+  packages/bundle/employment/tests/composition.spec.ts \
+  packages/bundle/employment/tests/preset-composition.spec.ts \
+  packages/bundle/employment/tests/application-boot.spec.ts \
+  apps/desktop/tests/employment-vault.spec.ts
+```
+
+Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
+
+Result: 12 files, 52 tests passed, plus the keyless `employment-memory` recorded-session replay. Also run and passing: `pnpm run typecheck`, `pnpm run constraints`, `pnpm run test:docs`, `pnpm run build:artifacts`, `pnpm run build:check`, `pnpm run verify-config-catalog`, `pnpm run verify-cordis-catalog`, `pnpm run verify-doc-graphs`, `pnpm run verify-plugin-packages`, `pnpm run verify-tsconfig-paths`, and targeted `oxlint` on the changed packages.
+
+Known unrelated failures observed in this checkout: `pnpm run doc-sync` still reports `doc-typecheck` failures in `packages/util/model-visibility/README.md` and a stale generated client catalog under concurrent client settings work; neither file is part of this slice. Another concurrent worktree change set modifies `packages/client/ui-settings-*` and `apps/web/tsconfig.json`; those files were left untouched.
+
+Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
+
+## Remaining work and resume point
+
+Next actionable step: Phase 2 — add `employment-actions` with durable intents, budgets, dispatch and reconciliation, then connect one Apply workflow (Phase 3) through the existing broker and vault.
+
+Known limitations recorded now:
+
+- Fact supersession is two writes; a crash between them can leave two apparently current versions, resolved by highest version. Concurrent writers are serialized in one Host process, but a second process writing the same domain is unsupported. The action phase's atomic conditional mutation is still required.
+- Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes.
+- Identity, quotas, browser ownership and the dispatch journal remain as the plan described; Phase 2 owns them.
+- Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
+- One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.
+- No live provider, portal, connected mailbox, spend, or external action was exercised.
+
+## Changed files
+
+- `packages/experimental/employment-policy/**` (new)
+- `packages/experimental/employment-memory/**` (new)
+- `packages/experimental/employment-interview/src/index.ts`, `src/practice.ts`, `src/store/**`, tests, package metadata
+- `packages/experimental/employment-apply/src/index.ts` (operation envelope parsing)
+- `packages/experimental/employment-apply-protected/src/index.ts`, package metadata
+- `packages/bundle/employment/cordis.patch.yml`, package metadata, README, composition test
+- `packages/experimental/employment-interview/cordis.patch.yml`
+- `tsconfig.base.json`, `tsconfig.host.json`, `scripts/experimental-package-policy.ts`, `scripts/check-workspace-constraints.ts`
+- README pairs and generated documentation for the changed packages

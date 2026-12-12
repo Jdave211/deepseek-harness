@@ -1,0 +1,170 @@
+# Career Harness implementation plan against the final diagram
+
+Planning baseline: 12 December 2026, the audited checkout. This is an implementation proposal based on source inspection and focused tests; it does not change application behavior.
+
+## 1. Design being implemented
+
+Reference: [editable diagram](../../diagrams/careerops-final-design.excalidraw), SHA-256 `6bd5619737e89ee8846c7c9b535a3d0160ad42319129106c1128c9dce39e34dc`. The Downloads copy is the same exported design. Node identifiers below refer to that file, rather than browser-generated IDs after pasting.
+
+- `main`: Apply and Outbound use the existing DSH runtime and share canonical career facts, role/company/contact records, artifacts and relevant work history. They retain distinct task instructions, permissions and state machines.
+- `interview`: a separate Interview preset and local practice domain, using the same DSH loop implementation. Its working context contains supplied materials, the current practice session and selected imports.
+- `selector`: Interview can retrieve a bounded selection of main-memory records within its configured preparation scope. Imported records retain source IDs and versions. Interview has no main-memory write capability; main retrieval excludes Interview-owned records, transcripts, summaries and scores.
+- `ops`: trace, evaluate, diagnose, replay and release infrastructure serves both environments, with separate datasets, scores and configuration versions.
+
+Preserve the original desktop shell and Apply / Outbound / Interviewing session partitions. Keep the existing durable preset IDs `apply`, `outbound` and `interviewing`; “one main harness” means shared services and memory, not merging old session histories or removing task-specific composition.
+
+## 2. Diagram-to-code comparison
+
+| Diagram nodes | What the code currently provides | Required change |
+| --- | --- | --- |
+| `main`, `mode` | [Employment composition](../../../packages/bundle/employment/cordis.patch.yml) defines three presets and sidebar partitions. Apply and Outbound duplicate much of their generic composition. | Mount shared main-memory/action services once. Give Apply and Outbound their own scoped consumers and policies. Factor repeated composition only where it can preserve explicit scopes. |
+| `main-loop`, `agent`, `context` | DSH already supplies model requests, tool execution, cancellation, compaction and durable sessions. | Add employment context assembly through plugins and logged admissions; retain the existing loop. |
+| `playbooks`, `rules` | Generic persona, filesystem skills and agent instructions; Interview has a one-question coaching prompt. | Add versioned Apply/Outbound playbooks and an Interview rubric, loaded on demand. Separate selection judgment from action permission. |
+| `facts` | [Apply domain](../../../packages/experimental/employment-apply/src/domain.ts) stores reusable answers, postings and applications. PDF sources/artifacts also exist. | Add evidence-linked, versioned facts, exact role/JD identities, companies, contacts and artifact relationships shared by Apply/Outbound. The answer bank is useful input, not a complete semantic-memory layer. |
+| `events`, `review` | Application status, pipeline stage, unanswered questions and timestamps persist. DSH sessions preserve conversation/tool history. | Add structured external-action outcomes, messages, relationships and resumable tasks. Evidence review proposes corrections; it cannot automatically convert model summaries or practice answers into confirmed candidate facts. |
+| `policy`, `tools`, `verify` | [Main broker](../../../apps/desktop/src/employment-apply.ts), [vault](../../../apps/desktop/src/employment-vault.ts), protected guard and PDF tools exist. Browser dispatch has reserved/dispatched/unknown states. | Bind actions to task/account/tenant/role and immutable payloads. Add authoritative receipt reconciliation and enforce workflow quotas at dispatch. Preserve the secret-reference flow. |
+| `tools` — sourcing | Generic fetch/search consumer exists; vendor search is disabled. Optional search/source choices are documented. | Wire and verify an independent search provider plus primary ATS sources; track freshness, coverage, deadlines and exact requisitions. |
+| `tools` — outbound | AgentMail, Gmail, Calendar and Notion connector bundles are installed. Google scopes default to read-only. Outbound is currently a generic research/tool preset. | Implement contact/thread/suppression state, guarded sends, provider IDs, reconciliation and follow-up cancellation. Connection alone does not supply a domain workflow. |
+| `provided`, `interview-context`, `import`, `selector` | Interview uses the listing in its conversation. There is no memory-selection/import service or persisted preparation manifest. | Add a scoped import API, a context drawer and logged, versioned import snapshots. |
+| `interview-tools`, `feedback`, `local` | [Capture controller](../../../packages/experimental/employment-interview/src/client/controller.ts), local audio/video recording, playback, timestamped transcription and debrief drafts exist. Host plugin currently adds no practice service. | Link recordings and answers to practice/session/role IDs; persist rubric results and progress locally. Add realtime interviewing as a separate, budgeted provider capability. |
+| `traces`, `evals`, `pass`, `improve`, `release` | DSH sessions, snapshot infrastructure and telemetry primitives exist. No employment-specific replay/evaluation/release pipeline was found. | Add local trace manifests, three evaluation suites, regression datasets and versioned profile release decisions. |
+
+The older prototype under `archive/pre-dsh-prototype` contains useful examples of fact history, exact role keys, transactions and job leases. It is reference material to port selectively into Cordis services, not a second runtime to reactivate.
+
+## 3. Specific gaps to fix first
+
+1. **The Apply composition blocks required domain tools.** The protected guard's `SAFE` set at [index.ts:7](../../../packages/experimental/employment-apply-protected/src/index.ts#L7) omits `apply_answers`, `apply_record` and `apply_jobs`, all registered by the Apply plugin. The [scheduled runner](../../../packages/experimental/employment-automation/src/runner.ts) instructs the agent to call those tools. Add full-composition tests and make the intended domain tools dispatchable; keep arbitrary code and unguarded browser mutation excluded.
+2. **A minimal Interview preset does not enforce connector isolation.** Connector registrations are composition-level; MCP loaders publish tools to calling agent scopes. Interview currently has no explicit inherited-tool restriction or dispatch guard. Enforce the allowed catalog and execution policy, including dynamically loaded tools. Verify with synthetic MCP tools, without connecting private accounts.
+3. **Submission evidence is currently too weak.** [ApplyCore.updateApplication](../../../packages/experimental/employment-apply/src/apply-core.ts#L247) checks that a receipt and artifact ID/hash exist, but does not verify that they belong to this role/action or represent provider acceptance. The receipt schema even permits `unknown`. Completion must require validated external evidence linked to the exact application version; unknown outcomes stay unresolved.
+4. **Identity and budgets are not yet the diagram's durable controller.** Application duplicate checks use URL equality. Posting matching uses origin/requisition or URL. Tenant/account/candidate and JD versions are absent. The weekly cap counts records created, while the runner describes submitted applications. Concurrent callers can pass checks before earlier writes finish. Decide and enforce attempted/reserved/confirmed counters independently and atomically.
+5. **Browser ownership is workspace-level.** Cookies persist by workspace; the native broker envelope has no task/session/account identity. Add trusted task context and explicit tab/account ownership before sharing browser capability across main-harness tasks.
+6. **The action journal stops at dispatch.** A caller-supplied operation ID can prevent replay of that same operation, but there is no complete exact-target reconciliation lifecycle or business-key uniqueness. Keep this protection and join it to canonical intents and verified outcomes.
+
+## 4. Implementation sequence
+
+### Phase 0 — composition and regression baseline
+
+Diagram: `mode`, `policy`, both agent-loop boxes.
+
+Change the Employment composition and existing protected-policy plugin. Define an explicit capability manifest for each preset, with an execution guard that remains effective after dynamic tool loading. Expose the allowed Apply ledger tools; hide unusable generic tools from ordinary task prompts. Outbound gets domain adapters rather than unrestricted connector writes. Interview gets practice tools and the selected-memory reader only. Keep reusable services composition-level and their model-facing consumers scoped.
+
+Acceptance: a keyless run using the real Employment bundle can source a fixture role, read an answer and update an application record. Interview cannot call an Apply tool, raw mail loader, filesystem/shell reader, main-memory writer or dynamically introduced equivalent. Apply/Outbound cannot read Interview practice storage through search, exports, summaries or generic file tools. A subagent, if enabled, retains its parent's restrictions.
+
+### Phase 1 — shared main memory and logged working context
+
+Diagram: `playbooks`, `facts`, `events`, `context`, `review`.
+
+Add `packages/experimental/employment-memory` with a typed service, durable provider and scoped context/tool consumers. Mount its owner once from the Employment bundle. Reuse `storageDomain`, existing session persistence and the PDF artifact runtime.
+
+Records: candidate/workspace identity; evidence sources/spans; confirmed/unconfirmed/derived claims and corrections; resume/artifact versions; companies; exact portal tenants and accounts; roles and JD versions; contacts and remit observations. Application and Outbound state reference these shared IDs. Use branded IDs, revisions, observed/effective timestamps, source hashes, confidentiality/purpose labels and conflict/supersession links. An answer bank entry imports as an assertion with its existing source quality; it is not silently promoted to independently verified experience.
+
+Start retrieval with structured filters and lexical/full-text search. Embeddings can be a replaceable derived index after retrieval evaluations show a benefit. Keep exact role/account/action lookup deterministic.
+
+Assemble a bounded context manifest from the task, profile, selected fact/role/artifact revisions and relevant action history. Log the admitted content and source revisions through existing tool results or session input events. Context changes after a correction must be visible in the next request and reproducible on replay. Preserve old submitted versions. The evidence-review tool proposes a fact change; a trusted confirmation path owns candidate-fact promotion.
+
+Acceptance: two main-harness sessions retrieve the same corrected fact; dependent future drafts become stale; previous submissions retain their exact historical facts and bytes; unrelated roles are unaffected; cold restart preserves revisions; replay reconstructs the actual model input without consulting today's mutable records.
+
+### Phase 2 — durable actions, grants and recovery
+
+Diagram: `policy`, `verify`, `events`, `review`.
+
+Add `packages/experimental/employment-actions` for typed action intents, dispatch consumers, task checkpoints, budgets, outcomes and reconciliation. Extend the existing broker and vault instead of replacing the hidden-password flow.
+
+Action state: `prepared → reserved → dispatched → confirmed | failed | unknown`. Unknown blocks replay of that intent until reconciliation establishes the result or safe retry. Each intent binds task, candidate, account, tenant, exact role or recipient/thread, payload/attachment hashes, policy/grant revisions and a stable business idempotency key. Record attempts separately from the intent. Preserve provider IDs and observed receipts.
+
+Keep two explicit owners: the Host owns workflow intent, task state and workflow budgets; Electron Main owns secrets, standing browser authority and the facts of native dispatch. Carry the same action ID across their private protocol. Main rechecks origin, action authority and revocation immediately before dispatch. A crash between these stores is reconciled using that ID; never describe separate writes as one transaction or assume exactly-once behavior on arbitrary websites.
+
+The storage-domain API currently exposes single-record writes and batch deletes, not a mixed atomic multi-record transaction. Add a narrow atomic conditional-mutation operation through the existing storage/domain seam for workflow intent + budget reservation + outbox + related local state. Implement SQLite transactions and atomic single-document JSON support; explicitly reject unsupported per-record backends for this feature. Update affected consumers and storage compatibility tests. This is prerequisite work, not an assumption about current APIs.
+
+Use DSH Schedule/Jobs for wakeups. The employment task controller owns per-account serialization, claims/fencing, blocked reason, unblock condition and recovery. A schedule delivery is a wakeup, not proof that the application task completed. Missing answers, expired sessions and uncertain outcomes block only dependent work. Resume after restart or machine sleep; reconcile before redispatch.
+
+Acceptance: revoke a grant during an awaited step and dispatch is refused; two competing reservations cannot exceed a cap; crash after provider acceptance yields reconciliation and zero duplicate effects; a stale worker cannot finalize a newer attempt; a missing answer blocks one task while independent work continues.
+
+### Phase 3 — complete one Apply workflow
+
+Diagram: main `tools → agent → verify → result`, with `facts` and `events`.
+
+Extend `employment-apply`, `employment-resume`, the Electron broker and browser-guest ownership. Add exact candidate/account/tenant/requisition identity, primary-source JD snapshots, role-fit evaluation, saved form checkpoints and review manifests. Keep fit judgment independent of channel selection and authority. Route search through a verified independent provider; source failures produce incomplete coverage, not an empty-market claim.
+
+Keep generated passwords and verification secrets broker-side. Add correlated account/verification-message state, existing-account checks and recovery. Apply browser actions to the owned visible tab; attach an optional fallback provider only when it can obey the same task/grant/outcome checks. CAPTCHA attempts need observed portal acceptance and enforced attempt/spend limits. Record concrete user-action blockers when the selected execution provider requires them.
+
+Bind each resume to the confirmed fact snapshot and exact JD. Preserve current source-quote, rendering and byte-hash checks. Add claim-to-source checks, stale-dependency rejection, post-upload parsed-field inspection and exact artifact-to-submission binding. Existing verbatim-paragraph tailoring remains the initial supported mode; claim-preserving rewriting or original-layout editing requires a separately evaluated extension.
+
+Acceptance: controlled portal flow covers discovery, exact role selection, account access, resume generation, asynchronous upload, parser corrections, saved draft, submission and matching receipt. Run expiry, changed JD/fact, duplicate role aliases, wrong attachment, rejected challenge and lost response variants. Completion follows the receipt and saved form state, not a button click or model assertion.
+
+### Phase 4 — Outbound on the same main memory
+
+Diagram: the same `main` box, `mode = Outbound`, main `tools`, `events`, `verify`.
+
+Add `packages/experimental/employment-outbound`. Own contact/remit evidence, draft/message versions, mailbox/thread/provider IDs, reply classification, suppression and follow-up state. Read candidate/role/company data from `employment-memory`; dispatch through `employment-actions`.
+
+Reuse AgentMail/Gmail/Calendar connection setup. Introduce narrow provider adapters for message lookup/send, thread reconciliation and calendar operations. Request additional Google scopes only when the feature needs them. Check recipient, purpose, content/attachment hash, active suppression and send authority immediately before dispatch. Calendar invitations are a separate action class. Never infer delivery or a human relationship from provider acceptance alone.
+
+Start inbound continuation with bounded polling/cursors through DSH scheduling; add authenticated, deduplicated webhooks when deployment warrants them. A new human reply or opt-out cancels pending follow-ups before they can send. Link exact application/role identities where evidence permits; ambiguous messages stay unmapped.
+
+Acceptance: a timeout after an accepted send reconciles by provider ID without another send; a reply cancels the queued follow-up; a suppressed contact remains suppressed across campaigns; valid address and relevant remit are evaluated separately; planning produces drafts and zero external writes. Optional Notion output is a revisioned projection with its own outbox, not canonical state.
+
+### Phase 5 — separate Interview service and one-way imports
+
+Diagram: `selector`, `provided`, `import`, `interview-context`, `feedback`, `local`.
+
+Extend `employment-interview` with a Host service and separate `employment_interview` domain. Persist preparation manifests, practice/session/role IDs, answer/transcript/recording references, rubric versions, evidence-linked feedback and progress. Keep the existing recording and transcription implementation; link its entries to practice identity instead of relying on a title alone.
+
+Add an Interview preparation scope: supplied resume/JD/notes plus allowed main record types, role/company/contact IDs and relevant time range. Within this scope the Interview agent may search and import useful facts/history without asking for every retrieval. Imports are immutable snapshots with source ID/version, selected content, import time and purpose; display them in a context drawer. Source corrections mark imports stale; refresh is an explicit new snapshot, not an invisible change to a past session.
+
+The selector reads permitted semantic records and relevant episodic records, such as submitted resume versions or selected recruiter correspondence. The diagram's blue arrow drawn from `facts` represents this controlled read service; include episodic selection in the implementation without opening all main chats. Do not import credentials, entire mailboxes or unrelated task histories.
+
+Interview tools can write only the Interview domain. Main-memory tools and context assembly exclude all Interview-owned data, including derived summaries and index entries. The current proposed default is no write-back/export route. If a future product choice allows promoting a practiced story, a separate trusted confirmation must create a new candidate assertion with evidence; it is outside this plan's automatic flow.
+
+Acceptance: practice starts with only supplied/allowed/imported context; the model cannot retrieve a seeded unrelated memory; changing the main fact cannot alter an existing import silently; rehearsal and hypothetical answers never enter main facts or main retrieval. Removing a source from an active preparation scope prevents future retrieval; existing logged history remains governed by session retention rather than silently rewritten.
+
+### Phase 6 — live Interview provider and allowance
+
+Diagram: `interview-tools`, `interviewer`, `feedback`, `local`.
+
+Introduce a realtime provider interface in the Interview package, implemented first for one supported provider. Keep ordinary text and local record-and-review available. Reuse the existing microphone/camera lifecycle. Validate audio input/output and any video support independently; a chat model selection does not imply these capabilities.
+
+Configure provider/model, opaque credential reference, duration and spend limits, capture/retention settings and disconnect fallback. Use short-lived client credentials when supported. Handle speech turns, interruptions, playback cancellation and reconnect without repeating or losing answers. Camera and recording choices remain explicit. Persist score evidence against answer segments and rubric dimensions; avoid unsupported numerical hiring/readiness probabilities.
+
+Acceptance: interrupting the interviewer stops playback, disconnect preserves progress, budget expiry stops provider use, all devices release on exit, and the text/record-and-review fallback remains usable. Main memory remains inaccessible beyond the preparation scope.
+
+### Phase 7 — evaluation, replay and releases
+
+Diagram: `traces → evals → pass → improve → traces`, then `release`.
+
+Introduce `packages/experimental/employment-evals` using DSH session logs, snapshot tooling and structured domain receipts. Begin with baseline fixtures in Phase 0 and expand with every phase; this phase completes reporting and release gating rather than postponing tests until the end.
+
+Every run manifest binds session/task/profile IDs, profile/playbook/model/tool versions, context/source revisions, action/artifact IDs, elapsed time, token usage, price source/version and observed errors. Costs without a known price remain unknown, not zero. Keep traces local by default; explicitly inspect resolved telemetry configuration and disclosure before enabling any external exporter.
+
+Three suites: Apply checks truth, exact identity, artifact/form QA, receipts, duplicates and recovery; Outbound checks contact relevance, supported claims, recipient/payload, suppression, reply handling and unknown sends; Interview checks imported-context adherence, answer-grounded rubrics, follow-ups, isolation and voice latency. Use deterministic checks for IDs, bytes and authority; model judges handle semantic quality with rubric/model versions and retained evidence. A judge cannot override a failed hard check.
+
+Replay failed cases through revised profile/tool/policy versions, then run held-out cases. Release a tested profile version with a rollback target and recorded dataset/results. Release decisions are independent for main and Interview profiles. Compare against stock DSH with the same model, inputs, access and budget; measure confirmed completion, factual/authority violations, recovery, user interventions, time and cost. Synthetic success is not a demonstrated hiring advantage.
+
+## 5. Migration and implementation discipline
+
+1. Back up current Apply storage, settings, vault metadata and recording indexes. Preserve existing IDs and session preset IDs. No credentials or private artifacts enter repository fixtures.
+2. Add shared-memory records alongside the current Apply data, then migrate through deterministic, versioned import checkpoints. Preserve legacy IDs in mappings. Ambiguous tenant/role matches require reconciliation; never invent identity from a title or URL substring.
+3. Maintain one writer for each migrated record. Retire legacy writes at cutover; keep existing UI/remotes as adapters until their consumers move. Preserve source records for audit and rollback. Database rollback restores a compatible backup when needed; a code rollback must not assume an older reader understands new data.
+4. Evolve persistence types and schemas explicitly. Do not assume incrementing a domain version migrates stored data. Follow repository persistence acknowledgements, adjacent Session migration rules and upgrade-guide requirements when changing released behavior.
+5. For every implementation slice, update affected README/JSDoc, localized UI text and keyless session snapshots. Use session projections for session-derived views. Build new behavior as Cordis plugins on existing hooks.
+6. Validate each slice with focused behavior/fixture tests and relevant client checks; after source changes run the required build artifacts/check sequence. Avoid a broad UI redesign. Refresh this comparison table whenever a diagram node changes or a phase lands.
+
+## 6. Verification performed for this plan
+
+Ran with the repository-supported Node 24.22.3:
+
+```sh
+pnpm exec vitest run \
+  packages/experimental/employment-apply/tests/apply-core.spec.ts \
+  packages/experimental/employment-apply-protected/tests/guard.spec.ts \
+  packages/experimental/employment-automation/tests/runner.spec.ts \
+  apps/desktop/tests/employment-vault.spec.ts
+```
+
+Result: 4 test files, 22 tests passed. These establish the tested local behaviors only. The guard fixture does not exercise the real scheduled-run/domain-tool composition; the account/browser fixture bypasses model dispatch and was inspected, not run in this planning pass. No live account, employer submission, paid CAPTCHA, realtime service, full build or full suite was exercised. No employment-domain session snapshot was found by searching the current session snapshot descriptors.
+
+The two engineering handoffs were used as overlapping requirements/evidence sources, particularly exact identity, immutable artifacts, uncertain outcomes, task-local recovery, source-backed outreach and rehearsal isolation. Historical account/tool allowances in those reports are not fresh authorization to act on external services.
+
+## 7. Recommended first implementation slice
+
+Implement Phase 0 plus the smallest Phase 1 path: real preset composition tests, correct tool admission, a shared versioned candidate/role memory service, bounded logged context, and an Interview reader that can import an allowed record while all main-write routes are denied. This produces a working vertical slice of the diagram's central architectural decision before expanding portal automation, outbound sends or realtime voice.

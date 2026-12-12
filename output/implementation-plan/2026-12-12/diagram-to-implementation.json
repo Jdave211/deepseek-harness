@@ -1,0 +1,162 @@
+{
+  "baseline": "audited checkout, 2026-12-12",
+  "date": "2026-12-12",
+  "diagram": "/Users/davejaga/Desktop/projects/theharnesscompany/output/diagrams/careerops-final-design.excalidraw",
+  "diagram_sha256": "6bd5619737e89ee8846c7c9b535a3d0160ad42319129106c1128c9dce39e34dc",
+  "product_name": "Career Harness",
+  "groups": [
+    {
+      "component": "composition",
+      "diagram_nodes": [
+        "main",
+        "mode",
+        "main-loop",
+        "agent"
+      ],
+      "current_or_proposed_owners": [
+        "packages/bundle/employment/cordis.patch.yml",
+        "packages/experimental/employment-policy/src/index.ts",
+        "packages/experimental/employment-apply-protected/src/index.ts"
+      ],
+      "phases": [
+        0
+      ],
+      "status": "implemented",
+      "evidence": "packages/bundle/employment/tests/composition.spec.ts, preset-composition.spec.ts, application-boot.spec.ts"
+    },
+    {
+      "component": "memory",
+      "diagram_nodes": [
+        "playbooks",
+        "facts",
+        "events",
+        "context",
+        "review"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-memory/src/core.ts",
+        "packages/experimental/employment-memory/src/selector.ts",
+        "packages/experimental/employment-memory/src/store/index.ts",
+        "packages/experimental/employment-apply/src/domain.ts"
+      ],
+      "phases": [
+        1,
+        2
+      ],
+      "status": "implemented",
+      "evidence": "packages/experimental/employment-memory/tests/memory.spec.ts, tests/tools.spec.ts"
+    },
+    {
+      "component": "authority_and_outcomes",
+      "diagram_nodes": [
+        "policy",
+        "verify",
+        "result"
+      ],
+      "current_or_proposed_owners": [
+        "apps/desktop/src/employment-vault.ts",
+        "apps/desktop/src/employment-apply.ts",
+        "packages/experimental/employment-actions (proposed)"
+      ],
+      "phases": [
+        0,
+        2,
+        3
+      ],
+      "status": "policy_only",
+      "evidence": "packages/experimental/employment-policy/tests/policy.spec.ts"
+    },
+    {
+      "component": "apply_and_outbound",
+      "diagram_nodes": [
+        "tools",
+        "task",
+        "history",
+        "rules"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-apply",
+        "packages/experimental/employment-resume",
+        "packages/experimental/employment-outbound (proposed)",
+        "packages/connector"
+      ],
+      "phases": [
+        3,
+        4
+      ],
+      "status": "not_started",
+      "evidence": "packages/experimental/employment-apply/tests/tools.spec.ts covers only the ledger tools"
+    },
+    {
+      "component": "interview_context",
+      "diagram_nodes": [
+        "interview",
+        "selector",
+        "provided",
+        "import",
+        "interview-context",
+        "interview-policy"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-interview/src/index.ts",
+        "packages/experimental/employment-interview/src/store",
+        "packages/experimental/employment-memory/src/selector.ts"
+      ],
+      "phases": [
+        0,
+        1,
+        5
+      ],
+      "status": "import_slice_implemented",
+      "evidence": "packages/experimental/employment-interview/tests/practice.spec.ts"
+    },
+    {
+      "component": "interview_practice",
+      "diagram_nodes": [
+        "interview-loop",
+        "interview-tools",
+        "interviewer",
+        "feedback",
+        "local"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-interview",
+        "apps/desktop/src/employment-interview.ts"
+      ],
+      "phases": [
+        5,
+        6
+      ],
+      "status": "not_started",
+      "evidence": "Existing recording/transcription tests only"
+    },
+    {
+      "component": "evaluation",
+      "diagram_nodes": [
+        "ops",
+        "traces",
+        "evals",
+        "pass",
+        "improve",
+        "release"
+      ],
+      "current_or_proposed_owners": [
+        "packages/test-support/session-snapshot",
+        "packages/experimental/employment-evals (proposed)"
+      ],
+      "phases": [
+        0,
+        7
+      ],
+      "status": "snapshot_foundation",
+      "evidence": "snapshots/session/employment-memory (authored headless replay); broader suites remain pending"
+    }
+  ],
+  "baseline_checks": {
+    "test_files": 12,
+    "tests_passed": 52,
+    "snapshot_replays": 1,
+    "live_providers_tested": false,
+    "build_run": true
+  }
+}
