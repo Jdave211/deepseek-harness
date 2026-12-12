@@ -36,6 +36,24 @@ export const IconNewChatOutlineRegular = productIcon('new-chat-outline', 'regula
 /** Medium IconNewChatOutline artwork with a 1.3px stroke. */
 export const IconNewChatOutlineMedium = productIcon('new-chat-outline', 'medium')
 
+/** Regular one-pixel IconBellOutline artwork. */
+export const IconBellOutlineRegular = productIcon('bell-outline', 'regular')
+
+/** Medium IconBellOutline artwork with a 1.3px stroke. */
+export const IconBellOutlineMedium = productIcon('bell-outline', 'medium')
+
+/** Regular one-pixel IconHatchOutline artwork. */
+export const IconHatchOutlineRegular = productIcon('hatch-outline', 'regular')
+
+/** Medium IconHatchOutline artwork with a 1.3px stroke. */
+export const IconHatchOutlineMedium = productIcon('hatch-outline', 'medium')
+
+/** Regular one-pixel IconPlugOutline artwork. */
+export const IconPlugOutlineRegular = productIcon('plug-outline', 'regular')
+
+/** Medium IconPlugOutline artwork with a 1.3px stroke. */
+export const IconPlugOutlineMedium = productIcon('plug-outline', 'medium')
+
 /** Filled IconHomeFill artwork for the active Home destination. */
 export const IconHomeFillRegular = productIcon('home-fill', 'regular')
 

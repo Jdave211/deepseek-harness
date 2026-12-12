@@ -17,9 +17,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import clsx from 'clsx'
 import {
   ConnectionIndicator, Tooltip, useModalLayer,
-  IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular, IconDataOutlineMedium,
-  IconEyeOutlineMedium, IconGlobeOutlineMedium, IconLayersOutlineMedium, IconMailUnreadOutlineMedium,
-  IconPersonalizationOutlineMedium, IconRemoteConnectionOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium,
+  IconArchiveOutlineMedium, IconBellOutlineMedium, IconCloseOutlineRegular, IconFolderCloseMedium,
+  IconGlobeOutlineMedium, IconHatchOutlineMedium, IconInfoOutlineMedium, IconPlugOutlineMedium,
+  IconRemoteConnectionOutlineMedium, IconSettingsOutlineMedium, IconSlidersTwoOutlineMedium,
+  IconSparkleMedium, IconUploadOutlineMedium, IconUserOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConnectionIndicatorState } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
@@ -35,14 +36,15 @@ const CONNECTING_MIN_VISIBLE_MS = 800
 /** Nav glyph by section id; unknown ids fall back to the settings gear. */
 function navIcon(id: string) {
   if (id === 'account') return <IconUserOutlineMedium size={16} />
-  if (id === 'appearance') return <IconEyeOutlineMedium size={16} />
-  if (id === 'notifications') return <IconMailUnreadOutlineMedium size={16} />
-  if (id === 'providers') return <IconPersonalizationOutlineMedium size={16} />
-  if (id === 'models') return <IconDataOutlineMedium size={16} />
-  if (id === 'projects') return <IconLayersOutlineMedium size={16} />
-  if (id === 'agent-presets') return <IconAgentPresetOutlineMedium size={16} />
+  if (id === 'general' || id === 'preferences') return <IconSlidersTwoOutlineMedium size={16} />
+  if (id === 'appearance') return <IconHatchOutlineMedium size={16} />
+  if (id === 'notifications') return <IconUploadOutlineMedium size={16} />
+  if (id === 'providers') return <IconPlugOutlineMedium size={16} />
+  if (id === 'models') return <IconSparkleMedium size={16} />
+  if (id === 'projects') return <IconFolderCloseMedium size={16} />
+  if (id === 'agent-presets') return <IconBellOutlineMedium size={16} />
   if (id === 'browser') return <IconGlobeOutlineMedium size={16} />
-  if (id === 'plugins') return <IconPersonalizationOutlineMedium size={16} />
+  if (id === 'about') return <IconInfoOutlineMedium size={16} />
   if (id === 'archived-sessions') return <IconArchiveOutlineMedium size={16} />
   if (id === 'remote-connection') return <IconRemoteConnectionOutlineMedium size={16} />
   return <IconSettingsOutlineMedium size={16} />

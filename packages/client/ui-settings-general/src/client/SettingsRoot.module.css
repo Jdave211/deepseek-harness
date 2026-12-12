@@ -163,7 +163,7 @@
 .navList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-height: 0;
   overflow-y: auto;
 }
@@ -173,12 +173,12 @@
 .navGroup {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
 .navGroupSpaced {
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 /* Nav cell (figma .Setting-nav-cell 501:29962): 40px high, r12, pad
@@ -187,8 +187,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 9px 16px 9px 12px;
+  height: 36px;
+  padding: 7px 12px;
   box-sizing: border-box;
   border: none;
   border-radius: var(--dsw-radius-md);
