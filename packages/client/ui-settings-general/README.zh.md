@@ -67,7 +67,7 @@ Web 与桌面端的关于页面显示当前发布版本，使用构建注入的 
 
 ### 其他设置页面
 
-外壳还注册五个自己的页面。**外观**声明 `settings.appearance.item`；主题插件在其中提供主题偏好和字体行，因此外观与字体控件独立于偏好设置。**通知**声明 `settings.general.group.notifications.item`；默认权限行注册在那里，账号通知投递仍由启动器负责。**项目**列出工作区控制器报告的工作区，显示每个工作区的标题与规范路径。**浏览器**显示当前页面来源，并提供打开现有远程连接页面的控件。**关于**显示客户端构建注入的版本、提交和构建配置，并声明 `settings.general.group.updates.item` 供版本行和桌面更新渠道行使用。
+外壳还注册五个自己的页面。**外观**声明 `settings.appearance.item`；主题插件在其中提供主题偏好和字体行，因此外观与字体控件独立于偏好设置。**通知**声明 `settings.general.group.notifications.item`；默认权限行注册在那里，账号通知投递仍由启动器负责。**项目**列出工作区控制器报告的工作区，显示每个工作区的标题与规范路径。**浏览器**把已安装 macOS 浏览器中的 HTTP(S) 书签（Chromium 书签文件及配置文件名称、Safari 的 plist）导入 employment 自有的存储，并在页面中列出；导入仅在桌面版可用，会报告新增或跳过的数量，且每条导入的书签都按已保存的链接偏好打开。该页面还为扩展入口打开 Chrome 应用商店，把共享的 `ui-chat` 链接目标暴露为**在 employment 中打开链接**开关，并在**高级**中显示当前页面来源、远程连接导航，以及站点权限、浏览数据和 Cookie 文件的只读说明。应用内暂不支持安装扩展；**添加**会打开商店，页面也如实说明这一限制。**关于**显示客户端构建注入的版本、提交和构建配置，并声明 `settings.general.group.updates.item` 供版本行和桌面更新渠道行使用。
 
 分区注册项在 `id`、`order`、`label` 之外增加 `group`；外壳先按已知分组排序，再按组内声明的 `order` 排序。外观页面的贡献位 `settings.appearance.item` 是根作用域列表 slot，其 owner props 为 `SettingsGeneralItemOwnerProps`。
 
@@ -187,6 +187,7 @@ ctx.slots.inject('settings.general.group.acme.item', () => ctx.slots.register({
 - **移动端软键盘仍需设备验证** — 浏览器回归覆盖布局与焦点，但尚未验证原生 Safari 的键盘平移和安装态 PWA 行为。
 - **额外的通用设置行需要相应功能插件**：外壳提供代码工作工具与当前版本；功能插件提供其他偏好。
 - **Windows 顶栏徽标的气泡仍向右展开**：`DesktopUpdateBadge` 占用顶栏的 `sidebar.toggle.badge` 且请求 `side="right"`，侧栏收起时其气泡会被 Desktop 菜单文字遮挡；侧栏开关与新建会话的气泡则改在顶栏下方展开（#4688）。
+- **浏览器导入仅覆盖可读取的书签文件**：桌面版读取 Chromium 系列浏览器的 `Bookmarks` JSON 文件和 Safari 的 `Bookmarks.plist`。不读取 Firefox 的 `places.sqlite`、Arc 自有存储或浏览器扩展；未授予完全磁盘访问权限时 macOS 会拒绝读取 Safari 文件，行内会显示该状态，而不是提供一个注定失败的导入操作。应用内仍不支持安装扩展：**添加**会在应用内浏览器打开 Chrome 应用商店，页面也如实说明这一点。
 
 <a id="dev-note"></a>
 ### 开发备注

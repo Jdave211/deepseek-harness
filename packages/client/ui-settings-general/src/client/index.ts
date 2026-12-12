@@ -31,6 +31,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+// Type-only: pulls the ctx.sidebarRight merge and the Browser tab's navigation parameters.
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type {
   SettingsOnboardingStep, SettingsRootInjected, SettingsSectionRow,
@@ -40,7 +43,7 @@ import { compareGroupOrder, compareSectionOrder } from './group-order.ts'
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
-import type { DesktopUpdateBridge } from '../types.ts'
+import type { DesktopBookmarkImportBridge, DesktopUpdateBridge } from '../types.ts'
 import { DesktopChannelSource, type DesktopChannelSnapshot } from './desktop-channel-source.ts'
 import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
@@ -49,7 +52,7 @@ import { GeneralSection, type GeneralSectionInjected } from './GeneralSection.ts
 import { AppearanceSection } from './AppearanceSection.tsx'
 import { NotificationsSection } from './NotificationsSection.tsx'
 import { ProjectsSection, projectRows, type ProjectRow, type ProjectsSectionInjected } from './ProjectsSection.tsx'
-import { BrowserSection } from './BrowserSection.tsx'
+import { BrowserSection, type BrowserLinkOpening, type BrowserSectionInjected } from './BrowserSection.tsx'
 import { AboutSection } from './AboutSection.tsx'
 import { SettingsSectionView } from './SettingsSectionView.tsx'
 import { GeneralGroup, DisplayGroup, InteractionGroup, DataGroup } from './GeneralGroup.tsx'
@@ -131,6 +134,21 @@ export function apply(ctx: ClientContext): void {
   const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
   const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
   ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
+  // Installed-browser bookmark import exists only in the Desktop shell.
+  const bookmarkCarrier = (globalThis as typeof globalThis & {
+    dshDesktop?: { protocolVersion: number; bookmarks?: DesktopBookmarkImportBridge }
+  }).dshDesktop
+  const desktopBookmarks = bookmarkCarrier?.protocolVersion === 1 ? bookmarkCarrier.bookmarks : undefined
+  // Chat owns the durable destination for ordinary links; the Browser page exposes
+  // the same field as a switch, so either control follows the other.
+  const chatLinkSettings = ctx.configForms.get<{ linkOpening?: BrowserLinkOpening | null }>('ui-chat')
+  const linkOpening = createSnapshotStore<BrowserLinkOpening>(
+    chatLinkSettings.getSnapshot().value?.linkOpening ?? 'sidebar',
+  )
+  ctx.effect(() => chatLinkSettings.subscribe(() => {
+    const accepted = chatLinkSettings.getSnapshot().value?.linkOpening
+    if (accepted !== undefined && accepted !== null) linkOpening.set(accepted)
+  }))
   const channelBridge = carrier?.protocolVersion === 1 ? carrier.updates?.channels : undefined
   if (channelBridge !== undefined) {
     const desktopChannel = new DesktopChannelSource(channelBridge)
@@ -405,7 +423,42 @@ export function apply(ctx: ClientContext): void {
     group: 'browser',
     label: () => t('browser.nav'),
     locale: NS,
-    inject: () => ({ openRemoteConnection: () => { shellInstance.actions.openSection('remote-connection') } }),
+    inject: (): BrowserSectionInjected => {
+      const sidebarRight = ctx.get('sidebarRight')
+      const available: BrowserSectionInjected['hooks']['browserAvailable'] = {
+        getSnapshot: () => sidebarRight?.mounted.getSnapshot() !== undefined,
+        subscribe: listener => sidebarRight?.mounted.subscribe(listener) ?? (() => {}),
+      }
+      const openUrl = (url: string): void => {
+        if (linkOpening.getSnapshot() === 'sidebar' && available.getSnapshot() && sidebarRight !== undefined) {
+          sidebarRight.openTab('browser', { params: { url } })
+          return
+        }
+        window.open(url, '_blank', 'noopener,noreferrer')
+      }
+      /** The store entry is a browser destination even when ordinary links use a new tab. */
+      const openInBrowser = (url: string): void => {
+        if (available.getSnapshot() && sidebarRight !== undefined) {
+          sidebarRight.openTab('browser', { params: { url } })
+          return
+        }
+        window.open(url, '_blank', 'noopener,noreferrer')
+      }
+      return {
+        ...desktopBookmarks === undefined ? {} : { bookmarks: desktopBookmarks },
+        openRemoteConnection: () => { shellInstance.actions.openSection('remote-connection') },
+        openExtensionStore: () => { openInBrowser('https://chromewebstore.google.com/') },
+        openUrl,
+        setOpenLinksInEmployment: (enabled) => {
+          const next: BrowserLinkOpening = enabled ? 'sidebar' : 'new-tab'
+          linkOpening.set(next)
+          void chatLinkSettings.set('linkOpening', next).catch((_error: unknown) => {
+            // The local choice remains usable when persistence is unavailable.
+          })
+        },
+        hooks: { linkOpening, browserAvailable: available },
+      }
+    },
   }, BrowserSection))
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',

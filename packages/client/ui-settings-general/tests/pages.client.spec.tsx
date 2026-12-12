@@ -70,19 +70,152 @@ describe('Projects page', () => {
 })
 
 describe('Browser page', () => {
-  it('shows the page origin and opens the Remote connection page', () => {
+  function mount(options: {
+    readonly imported?: readonly { title: string; url: string; browser: string }[]
+    readonly available?: boolean
+    readonly bookmarks?: {
+      sources(): Promise<readonly {
+        id: string
+        browser: string
+        profile?: string
+        count: number
+        unavailable?: 'permission' | 'read'
+      }[]>
+      importSource(source: string): Promise<{ source: string; added: number; skipped: number; total: number }>
+      imported(): Promise<readonly { title: string; url: string; browser: string }[]>
+    }
+  } = {}) {
+    const link = createSnapshotStore<'sidebar' | 'new-tab'>('sidebar')
+    const available = createSnapshotStore(options.available ?? true)
+    const setOpenLinksInEmployment = vi.fn()
+    const openExtensionStore = vi.fn()
+    const openUrl = vi.fn()
     const openRemoteConnection = vi.fn()
-    const props = { openRemoteConnection, t, close } as never as BrowserSectionProps
+    const props = {
+      useLinkOpening: bindSnapshotSelector(link),
+      useBrowserAvailable: bindSnapshotSelector(available),
+      setOpenLinksInEmployment,
+      openExtensionStore,
+      openUrl,
+      openRemoteConnection,
+      ...options.bookmarks === undefined ? {} : { bookmarks: options.bookmarks },
+      t,
+      close,
+    } as never as BrowserSectionProps
     render(<BrowserSection {...props} />)
+    return { setOpenLinksInEmployment, openExtensionStore, openUrl, openRemoteConnection }
+  }
+
+  const dia = {
+    id: 'dia:Default',
+    browser: 'Dia',
+    profile: 'Personal',
+    count: 3,
+  }
+
+  it('lists installed browsers and imports one profile', async () => {
+    const imported = [{ title: 'Story', url: 'https://example.com/story', browser: 'Dia' }]
+    const importSource = vi.fn(async (source: string) => ({
+      source, added: 2, skipped: 1, total: 3,
+    }))
+    const bookmarks = {
+      sources: vi.fn(async () => [dia, { id: 'safari', browser: 'Safari', count: 0 }]),
+      importSource,
+      imported: vi.fn(async () => imported),
+    }
+    mount({ bookmarks })
+    expect(await screen.findByText('Dia')).toBeTruthy()
+    expect(screen.getByText('Personal')).toBeTruthy()
+    expect(screen.getByText('Safari')).toBeTruthy()
+    const importButtons = screen.getAllByRole('button', { name: en['browser.import.action'] })
+    expect(importButtons).toHaveLength(2)
+    expect((importButtons[1] as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(importButtons[0]!)
+    expect(importSource).toHaveBeenCalledExactlyOnceWith('dia:Default')
+    expect(await screen.findByText(/Imported from Dia Personal: 2/u)).toBeTruthy()
+    expect(await screen.findByText('Imported bookmarks: 1')).toBeTruthy()
+  })
+
+  it('states when a browser file needs Full Disk Access', async () => {
+    mount({
+      bookmarks: {
+        sources: async () => [{
+          id: 'safari', browser: 'Safari', count: 0, unavailable: 'permission',
+        }],
+        importSource: vi.fn(),
+        imported: async () => [],
+      },
+    })
+    expect(await screen.findByText(en['browser.import.permission'])).toBeTruthy()
+    const importButton = screen.getAllByRole('button', { name: en['browser.import.action'] })[0]!
+    expect(importButton.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('states that bookmark import exists only in the desktop app', async () => {
+    mount()
+    expect(await screen.findByText(en['browser.import.unavailable'])).toBeTruthy()
+  })
+
+  it('offers a retry when installed browsers cannot be read', async () => {
+    const sources = vi.fn(async () => { throw new Error('unreadable') })
+    mount({ bookmarks: { sources, importSource: vi.fn(), imported: async () => [] } })
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['browser.import.retry'] }))
+    expect(sources).toHaveBeenCalledTimes(2)
+  })
+
+  it('writes the in-app browser link preference through its switch', async () => {
+    const { setOpenLinksInEmployment } = mount({
+      bookmarks: { sources: async () => [dia], importSource: vi.fn(), imported: async () => [] },
+    })
+    const toggle = screen.getByRole('switch', { name: en['browser.openLinks.title'] })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(toggle)
+    expect(setOpenLinksInEmployment).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it('disables the link switch when the in-app browser is unavailable', () => {
+    mount({ available: false, bookmarks: { sources: async () => [], importSource: vi.fn(), imported: async () => [] } })
+    expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText(en['browser.openLinks.unavailable'])).toBeTruthy()
+  })
+
+  it('opens the extension store from the Add action', () => {
+    const { openExtensionStore } = mount({ bookmarks: { sources: async () => [], importSource: vi.fn(), imported: async () => [] } })
+    fireEvent.click(screen.getByRole('button', { name: en['browser.extensions.action'] }))
+    expect(openExtensionStore).toHaveBeenCalledOnce()
+    expect(screen.getByText(en['browser.extensions.note'])).toBeTruthy()
+  })
+
+  it('reveals the Advanced rows and opens the existing Remote connection page', async () => {
+    const { openRemoteConnection } = mount({ bookmarks: { sources: async () => [], importSource: vi.fn(), imported: async () => [] } })
+    const disclosure = screen.getByRole('button', { name: en['browser.advanced.title'] })
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(disclosure)
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText(location.origin)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['browser.remoteConnection'] }))
     expect(openRemoteConnection).toHaveBeenCalledOnce()
   })
 
-  it('reports an unavailable origin when the runtime has none', () => {
+  it('lists imported bookmarks and opens one under the saved preference', async () => {
+    const { openUrl } = mount({
+      bookmarks: {
+        sources: async () => [],
+        importSource: vi.fn(),
+        imported: async () => [{ title: 'Story', url: 'https://example.com/story', browser: 'Dia' }],
+      },
+    })
+    const stored = await screen.findByRole('button', { name: 'Imported bookmarks: 1' })
+    fireEvent.click(stored)
+    fireEvent.click(screen.getByRole('button', { name: /Story/u }))
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith('https://example.com/story')
+  })
+
+  it('names the origin as unavailable when the runtime has none', () => {
     vi.stubGlobal('location', undefined)
-    const props = { openRemoteConnection: vi.fn(), t, close } as never as BrowserSectionProps
-    render(<BrowserSection {...props} />)
+    mount({ bookmarks: { sources: async () => [], importSource: vi.fn(), imported: async () => [] } })
+    fireEvent.click(screen.getByRole('button', { name: en['browser.advanced.title'] }))
     expect(screen.getByText(en['browser.originUnavailable'])).toBeTruthy()
   })
 })

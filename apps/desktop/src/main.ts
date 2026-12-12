@@ -67,6 +67,7 @@ import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { DesktopBrowserGuests } from './browser-guests.ts'
+import { DesktopBookmarkStore } from './bookmark-import.ts'
 import { DesktopEmploymentApply } from './employment-apply.ts'
 import { DesktopEmploymentInterview } from './employment-interview.ts'
 import { installDesktopShortcuts } from './keyboard.ts'
@@ -499,6 +500,7 @@ async function main(): Promise<void> {
   let hostUrl: string | undefined
   let hostCookie: string | undefined
   const browserGuests = new DesktopBrowserGuests(() => hostUrl, process.env.DSH_DESKTOP_ACCOUNT_ONBOARDING === '0')
+  const bookmarkStore = new DesktopBookmarkStore(app.getPath('userData'))
   const employmentApply = new DesktopEmploymentApply({
     guests: () => {
       if (mainWindow === undefined || mainWindow.isDestroyed()) throw new Error('Apply workspace is unavailable')
@@ -906,6 +908,19 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.browserRelease, (event, lease: unknown) => {
     assertProductSender(event)
     return browserGuests.release(event.sender, lease)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserBookmarkSources, (event) => {
+    assertProductSender(event)
+    return bookmarkStore.sources()
+  })
+  ipcMain.handle(DESKTOP_IPC.browserBookmarkImport, (event, source: unknown) => {
+    assertProductSender(event)
+    if (typeof source !== 'string') throw new Error('dsh desktop: browser bookmark source must be text')
+    return bookmarkStore.importSource(source)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserBookmarks, (event) => {
+    assertProductSender(event)
+    return bookmarkStore.imported()
   })
 
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {

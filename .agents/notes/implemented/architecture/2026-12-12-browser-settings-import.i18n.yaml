@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-12-browser-settings-import.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-12-browser-settings-import.md
+/agent-note-browser-settings-import-and-extension-entry:
+  en: 76cf994cd4124d6e
+  zh: 29abd57a5803d50e
+/agent-note-browser-settings-import-and-extension-entry/problem:
+  en: f7edb81d276462d1
+  zh: 5e6623d1eedf19b0
+/agent-note-browser-settings-import-and-extension-entry/decision:
+  en: 4e77e14bc591f0b7
+  zh: 6496e0cbf1c566be
+/agent-note-browser-settings-import-and-extension-entry/alternatives-considered:
+  en: 4fc2f9658ad15b5a
+  zh: 161955ad4a1d149e
+/agent-note-browser-settings-import-and-extension-entry/consequences:
+  en: 38faf5d29e3356e2
+  zh: 03c678652551aa8d

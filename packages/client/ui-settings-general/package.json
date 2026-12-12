@@ -39,7 +39,9 @@
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-shortcuts",
         "@deepseek-ai/dsh-client-modules",
-        "@deepseek-ai/dsh-client-ui-layout"
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-sidebar-browser"
       ],
       "platform": "web"
     }
@@ -79,7 +81,9 @@
     "react": "^19.3.1",
     "@deepseek-ai/dsh-settings": "workspace:*",
     "react-dom": "^19.3.1",
-    "@deepseek-ai/dsh-client-shortcuts": "workspace:*"
+    "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-sidebar-browser": "workspace:*"
   },
   "files": [
     "locale/*.json",

@@ -40,6 +40,7 @@ import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor, type ProviderEditorProps } from './ProviderEditor.tsx'
+import { ProviderMark } from './ProviderMark.tsx'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
@@ -553,6 +554,7 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
               <li key={row.entry.provider} className={`${styles['rowCard']} ${open ? styles['rowCardOpen'] : ''}`}>
                 <div className={styles['rowHead']}>
                   <span className={styles['rowIdentity']}>
+                    <ProviderMark provider={row.entry.provider} displayName={row.entry.displayName} />
                     <span className={styles['rowName']}>{row.entry.displayName}</span>
                     {/* The open card edits this route, so it names the id its settings are stored under. */}
                     {open && row.entry.provider !== row.entry.displayName
@@ -675,6 +677,7 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
                 const target = targetOf(row)
                 return (
                   <li key={row.entry.provider} className={styles['popularRow']}>
+                    <ProviderMark provider={row.entry.provider} displayName={row.entry.displayName} />
                     <span className={styles['popularName']}>{row.entry.displayName}</span>
                     <button
                       type="button"

@@ -2,6 +2,11 @@ import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/typ
 /** Origin-scoped boot, native directory selection, host paths of picked files, and update presentation with native confirmation actions. */
 
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type {
+  DesktopBookmarkImportResult,
+  DesktopBookmarkSource,
+  DesktopImportedBookmark,
+} from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
@@ -32,6 +37,11 @@ function createProductApi(): DshDesktopProductApi {
         Promise<{ bytes: Uint8Array; mediaType: string }>,
     },
     browser: createDesktopBrowserBridge(),
+    bookmarks: {
+      sources: () => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarkSources) as Promise<readonly DesktopBookmarkSource[]>,
+      importSource: source => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarkImport, source) as Promise<DesktopBookmarkImportResult>,
+      imported: () => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarks) as Promise<readonly DesktopImportedBookmark[]>,
+    },
     fileDrag: {
       prepare: (source, requestId) => ipcRenderer.invoke(DESKTOP_IPC.fileDragPrepare, source, requestId) as
         Promise<FileDragHandle | undefined>,

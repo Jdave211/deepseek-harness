@@ -419,7 +419,8 @@ describe('SettingsPanel navigation', () => {
     // including one this package never heard of — shares the gear.
     expect(new Set(glyphs.slice(0, 6)).size).toBe(6)
     expect(glyphs[5]).toBe('dsw-icon-remote-connection-outline-medium')
-    expect(glyphs[6]).toBe(glyphs[0])
+    expect(glyphs[0]).toBe('dsw-icon-sliders-two-outline-medium')
+    expect(glyphs[6]).toBe('dsw-icon-settings-outline-medium')
   })
 
   it('switches the rendered section on nav click', () => {
