@@ -59,7 +59,7 @@ Implemented:
 
 - `packages/experimental/employment-memory` owns the `employment_memory` domain: candidates, versioned facts, companies, roles, earlier role revisions and artifacts.
 - Corrections append a fact version and mark the previous one `supersededBy`; history remains readable. Model proposals are always `unconfirmed` with `model_derived` quality, create a distinct logical fact when no id is given, and cannot replace a confirmed fact. `MemoryCore.confirmFact` is the trusted promotion path and is not a model tool.
-- Answer-bank assertions enter with `answer_bank` provenance and `unverified` quality.
+- Answer-bank assertions enter with `answer_bank` source and `unverified` quality.
 - Roles match only by exact requisition or canonical URL inside an employer. A changed job description appends a role revision and keeps the earlier one.
 - The composition-level `memoryStore` is the single owner of the `employment_memory` domain.
 - `memory_context` assembles a bounded manifest with fact versions, exact role revision, job-description excerpt, company revision, omitted count and a canonical content hash. The tool result is the logged record of what entered the request; replay reads it instead of today's records.

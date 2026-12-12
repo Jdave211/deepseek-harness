@@ -40,7 +40,7 @@ export type FactCategory =
 /** How far a fact may be trusted. */
 export type FactStatus = 'confirmed' | 'unconfirmed' | 'derived'
 
-/** Provenance quality carried by a fact source. */
+/** Trust quality of a fact source. */
 export type FactSourceQuality = 'primary' | 'user_confirmed' | 'unverified' | 'model_derived'
 
 /** Where one fact or correction came from. */
@@ -83,7 +83,7 @@ export interface MemoryFactVersion {
   readonly statement: string
   /** Trust status of this version. */
   readonly status: FactStatus
-  /** Provenance of this version. */
+  /** Source record of this version. */
   readonly source: FactSource
   /** Supporting evidence captured with this version. */
   readonly evidence: readonly FactEvidence[]

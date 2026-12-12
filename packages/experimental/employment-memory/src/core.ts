@@ -41,7 +41,7 @@ export interface RecordFactInput {
   readonly statement: string
   /** Trust status; model-facing callers are limited to `unconfirmed`. */
   readonly status: FactStatus
-  /** Provenance. */
+  /** Source record. */
   readonly source: FactSource
   /** Supporting evidence. */
   readonly evidence?: readonly FactEvidenceInput[] | undefined
@@ -290,7 +290,7 @@ export class MemoryCore {
 
   /**
    * Append a fact version, superseding the previous current version.
-   * @param input - statement, provenance and scope.
+   * @param input - statement, source and scope.
    * @returns the new version and, for a correction, the superseded one.
    */
   async recordFact(input: RecordFactInput): Promise<FactWrite> {
@@ -335,7 +335,7 @@ export class MemoryCore {
    * own summary.
    * @param id - logical fact identity.
    * @param statement - confirmed statement.
-   * @param source - confirmed provenance.
+   * @param source - confirmed source.
    * @returns the new confirmed version.
    * @throws when the fact does not exist.
    */
@@ -658,9 +658,9 @@ export const MODEL_SOURCE: FactSource = { kind: 'model', quality: 'model_derived
 export const USER_SOURCE: FactSource = { kind: 'user', quality: 'user_confirmed' }
 
 /**
- * Build the provenance of an imported answer-bank entry.
+ * Build the source record of an imported answer-bank entry.
  * @param reference - answer-bank entry identity.
- * @returns unverified answer-bank source provenance.
+ * @returns unverified answer-bank source record.
  */
 export function answerBankSource(reference: string): FactSource {
   return { kind: 'answer_bank', reference, quality: 'unverified' }
