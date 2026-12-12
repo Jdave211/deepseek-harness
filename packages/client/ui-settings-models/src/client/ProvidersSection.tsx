@@ -83,6 +83,15 @@ export type ProvidersSectionProps = Partial<InjectFace<ProvidersSectionInjected>
 
 type ProvidersSectionFace = InjectFace<ProvidersSectionInjected>
 
+/** Curated popular providers, in the reference order; unknown rows follow. */
+const POPULAR_IDS = ['anthropic', 'claude-agent', 'claude-code', 'github-copilot', 'google', 'openrouter', 'vercel', 'vercel-ai-gateway'] as const
+
+/** Human name for a dormant route whose directory label is its raw id. */
+function providerLabel(provider: string, displayName: string): string {
+  if (displayName !== provider) return displayName
+  return provider.split(/[-_]/g).map(part => part === '' ? part : `${part[0]?.toUpperCase() ?? ''}${part.slice(1)}`).join(' ')
+}
+
 /** Dormant providers shown before "Show more providers". */
 const POPULAR_PROVIDER_LIMIT = 5
 
@@ -430,7 +439,14 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
     const namespace = state.namespaces.get(row.entry.settingsNs)
     return namespace === undefined || row.configured ? [] : [{ row, namespace }]
   })
-  const popular = showAllPopular ? addable : addable.slice(0, POPULAR_PROVIDER_LIMIT)
+  const ranked = [...addable].sort((left, right) => {
+    const li = POPULAR_IDS.indexOf(left.row.entry.provider as typeof POPULAR_IDS[number])
+    const ri = POPULAR_IDS.indexOf(right.row.entry.provider as typeof POPULAR_IDS[number])
+    if (li !== -1 || ri !== -1) return (li === -1 ? POPULAR_IDS.length : li) - (ri === -1 ? POPULAR_IDS.length : ri)
+    return providerLabel(left.row.entry.provider, left.row.entry.displayName)
+      .localeCompare(providerLabel(right.row.entry.provider, right.row.entry.displayName))
+  })
+  const popular = showAllPopular ? ranked : ranked.slice(0, POPULAR_PROVIDER_LIMIT)
   const showAllLabel = showAllPopular ? t('showFewerProviders') : t('showMoreProviders')
   // Hand-declared routes live in the pi-ai namespace, which is also the only
   // one whose schema names the protocols one may speak; without it mounted
@@ -678,7 +694,7 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
                 return (
                   <li key={row.entry.provider} className={styles['popularRow']}>
                     <ProviderMark provider={row.entry.provider} displayName={row.entry.displayName} />
-                    <span className={styles['popularName']}>{row.entry.displayName}</span>
+                    <span className={styles['popularName']}>{providerLabel(row.entry.provider, row.entry.displayName)}</span>
                     <button
                       type="button"
                       className={`${styles['secondaryButton']} ${styles['connectButton']}`}
