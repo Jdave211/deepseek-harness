@@ -147,6 +147,22 @@ describe('fact history', () => {
 })
 
 describe('exact role records', () => {
+  it('serializes an employer update by id against a concurrent update by name', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const company = await core.saveCompany({ name: 'Acme' })
+    const [byId, byName] = await Promise.all([
+      core.saveCompany({ id: company.id, name: 'Acme', domain: 'acme.test' }),
+      core.saveCompany({ name: 'Acme', aliases: ['ACME Corp'] }),
+    ])
+    expect(new Set([byId.revision, byName.revision])).toEqual(new Set([2, 3]))
+    expect(core.getCompany(company.id)).toMatchObject({
+      revision: 3,
+      domain: 'acme.test',
+      aliases: ['ACME Corp'],
+    })
+  })
+
   it('matches only an exact requisition or URL and keeps earlier job-description revisions', async () => {
     const { core, close } = await open()
     cleanups.push(close)

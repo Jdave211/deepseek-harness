@@ -33,6 +33,8 @@ export interface FactEvidenceInput {
 export interface RecordFactInput {
   /** Existing logical fact to correct; omit to record a new logical fact. */
   readonly id?: FactId
+  /** Refuse the write when the current version is confirmed; model proposals use this. */
+  readonly rejectConfirmed?: boolean
   /** Broad category. */
   readonly category: FactCategory
   /** Stable machine key. */
@@ -209,6 +211,20 @@ export class MemoryCore {
   }
 
   /**
+   * Serialize one operation against every identity that can address the same record.
+   * @param keys - identities; duplicates are removed and the rest are locked in stable order.
+   * @param operation - sequence run while every identity is held.
+   * @returns the operation result.
+   */
+  private async runExclusiveMany<T>(keys: readonly string[], operation: () => Promise<T>): Promise<T> {
+    const ordered = [...new Set(keys)].sort()
+    const run = async (index: number): Promise<T> => index === ordered.length
+      ? await operation()
+      : await this.runExclusive(ordered[index] ?? '', () => run(index + 1))
+    return await run(0)
+  }
+
+  /**
    * Resolve the workspace's primary candidate, creating it on first use.
    * @returns the candidate identity.
    */
@@ -298,6 +314,9 @@ export class MemoryCore {
     return await this.runExclusive(`fact:${id}`, async () => {
       const candidateId = await this.ensureCandidate()
       const previous = input.id === undefined ? undefined : this.latestFactVersion(input.id)
+      if (previous?.status === 'confirmed' && input.rejectConfirmed === true) {
+        throw new Error('a confirmed fact changes only through the trusted evidence-review path')
+      }
       const version = (previous?.version ?? 0) + 1
       const now = Date.now()
       const fact: MemoryFactVersion = {
@@ -416,14 +435,21 @@ export class MemoryCore {
    * @returns the durable record.
    */
   async saveCompany(input: CompanyInput): Promise<MemoryCompany> {
-    const identity = input.id ?? normalizedName(input.name)
-    return await this.runExclusive(`company:${identity}`, async () => {
-      const existing = input.id === undefined ? this.companyByName(input.name) : this.getCompany(input.id)
+    const matched = input.id === undefined ? this.companyByName(input.name) : this.getCompany(input.id)
+    const canonicalId = input.id ?? matched?.id
+    const keys = [
+      `company:name:${normalizedName(input.name)}`,
+      ...canonicalId === undefined ? [] : [`company:id:${canonicalId}`],
+    ]
+    return await this.runExclusiveMany(keys, async () => {
+      const existing = canonicalId === undefined ? this.companyByName(input.name) : this.getCompany(canonicalId)
       const now = Date.now()
       const record: MemoryCompany = {
-        id: existing?.id ?? brandString<CompanyId>(randomUUID()),
+        id: existing?.id ?? canonicalId ?? brandString<CompanyId>(randomUUID()),
         name: input.name,
-        ...input.domain === undefined ? {} : { domain: input.domain },
+        ...input.domain === undefined
+          ? existing?.domain === undefined ? {} : { domain: existing.domain }
+          : { domain: input.domain },
         aliases: [...new Set([...(existing?.aliases ?? []), ...(input.aliases ?? [])])]
           .filter(alias => normalizedName(alias) !== normalizedName(input.name)),
         revision: (existing?.revision ?? 0) + 1,

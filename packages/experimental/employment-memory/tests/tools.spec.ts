@@ -76,3 +76,25 @@ it('refuses to replace a confirmed fact and keeps a new proposal beside it', asy
   const envelope = context.value as { result?: { manifest?: { facts?: { factId: string }[] } } }
   expect(envelope.result?.manifest?.facts?.map(fact => fact.factId)).toEqual(expect.arrayContaining([confirmed.fact.id]))
 })
+
+it('rejects a proposal that races with a confirmation of the same fact', async () => {
+  const { ctx, agent } = await harness()
+  const core = ctx.memoryStore.core
+  const confirmed = await core.recordFact({
+    category: 'skill', key: 'skill.rust', statement: 'Rust since 2022.', status: 'confirmed', source: USER_SOURCE,
+  })
+  const [confirmation, proposal] = await Promise.all([
+    core.confirmFact(confirmed.fact.id, 'Rust since 2021.', USER_SOURCE),
+    dispatch(ctx, agent, 'memory_fact', {
+      op: 'propose', id: confirmed.fact.id, category: 'skill', key: 'skill.rust', statement: 'Rust since 2018.',
+    }, 'propose-raced'),
+  ])
+  expect(confirmation).toMatchObject({ version: 2, status: 'confirmed', statement: 'Rust since 2021.' })
+  expect(proposal).toMatchObject({ isError: true })
+  expect(core.getFact(confirmed.fact.id)).toMatchObject({
+    version: 2,
+    status: 'confirmed',
+    statement: 'Rust since 2021.',
+  })
+  expect(core.factHistory(confirmed.fact.id)).toHaveLength(2)
+})

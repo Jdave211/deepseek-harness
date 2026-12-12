@@ -66,7 +66,7 @@ Implemented:
 - Concurrent corrections are serialized per logical fact, company and role identity within the Host process, so two writers cannot allocate the same version. `MemoryCore.artifactStaleness` reports whether a bound artifact became stale after a correction, but no production Apply/resume consumer enforces that result yet.
 - Default context excludes both `derived` status and `model_derived` source quality. Interview selection excludes them unconditionally. A role-scoped manifest derives the employer from the role and applies that employer to the fact filter.
 
-Checks: `packages/experimental/employment-memory/tests/memory.spec.ts` and `tests/tools.spec.ts`, 15 tests covering concurrent corrections, history, supersession, proposal/confirmation separation, model-derivation exclusion, role-employer scoping, answer-bank quality, cold restart, exact role matching and revision history, context bounds and hash changes, staleness, selector scope/private/other-role behavior, and the real tools' refusal to replace a confirmed fact.
+Checks: `packages/experimental/employment-memory/tests/memory.spec.ts` and `tests/tools.spec.ts`, 17 tests covering concurrent corrections, the proposal/confirmation race, concurrent employer updates by id and name, history, supersession, proposal/confirmation separation, model-derivation exclusion, role-employer scoping, answer-bank quality, cold restart, exact role matching and revision history, context bounds and hash changes, staleness, selector scope/private/other-role behavior, and the real tools' refusal to replace a confirmed fact.
 
 Not verified: UI evidence review, contexts built by a real model request, and mixed-record atomic writes.
 
@@ -107,9 +107,9 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 12 files, 52 tests passed, plus the keyless `employment-memory` recorded-session replay. Also run and passing: `pnpm run typecheck`, `pnpm run constraints`, `pnpm run test:docs`, `pnpm run build:artifacts`, `pnpm run build:check`, `pnpm run verify-config-catalog`, `pnpm run verify-cordis-catalog`, `pnpm run verify-doc-graphs`, `pnpm run verify-plugin-packages`, `pnpm run verify-tsconfig-paths`, and targeted `oxlint` on the changed packages.
+Result: 12 files, 54 tests passed, plus the keyless `employment-memory` recorded-session replay. Passing: `pnpm run typecheck`, `pnpm run build:artifacts`, `pnpm run build:check`, `pnpm run verify-config-catalog`, `pnpm run verify-cordis-catalog`, `pnpm run verify-doc-graphs`, `pnpm run verify-plugin-packages`, `pnpm run verify-tsconfig-paths`, `verify-concrete-terms`, and targeted `oxlint` on the changed packages.
 
-Known unrelated failures observed in this checkout: `pnpm run doc-sync` still reports `doc-typecheck` failures in `packages/util/model-visibility/README.md` and a stale generated client catalog under concurrent client settings work; neither file is part of this slice. Another concurrent worktree change set modifies `packages/client/ui-settings-*` and `apps/web/tsconfig.json`; those files were left untouched.
+Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest, and `pnpm run test:docs` fails markdown wrap on concurrent settings-controller/settings-models files. A concurrent worktree change set also modifies `packages/client/ui-settings-*`, `packages/api/settings-controller`, `apps/desktop` and `apps/web/tsconfig.json`; those files were left untouched.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 

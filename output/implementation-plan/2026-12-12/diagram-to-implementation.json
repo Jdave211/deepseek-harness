@@ -154,7 +154,7 @@
   ],
   "baseline_checks": {
     "test_files": 12,
-    "tests_passed": 52,
+    "tests_passed": 54,
     "snapshot_replays": 1,
     "live_providers_tested": false,
     "build_run": true

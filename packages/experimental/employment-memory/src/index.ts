@@ -216,12 +216,9 @@ export function apply(ctx: Context, config: Config): void {
           return { result: json({ versions }) }
         }
         case 'propose': {
-          const existing = request.id === undefined ? undefined : core.getFact(brandString<FactId>(request.id))
-          if (existing?.status === 'confirmed') {
-            throw new Error('a confirmed fact changes only through the trusted evidence-review path, not a model proposal')
-          }
           const { fact } = await core.recordFact({
             ...request.id === undefined ? {} : { id: brandString<FactId>(request.id) },
+            rejectConfirmed: true,
             category: request.category ?? 'other',
             key: request.key ?? '',
             statement: request.statement ?? '',
