@@ -173,8 +173,8 @@
     }
   ],
   "baseline_checks": {
-    "test_files": 21,
-    "tests_passed": 223,
+    "test_files": 23,
+    "tests_passed": 230,
     "snapshot_replays": 1,
     "live_providers_tested": false,
     "build_run": false

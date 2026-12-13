@@ -270,6 +270,9 @@ export class DesktopEmploymentApply {
         }
         const action = request.op === 'captcha' ? 'captcha' : request.purpose
         const journal = this.vault.reserve(origin, action, request.operationId, request.actionId)
+        // Admit dispatch before touching the page: recovery can no longer
+        // cancel this ID as undispatched, and a crash from here on is unknown.
+        this.vault.settle(journal, 'dispatched')
         try {
           if (request.op === 'captcha') {
             await this.vault.use(request.keyRef, 'https://api.2captcha.com', 'captcha-key', async (key) => {
@@ -282,7 +285,6 @@ export class DesktopEmploymentApply {
           } else {
             await run(`${field} e.click(); return true;`)
           }
-          this.vault.settle(journal, 'dispatched')
           return { actionId: request.actionId ?? journal, journalId: journal, state: 'dispatched', portalAcceptanceVerified: false,
             next: 'Read the resulting page or receipt; dispatch alone does not prove acceptance. Do not retry an uncertain submission.' }
         } catch (_error) {

@@ -1,0 +1,148 @@
+/** Phase 2 fault gate: Main queue, persisted journal, cancellation and revocation races. */
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { DesktopEmploymentApply } from '../src/employment-apply.ts'
+import { EmploymentVault } from '../src/employment-vault.ts'
+
+vi.mock('electron', () => {
+  const key = randomBytes(32)
+  return { safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString(value: string) {
+      const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv)
+      return Buffer.concat([iv, cipher.getAuthTag(), cipher.update(value, 'utf8'), cipher.final()])
+    },
+    decryptString(bytes: Buffer) {
+      const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12))
+      decipher.setAuthTag(bytes.subarray(12, 28))
+      return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8')
+    },
+  } }
+})
+
+async function fixture() {
+  const root = mkdtempSync(join(tmpdir(), 'employment-phase2-gate-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const origin = 'https://jobs.example.test'
+  const effects = { clicks: 0 }
+  let gate: Promise<void> | undefined
+  const guest = {
+    getURL: () => `${origin}/apply`,
+    getTitle: () => 'Phase 2 fixture',
+    loadURL: async () => {},
+    isDestroyed: () => false,
+    close: () => {},
+    executeJavaScript: async (source: string) => {
+      if (gate !== undefined) await gate
+      if (source.includes('.click()')) effects.clicks += 1
+      return true
+    },
+    debugger: { isAttached: () => false, attach: () => {}, detach: () => {}, sendCommand: async () => ({}) },
+  }
+  const host = {
+    guests: () => [{ lease: 'tab-1', guest }],
+    open: () => {},
+    storagePath: join(root, 'vault.json'),
+    artifactRoot: join(root, 'resumes'),
+    profilePatch: join(root, 'profile.patch.yml'),
+  }
+  const broker = new DesktopEmploymentApply(host)
+  const call = async (request: object) => await broker.agent(request, new AbortController().signal)
+  const grant = () => broker.user({ op: 'grant', origin, actions: ['apply', 'captcha'], hours: 1, maxActions: 20, maxCaptchaAttempts: 1 })
+  const click = (operationId: string, actionId: string) => call({
+    op: 'click', lease: 'tab-1', selector: 'button[type=submit]', purpose: 'apply', operationId, actionId,
+  })
+  const hold = (): { release: () => void } => {
+    const pending: PromiseWithResolvers<void> = Promise.withResolvers()
+    gate = pending.promise
+    return { release: () => { gate = undefined; pending.resolve() } }
+  }
+  return { root, origin, effects, broker, call, grant, click, hold, guest, host }
+}
+
+it('refuses a delayed request after recovery cancels the undispatched action ID', async () => {
+  const f = await fixture()
+  f.grant()
+  expect(await f.call({ op: 'reconcile', actionId: 'delayed-action' })).toEqual({ actionId: 'delayed-action', state: 'cancelled' })
+  await expect(f.click('late-operation', 'delayed-action')).rejects.toThrow('APPLY_ACTION_CANCELLED')
+  expect(f.effects.clicks).toBe(0)
+  expect(await f.call({ op: 'reconcile', actionId: 'delayed-action' })).toEqual({ actionId: 'delayed-action', state: 'cancelled' })
+})
+
+it('keeps an admitted dispatch uncertain when cancellation arrives during execution', async () => {
+  const f = await fixture()
+  f.grant()
+  const held = f.hold()
+  const running = f.click('inflight', 'inflight-action')
+  // Let the queued operation reserve and mark dispatch admitted before recovery runs.
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(await f.call({ op: 'reconcile', actionId: 'inflight-action' }))
+    .toEqual({ actionId: 'inflight-action', state: 'dispatched' })
+  held.release()
+  await expect(running).resolves.toMatchObject({ actionId: 'inflight-action', state: 'dispatched' })
+  expect(f.effects.clicks).toBe(1)
+  expect(await f.call({ op: 'reconcile', actionId: 'inflight-action' })).toEqual({ actionId: 'inflight-action', state: 'dispatched' })
+  await expect(f.click('inflight-retry', 'inflight-action')).rejects.toThrow('RECONCILE_REQUIRED')
+  expect(f.effects.clicks).toBe(1)
+})
+
+it('persists uncertainty across a vault restart and never submits twice', async () => {
+  const f = await fixture()
+  f.grant()
+  await f.click('accepted', 'accepted-action')
+  expect(f.effects.clicks).toBe(1)
+  const reopened = new DesktopEmploymentApply(f.host)
+  expect(await reopened.agent({ op: 'reconcile', actionId: 'accepted-action' }, new AbortController().signal))
+    .toEqual({ actionId: 'accepted-action', state: 'dispatched' })
+  await expect(reopened.agent({
+    op: 'click', lease: 'tab-1', selector: 'button[type=submit]', purpose: 'apply', operationId: 'accepted-retry', actionId: 'accepted-action',
+  }, new AbortController().signal)).rejects.toThrow('RECONCILE_REQUIRED')
+  expect(f.effects.clicks).toBe(1)
+})
+
+it('admits only one of two workers racing the same action ID', async () => {
+  const f = await fixture()
+  f.grant()
+  const results = await Promise.allSettled([
+    f.click('worker-a', 'shared-action'),
+    f.click('worker-b', 'shared-action'),
+  ])
+  expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+  expect(results.filter(result => result.status === 'rejected')).toHaveLength(1)
+  expect(f.effects.clicks).toBe(1)
+})
+
+it('refuses queued work when the grant is revoked while it waits', async () => {
+  const f = await fixture()
+  const state = f.grant() as { grants: { id: string }[] }
+  const held = f.hold()
+  const first = f.click('queued-a', 'queued-action-a')
+  const second = f.click('queued-b', 'queued-action-b')
+  await new Promise(resolve => setTimeout(resolve, 10))
+  f.broker.user({ op: 'revoke', id: state.grants[0]!.id })
+  held.release()
+  await expect(first).resolves.toMatchObject({ state: 'dispatched' })
+  await expect(second).rejects.toThrow('GRANT_REQUIRED')
+  expect(f.effects.clicks).toBe(1)
+})
+
+
+it('rolls back the journal and grant usage when a journal write fails', () => {
+  const root = mkdtempSync(join(tmpdir(), 'employment-phase2-journal-fail-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const dir = join(root, 'vault')
+  const path = join(dir, 'journal.json')
+  const vault = new EmploymentVault(path, { seal: value => value, open: value => value })
+  const grant = vault.grant('https://jobs.example.test', ['apply'], 1, 2, 0)
+  const saved = `${dir}-saved`
+  renameSync(dir, saved)
+  writeFileSync(dir, 'not a directory')
+  expect(() => vault.reserve(grant.origin, 'apply', 'operation', 'host-action')).toThrow('PERSISTENCE_FAILED')
+  expect(vault.state().actions).toEqual([])
+  expect(vault.state().grants[0]?.usedActions).toBe(0)
+  rmSync(dir, { force: true })
+  renameSync(saved, dir)
+})

@@ -186,6 +186,7 @@ export class EmploymentVault {
   settle(id: string, state: 'dispatched' | 'unknown'): void {
     const item = this.data.actions.find(candidate => candidate.id === id)
     if (item === undefined) throw new ApplyOperationError('APPLY_UNKNOWN_OPERATION')
+    if (item.state === 'cancelled') throw new ApplyOperationError('APPLY_ACTION_CANCELLED')
     this.commit(() => { item.state = state })
   }
 

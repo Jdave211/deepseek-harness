@@ -104,6 +104,21 @@ Acceptance evidence:
 
 Not implemented yet: scheduler-delivered recovery reports, action tools, and the full Apply workflow. Recovery currently runs at startup and on a timer rather than as a task-controller job.
 
+### Phase 2 failure gate
+
+The focused gate exercises the real Main queue, persisted vault and Host action store:
+
+- delayed dispatch after recovery cancellation → Main refuses the action ID with zero effects;
+- dispatch admitted before cancellation → journal stays `dispatched` and the action remains uncertain with no retry;
+- restart after acceptance → the journal remains `dispatched` and a repeated submission is refused;
+- two workers racing one Host action ID → one effect only;
+- grant revocation while work waits in the Main queue → the waiting dispatch is refused;
+- failed journal write during reservation → journal and grant usage roll back together;
+- blocked task → only that task’s action is refused;
+- a seeded randomized sequence of reserve, claim, timeout, cancellation, settlement and recovery checks: capacity equals held intents, unknown outcomes retain capacity, cancelled IDs never dispatch or confirm, confirmed outcomes carry evidence, and failed outcomes leave no outbox.
+
+Main marks dispatch admitted before touching the page, so cancellation can no longer race an executing page effect. `settle` refuses a cancelled journal entry, and recovery releases capacity only after Main writes a cancellation tombstone.
+
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
 Diagram: `selector`, `provided`, `import`, `interview-context`, `interview-policy`.
@@ -142,12 +157,13 @@ corepack pnpm exec vitest run \
   packages/bundle/employment/tests/application-boot.spec.ts \
   apps/desktop/tests/employment-vault.spec.ts \
   apps/desktop/tests/employment-apply-browser.spec.ts \
-  apps/desktop/tests/employment-action-recovery.spec.ts
+  apps/desktop/tests/employment-action-recovery.spec.ts \
+  apps/desktop/tests/employment-phase2-gate.spec.ts
 ```
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 21 files, 223 tests passed across the storage, action, Main broker and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
+Result: 23 files, 230 tests passed across the storage, action, Main broker and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 
@@ -160,7 +176,7 @@ Next actionable step: Phase 3 — add action tools and connect one verified Appl
 Known limitations recorded now:
 
 - Fact supersession is two writes; a crash between them can leave two apparently current versions, resolved by highest version. Concurrent writers are serialized in one Host process, but a second process writing the same domain is unsupported. Atomic conditional mutation now covers mixed action records; it does not make fact supersession a single transaction.
-- Action leases, journal reconciliation and checkpoints are implemented in the Host domain; Main now carries the action ID and rechecks grant revocation before page work. The Apply-specific journal reader and scheduler-driven controller are not yet mounted, so recovery is callable but not automatic.
+- Action leases, journal reconciliation and checkpoints are implemented in the Host domain; Main now carries the action ID, admits dispatch before page work, refuses cancelled IDs and rechecks grant revocation. The Apply journal reader runs recovery at startup and on an interval; a DSH Schedule-delivered recovery job is not mounted yet.
 - Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes; `employment-actions` adds the action-level binding but no consumer enforces it yet.
 - Identity, browser ownership and the native dispatch journal remain as the plan described; the action store owns reservations and leases, but the browser/Main join and task controller are still pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
