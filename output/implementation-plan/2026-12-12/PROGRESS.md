@@ -88,7 +88,7 @@ Implemented:
 - The Main protocol accepts a Host `actionId` on click and CAPTCHA dispatch, stores it in the Main journal, rejects a repeated Host action ID for reconciliation, and exposes a `reconcile` query returning `missing`, `reserved`, `dispatched` or `unknown`.
 - The Main broker rechecks the grant origin/purpose and revocation immediately before executing page work; an expired or revoked grant refuses the click before dispatch.
 - `saveCheckpoint` persists task phase, blocked reason and unblock condition. `recoverableActions` lists unknown actions and expired dispatch leases. `ActionController` queries the native journal: missing records release the reservation as failed; recorded journal states leave the action unknown and blocked from retry.
-- `ActionRuntime` claims, executes and settles one action; a thrown dispatch settles unknown and consults the journal before returning.
+- `ActionRuntime` refuses an action whose task checkpoint is blocked, then claims, executes and settles one action; a thrown dispatch settles unknown and consults the journal before returning.
 - `employment-apply/journal` attaches the Main journal reader to the action service, runs recovery at startup and on a configurable interval, and logs contained recovery failures.
 - The Employment composition mounts the action store and journal adapter once; the real headless boot includes both.
 
@@ -145,7 +145,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 20 files, 220 tests passed across the storage, action, Main broker and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
+Result: 20 files, 221 tests passed across the storage, action, Main broker and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 
@@ -153,7 +153,7 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 ## Remaining work and resume point
 
-Next actionable step: finish Phase 2 by mounting a task controller that reads the Main journal through the Apply broker, persists task checkpoints across restart, and schedules recoverable work. Then connect one Apply workflow (Phase 3) through the existing broker, vault and action store.
+Next actionable step: Phase 3 — add action tools and connect one verified Apply workflow through the browser broker, action store and Main journal. Phase 2's local coordination, restart recovery and task-local blockers are complete.
 
 Known limitations recorded now:
 

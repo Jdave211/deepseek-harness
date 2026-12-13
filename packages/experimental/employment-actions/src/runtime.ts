@@ -47,6 +47,14 @@ export class ActionRuntime {
    * @returns the settled intent.
    */
   async run(actionId: ActionId, owner: string, leaseMs: number): Promise<ActionIntent> {
+    const pending = this.core.getIntent(actionId)
+    if (pending === undefined) throw new Error(`unknown action ${actionId}`)
+    if (pending.taskId !== undefined) {
+      const checkpoint = this.core.getCheckpoint(pending.taskId)
+      if (checkpoint?.state === 'blocked') {
+        throw new Error(`task ${pending.taskId} is blocked: ${checkpoint.blockedReason ?? 'no reason recorded'}`)
+      }
+    }
     const claim = await this.core.claim({ actionId, owner, leaseMs })
     try {
       const result = await this.execute(claim.intent, claim.attempt)

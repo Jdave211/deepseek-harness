@@ -51,9 +51,10 @@ export class ActionController {
     if (intent.leaseExpiresAt === undefined || intent.leaseExpiresAt > this.now()) {
       return { actionId, resolution: 'skipped', intent }
     }
+    if (intent.leaseOwner === undefined) throw new Error(`action ${actionId} has an expired lease without an owner`)
     const unknown = await this.core.settle({
       actionId,
-      owner: intent.leaseOwner ?? '',
+      owner: intent.leaseOwner,
       fencingToken: intent.fencingToken,
       outcome: 'unknown',
       error: 'dispatch lease expired before settlement',

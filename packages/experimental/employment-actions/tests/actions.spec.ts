@@ -268,3 +268,19 @@ describe('action runtime', () => {
     expect(core.getOutbox(reserved.intent.id)).toBeUndefined()
   })
 })
+
+
+describe('task-local blockers', () => {
+  it('blocks only the task whose checkpoint is blocked', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 2)
+    const blocked = await core.reserve({ ...input('blocked-task'), taskId: 'task-blocked' })
+    const active = await core.reserve({ ...input('active-task'), taskId: 'task-active' })
+    if (blocked.kind !== 'reserved' || active.kind !== 'reserved') throw new Error('reservation failed')
+    await core.saveCheckpoint({ taskId: 'task-blocked', phase: 'submit', state: 'blocked', blockedReason: 'missing answer' })
+    const runtime = new ActionRuntime(core, async () => ({ outcome: 'confirmed', providerId: 'portal-1' }))
+    await expect(runtime.run(blocked.intent.id, 'worker-1', 1_000)).rejects.toThrow('missing answer')
+    expect((await runtime.run(active.intent.id, 'worker-1', 1_000)).state).toBe('confirmed')
+    expect(core.getIntent(blocked.intent.id)?.state).toBe('reserved')
+  })
+})
