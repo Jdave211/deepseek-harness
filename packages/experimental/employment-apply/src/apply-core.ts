@@ -258,14 +258,22 @@ export class ApplyCore {
    */
   async createApplication(input: ApplyApplicationInput, sessionId?: string): Promise<ApplyApplication> {
     const canonical = canonicalPostingUrl(input.url)
-    const duplicate = this.listApplications().find(record => record.status !== 'failed' && record.status !== 'withdrawn'
-      && canonicalOrSelf(record.url) === canonical)
+    const tenant = originOf(input.origin)
+    if (originOf(canonical) !== tenant) {
+      throw new Error(`application URL ${input.url} is not on the supplied origin ${input.origin}`)
+    }
+    const posting = this.findPostingFor(tenant, input.requisition, [canonical])
+    const duplicate = this.listApplications().find((record) => {
+      if (record.status === 'failed' || record.status === 'withdrawn') return false
+      if (posting !== undefined && record.postingId === posting.id) return true
+      if (canonicalOrSelf(record.url) !== canonical) return false
+      return input.requisition === undefined || record.requisition === undefined || input.requisition === record.requisition
+    })
     if (duplicate !== undefined) {
-      throw new ApplyLimitError(`An application record for ${input.url} already exists (${duplicate.id}). Update that record instead of creating another.`)
+      throw new ApplyLimitError(`An application record for this role already exists (${duplicate.id}). Update that record instead of creating another.`)
     }
     this.enforceLimits(sessionId)
     const now = Date.now()
-    const posting = this.findPostingFor(originOf(input.origin), input.requisition, [canonical])
     const postingJdSha256 = posting?.jdSnapshots.at(-1)?.sha256
     const record: ApplyApplication = {
       id: `application-${String(now)}-${String(++this.sequence)}`,

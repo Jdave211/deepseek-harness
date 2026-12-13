@@ -145,6 +145,34 @@ describe('posting identity', () => {
     })).rejects.toThrow('not on the posting origin')
   })
 
+  it('refuses a second application for another URL alias of one posting', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', requisition: 'R-1' }
+    const saved = await core.savePosting({
+      ...base, url: 'https://jobs.acme.test/apply/1', aliases: ['https://jobs.acme.test/roles/1'],
+    })
+    const application = await core.createApplication({ ...base, url: 'https://jobs.acme.test/apply/1' })
+    expect(application.postingId).toBe(saved.posting.id)
+    await expect(core.createApplication({ ...base, url: 'https://jobs.acme.test/roles/1' }))
+      .rejects.toThrow('already exists')
+    expect(core.listApplications()).toHaveLength(1)
+  })
+
+  it('creates separate applications for distinct requisitions sharing one URL', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1' }
+    const first = await core.savePosting({ ...base, requisition: 'R-1' })
+    const second = await core.savePosting({ ...base, requisition: 'R-2' })
+    expect(second.posting.id).not.toBe(first.posting.id)
+    const left = await core.createApplication({ ...base, requisition: 'R-1' })
+    const right = await core.createApplication({ ...base, requisition: 'R-2' })
+    expect(left.postingId).toBe(first.posting.id)
+    expect(right.postingId).toBe(second.posting.id)
+    expect(core.listApplications()).toHaveLength(2)
+  })
+
   it('reuses one application identity across posting URL aliases', async () => {
     const { core, close } = await open()
     cleanups.push(close)
