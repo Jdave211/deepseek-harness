@@ -208,11 +208,13 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 25 files, 246 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` all pass. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice.
+Result: 25 files, 246 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` all pass. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
 ## Remaining work and resume point
+
+The working tree still carries the concurrent document/PDF, browser-login and interview-analysis workstream. Start slice 3.3 from a clean worktree after that work lands or is committed separately, so its diff is not entangled.
 
 Next actionable step: record the Apply-preset keyless scenario (requires `DEEPSEEK_API_KEY`), then Phase 3 slice 3.3 — account access and saved form drafts, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Slices 3.1 and 3.2 are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
 
