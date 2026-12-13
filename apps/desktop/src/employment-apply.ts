@@ -38,7 +38,9 @@ const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('fill-password'), lease: id, selector, secretRef: id, purpose }).strict(),
   z.object({ op: z.literal('fill'), lease: id, selector, value: z.string().max(20_000), purpose }).strict(),
   z.object({ op: z.literal('click'), lease: id, selector, purpose, operationId: id, actionId: id.optional() }).strict(),
-  z.object({ op: z.literal('upload'), lease: id, selector, artifactPath: z.string().min(1), sha256: z.string().regex(/^[a-f0-9]{64}$/u), purpose }).strict(),
+  z.object({ op: z.literal('upload'), lease: id, selector, artifactPath: z.string().min(1),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/u), purpose, roleId: id, jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+    factRevisions: z.array(z.object({ factId: id, version: z.number().int().positive() }).strict()).min(1) }).strict(),
   z.object({ op: z.literal('captcha'), lease: id, kind: z.enum(['recaptcha-v2', 'turnstile']), siteKey: id,
     keyRef: id, operationId: id, actionId: id.optional() }).strict(),
   z.object({ op: z.literal('reconcile'), actionId: id }).strict(),
@@ -252,10 +254,22 @@ export class DesktopEmploymentApply {
           const subpath = relative(this.host.artifactRoot, request.artifactPath)
           if (subpath.startsWith('..') || isAbsolute(subpath)) throw new ApplyOperationError('APPLY_VERIFIED_RESUME_REQUIRED')
           const bytes = readFileSync(request.artifactPath)
-          const audit = z.object({ sha256: z.string(), uploadReady: z.literal(true) }).loose()
-            .parse(JSON.parse(readFileSync(`${request.artifactPath}.audit.json`, 'utf8')))
+          const audit = z.object({
+            sha256: z.string(), uploadReady: z.literal(true),
+            binding: z.object({ roleId: id, jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+              factRevisions: z.array(z.object({ factId: id, version: z.number().int().positive() }).loose()) }).loose(),
+          }).loose().parse(JSON.parse(readFileSync(`${request.artifactPath}.audit.json`, 'utf8')))
           if (audit.sha256 !== request.sha256 || createHash('sha256').update(bytes).digest('hex') !== request.sha256) {
             throw new ApplyOperationError('APPLY_RESUME_BYTES_CHANGED')
+          }
+          const boundRevisions = [...audit.binding.factRevisions]
+            .map(revision => ({ factId: revision.factId, version: revision.version }))
+            .sort((left, right) => left.factId.localeCompare(right.factId) || left.version - right.version)
+          const requestedRevisions = [...request.factRevisions]
+            .sort((left, right) => left.factId.localeCompare(right.factId) || left.version - right.version)
+          if (audit.binding.roleId !== request.roleId || audit.binding.jdSha256 !== request.jdSha256
+            || JSON.stringify(boundRevisions) !== JSON.stringify(requestedRevisions)) {
+            throw new ApplyOperationError('APPLY_RESUME_BINDING_MISMATCH')
           }
           await run(`${field} if(!(e instanceof HTMLInputElement)||e.type!=='file') throw Error('file field required'); return true;`)
           const attached = guest.debugger.isAttached()
@@ -266,7 +280,16 @@ export class DesktopEmploymentApply {
             if (applyOrigin(guest.getURL()) !== origin) throw new ApplyOperationError('APPLY_ORIGIN_CHANGED')
             await guest.debugger.sendCommand('DOM.setFileInputFiles', { files: [request.artifactPath], nodeId: node.nodeId })
           } finally { if (!attached && guest.debugger.isAttached()) guest.debugger.detach() }
-          return { uploaded: true, sha256: request.sha256, next: 'Inspect portal-parsed fields before submission.' }
+          const parsed = z.object({ name: z.string().min(1), size: z.number().int().nonnegative(), type: z.string() }).parse(
+            await run(`const e=document.querySelector(${JSON.stringify(request.selector)});
+              if(!(e instanceof HTMLInputElement)||e.type!=='file') throw Error('file field required');
+              const f=e.files&&e.files[0]; if(!f) throw Error('file field missing');
+              return {name:String(f.name),size:f.size,type:String(f.type)};`))
+          if (parsed.size !== bytes.length) throw new ApplyOperationError('APPLY_RESUME_BYTES_CHANGED')
+          return { uploaded: true, sha256: request.sha256, parsed,
+            parsedFieldsSha256: createHash('sha256').update(JSON.stringify(parsed)).digest('hex'),
+            binding: { roleId: audit.binding.roleId, jdSha256: audit.binding.jdSha256 },
+            next: 'Inspect portal-parsed fields before submission.' }
         }
         const action = request.op === 'captcha' ? 'captcha' : request.purpose
         const journal = this.vault.reserve(origin, action, request.operationId, request.actionId)

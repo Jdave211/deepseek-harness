@@ -5,15 +5,16 @@ import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyApplication, ApplyApplicationInput,
   ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyCoverage, ApplyDiscovery,
-  ApplyDiscoveryInput, ApplyPosting, ApplyPostingInput, ApplyPostingPatch, ApplyPostingSave,
-  ApplyPostingStatus, ApplyReceipt,
+  ApplyDiscoveryInput, ApplyFit, ApplyFitInput, ApplyFitStaleness, ApplyPosting, ApplyPostingInput,
+  ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt,
 } from './domain.ts'
 import { applyDomain } from './domain.ts'
 
 export type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyApplication, ApplyApplicationInput,
   ApplyAnswerScope, ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyCoverage,
-  ApplyCoverageOutcome, ApplyDiscovery, ApplyDiscoveryInput, ApplyJdInput, ApplyJdSnapshot, ApplyPosting,
+  ApplyCoverageOutcome, ApplyDiscovery, ApplyDiscoveryInput, ApplyFactRevision, ApplyFit, ApplyFitCriterion,
+  ApplyFitInput, ApplyFitStaleness, ApplyFitVerdict, ApplyJdInput, ApplyJdSnapshot, ApplyPosting,
   ApplyPostingInput, ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
 } from './domain.ts'
 
@@ -557,6 +558,98 @@ export class ApplyCore {
         return urls.some(url => known.has(url))
       })
       .sort((left, right) => left.discoveredAt - right.discoveredAt)[0]
+  }
+
+  /**
+   * Save one role-fit evaluation bound to the posting's current JD capture.
+   *
+   * Every criterion must cite at least one bound fact or JD excerpt, and every
+   * cited fact identity must appear in the fit's revision list, so model prose
+   * alone cannot become evidence.
+   * @param input - posting, optional role, JD hash, fact revisions and criteria.
+   * @returns the durable fit.
+   * @throws when the posting, JD hash, revisions or evidence are missing or inconsistent.
+   */
+  async saveFit(input: ApplyFitInput): Promise<ApplyFit> {
+    const posting = this.domain.table('postings').get(input.postingId)
+    if (posting === undefined) throw new Error(`unknown posting ${input.postingId}`)
+    const latest = posting.jdSnapshots.at(-1)?.sha256
+    if (latest === undefined) throw new Error('fit requires a captured JD for this posting')
+    if (latest !== input.jdSha256) throw new Error('fit JD hash does not match the posting\'s current JD snapshot')
+    if (input.factRevisions.length === 0) throw new Error('fit requires at least one fact revision')
+    const bound = new Set<string>()
+    for (const revision of input.factRevisions) {
+      if (revision.factId.trim() === '' || !Number.isInteger(revision.version) || revision.version < 1) {
+        throw new Error('fit fact revisions require a fact ID and positive version')
+      }
+      if (bound.has(revision.factId)) throw new Error(`fit repeats fact ${revision.factId}`)
+      bound.add(revision.factId)
+    }
+    if (input.criteria.length === 0) throw new Error('fit requires at least one rubric criterion')
+    for (const criterion of input.criteria) {
+      if (criterion.criterion.trim() === '') throw new Error('fit criterion requires text')
+      if (criterion.factIds.length + criterion.jdQuotes.length === 0) {
+        throw new Error(`fit criterion "${criterion.criterion}" requires fact or JD evidence`)
+      }
+      for (const factId of criterion.factIds) {
+        if (!bound.has(factId)) throw new Error(`fit criterion cites unbound fact ${factId}`)
+      }
+      if (criterion.jdQuotes.some(quote => quote.trim() === '')) throw new Error('fit JD quotes require text')
+    }
+    const fit: ApplyFit = {
+      id: `fit-${String(Date.now())}-${String(++this.sequence)}`,
+      postingId: input.postingId,
+      ...input.roleId === undefined ? {} : { roleId: input.roleId },
+      jdSha256: input.jdSha256,
+      factRevisions: input.factRevisions.map(revision => ({ ...revision })),
+      rubricVersion: input.rubricVersion,
+      criteria: input.criteria.map(criterion => ({
+        criterion: criterion.criterion,
+        verdict: criterion.verdict,
+        factIds: [...criterion.factIds],
+        jdQuotes: [...criterion.jdQuotes],
+      })),
+      createdAt: Date.now(),
+    }
+    await this.domain.table('fits').put(fit.id, fit)
+    return fit
+  }
+
+  /**
+   * Read one fit record.
+   * @param id - fit identity.
+   * @returns the fit, or undefined when absent.
+   */
+  getFit(id: string): ApplyFit | undefined {
+    return this.domain.table('fits').get(id)
+  }
+
+  /**
+   * List fit records, newest first.
+   * @param postingId - optional exact posting filter.
+   * @returns matching fits.
+   */
+  listFits(postingId?: string): ApplyFit[] {
+    return [...this.domain.table('fits').entries()]
+      .map(([, fit]) => fit)
+      .filter(fit => postingId === undefined || fit.postingId === postingId)
+      .sort((left, right) => right.createdAt - left.createdAt || right.id.localeCompare(left.id))
+  }
+
+  /**
+   * Compare a fit's JD binding with the posting's current capture.
+   * @param fit - fit record.
+   * @returns whether the JD changed, with the affected posting named.
+   */
+  fitStaleness(fit: ApplyFit): ApplyFitStaleness {
+    const posting = this.domain.table('postings').get(fit.postingId)
+    if (posting === undefined) return { stale: true, reasons: [`posting ${fit.postingId} is missing`] }
+    const latest = posting.jdSnapshots.at(-1)?.sha256
+    if (latest === undefined) return { stale: true, reasons: [`posting ${fit.postingId} has no JD capture`] }
+    if (latest !== fit.jdSha256) {
+      return { stale: true, reasons: [`posting ${fit.postingId} JD moved from ${fit.jdSha256} to ${latest}`] }
+    }
+    return { stale: false, reasons: [] }
   }
 
   /**

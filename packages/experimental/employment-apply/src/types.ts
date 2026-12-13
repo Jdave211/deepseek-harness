@@ -206,6 +206,54 @@ export type ApplyDiscovery = {
   readonly at: number
 }
 
+
+/** One candidate-fact version cited by a fit or resume binding. */
+export type ApplyFactRevision = {
+  readonly factId: string
+  readonly version: number
+}
+
+/** Whether one rubric criterion is met by the cited evidence. */
+export type ApplyFitVerdict = 'meets' | 'partial' | 'missing'
+
+/** One rubric criterion with the exact evidence it relies on. */
+export type ApplyFitCriterion = {
+  readonly criterion: string
+  readonly verdict: ApplyFitVerdict
+  /** Fact identities that must appear in the fit's bound revisions. */
+  readonly factIds: readonly string[]
+  /** Exact job-description excerpts supporting the verdict. */
+  readonly jdQuotes: readonly string[]
+}
+
+/** One role-fit evaluation bound to a JD capture and candidate fact versions. */
+export type ApplyFit = {
+  readonly id: string
+  readonly postingId: string
+  readonly roleId?: string | undefined
+  readonly jdSha256: string
+  readonly factRevisions: readonly ApplyFactRevision[]
+  readonly rubricVersion: number
+  readonly criteria: readonly ApplyFitCriterion[]
+  readonly createdAt: number
+}
+
+/** One fit evaluation supplied by a run. */
+export interface ApplyFitInput {
+  readonly postingId: string
+  readonly roleId?: string
+  readonly jdSha256: string
+  readonly factRevisions: readonly ApplyFactRevision[]
+  readonly rubricVersion: number
+  readonly criteria: readonly ApplyFitCriterion[]
+}
+
+/** Whether later evidence invalidated a fit, with one reason per changed binding. */
+export type ApplyFitStaleness = {
+  readonly stale: boolean
+  readonly reasons: readonly string[]
+}
+
 /** One sourcing pass supplied by a run. */
 export interface ApplyDiscoveryInput {
   readonly source: string

@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Import a text-bearing source PDF in Plugins → Apply capabilities. Resume tools compare a listing with source paragraphs, select and reorder existing text, generate a separate single-column PDF and render every page. No candidate claims are invented or rewritten. The original imported bytes remain intact.
+Import a text-bearing source PDF in Plugins → Apply capabilities. Resume tools compare a listing with source paragraphs, select and reorder existing text, generate a separate single-column PDF and render every page. No candidate claims are invented or rewritten. The original imported bytes remain intact. Tailoring requires the exact role, JD capture hash and candidate fact versions; those bindings are written into the artifact manifest, and an unbound artifact is not upload-ready.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -33,7 +33,7 @@ See the [Employment deployment](../../../employment/README.md) for source launch
 <details>
 <summary>Implementation internals</summary>
 
-The fixed subprocess uses PDF.js for extraction/rasterization, pdf-lib with an embedded Noto Sans font for measured wrapping, and SHA-256 for source/output binding. Only generated artifacts passing quote, glyph, page, extraction and raster checks become upload-ready. Configurable fontSize, maxPages and timeoutMs bound processing. Resume previews require an image-capable model route.
+The fixed subprocess uses PDF.js for extraction/rasterization, pdf-lib with an embedded Noto Sans font for measured wrapping, and SHA-256 for source/output binding. Only generated artifacts passing quote, glyph, page, extraction and raster checks and carrying the role/JD/fact manifest become upload-ready; navigation and upload reject an artifact whose manifest does not match the role, JD hash and fact revisions in the request. Configurable fontSize, maxPages and timeoutMs bound processing. Resume previews require an image-capable model route.
 
 </details>
 
@@ -50,7 +50,7 @@ The fixed subprocess uses PDF.js for extraction/rasterization, pdf-lib with an e
 
 #### What the model sees
 
-`resume_inspect` returns paragraph IDs and literal keyword coverage; `resume_tailor` and `resume_verify` return immutable artifact IDs, hashes and audits. `resume_preview` appends a logged image attachment. Source and listing text are untrusted data.
+`resume_inspect` returns paragraph IDs and literal keyword coverage; `resume_tailor` and `resume_verify` return immutable artifact IDs, hashes, audits and the exact role/JD/fact binding. `resume_preview` appends a logged image attachment. Source and listing text are untrusted data.
 
 #### Token effect
 
@@ -64,7 +64,7 @@ Stable tool definitions can reuse the request prefix; results append history and
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Source quotes establish consistency with the imported file, not independent truth. Scanned sources require OCR elsewhere; unsupported glyphs and excess content fail explicitly. This creates a new layout and does not preserve the original design. Inspect rendered pages and portal-parsed fields before submission.
+- Source quotes establish consistency with the imported file, not independent truth. Scanned sources require OCR elsewhere; unsupported glyphs and excess content fail explicitly. This creates a new layout and does not preserve the original design. Inspect rendered pages and portal-parsed fields before submission. A later fact correction or JD change refuses the bound upload; re-tailor rather than rewriting the manifest. The portal-parsed field hash proves which file metadata the page received, not that the employer accepted the application.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -84,8 +84,8 @@
         3,
         4
       ],
-      "status": "slice_3_1_implemented",
-      "evidence": "packages/experimental/employment-apply/tests/postings.spec.ts and tests/tools.spec.ts cover posting identity, JD snapshots and sourcing coverage; fit, resume binding and submission remain pending"
+      "status": "slice_3_2_implemented",
+      "evidence": "packages/experimental/employment-apply/tests/tools.spec.ts covers evidence-bound fits; employment-resume/tests/worker.spec.ts and the desktop upload gate cover role/JD/fact manifest binding; account access, drafts and submission remain pending"
     },
     {
       "component": "interview_context",
@@ -174,7 +174,7 @@
   ],
   "baseline_checks": {
     "test_files": 24,
-    "tests_passed": 242,
+    "tests_passed": 244,
     "snapshot_replays": 1,
     "live_providers_tested": false,
     "build_run": false

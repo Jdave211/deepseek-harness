@@ -12,6 +12,7 @@ import Tools from '@deepseek-ai/dsh-tools'
 import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ApplyStore from '@deepseek-ai/dsh-employment-apply/store'
+import MemoryStore from '@deepseek-ai/dsh-employment-memory/store'
 import * as ApplyTools from '@deepseek-ai/dsh-employment-apply'
 import * as Policy from '@deepseek-ai/dsh-employment-policy'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -31,6 +32,7 @@ async function harness() {
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
+  await ctx.plugin(MemoryStore)
   await ctx.plugin(ApplyStore)
   const agent = { session: { id: 'apply-tool-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
@@ -38,7 +40,7 @@ async function harness() {
     await scoped.plugin(ApplyTools)
     await scoped.plugin(Policy, { preset: 'apply' })
   } })
-  return { ctx, agent }
+  return { ctx, agent, memory: ctx.memoryStore.core }
 }
 
 /** Run one Apply tool and return its JSON result. */
@@ -71,6 +73,7 @@ async function call(
 
 it('runs the answer bank, sourcing ledger and application record through the protected guard', async () => {
   const { ctx, agent } = await harness()
+
   const saved = await call(ctx, agent, 'apply_answers', {
     op: 'put', question: 'Are you authorized to work here?', answer: 'Yes.', scope: 'global',
   }, 'answer-put')
@@ -118,4 +121,54 @@ it('runs the answer bank, sourcing ledger and application record through the pro
   expect(application.status).toBe('draft')
   const read = await call(ctx, agent, 'apply_record', { op: 'get', id: application.id }, 'record-get')
   expect(read.application).toMatchObject({ id: application.id, requisition: 'A-1' })
+})
+
+
+it('binds role-fit evidence to the posting JD and exact fact versions', async () => {
+  const { ctx, agent, memory } = await harness()
+  const jdSha256 = 'a'.repeat(64)
+  const saved = await call(ctx, agent, 'apply_jobs', {
+    op: 'save', company: 'Acme', role: 'Data Engineer', url: 'https://jobs.acme.test/1',
+    origin: 'https://jobs.acme.test', requisition: 'R-1',
+    jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdSha256 },
+  }, 'fit-posting')
+  const postingId = (saved.posting as { id: string }).id
+  const fact = (await memory.recordFact({
+    category: 'experience', key: 'python', statement: 'Built Python data pipelines.',
+    status: 'confirmed', source: { kind: 'user', quality: 'user_confirmed' },
+  })).fact
+  const role = await memory.saveRole({
+    company: 'Acme', title: 'Data Engineer', url: 'https://jobs.acme.test/1',
+    origin: 'https://jobs.acme.test', jdText: 'Python and SQL', source: 'fixture',
+  })
+  const created = await call(ctx, agent, 'apply_fit', {
+    op: 'save', postingId, roleId: role.id, jdSha256, rubricVersion: 1,
+    factRevisions: [{ factId: fact.id, version: fact.version }],
+    criteria: [{ criterion: 'Python experience', verdict: 'meets', factIds: [fact.id], jdQuotes: ['Python and SQL'] }],
+  }, 'fit-save')
+  const fitId = (created.fit as { id: string }).id
+  expect(created).toMatchObject({ stale: false, reasons: [] })
+
+  const unbound = await call(ctx, agent, 'apply_fit', {
+    op: 'save', postingId, roleId: role.id, jdSha256, rubricVersion: 1,
+    factRevisions: [{ factId: fact.id, version: fact.version }],
+    criteria: [{ criterion: 'SQL experience', verdict: 'meets', factIds: ['fact-unbound'] }],
+  }, 'fit-unbound').catch((error: unknown) => error)
+  expect(String(unbound)).toContain('unbound fact')
+
+  await memory.recordFact({
+    id: fact.id, category: 'experience', key: 'python', statement: 'Built corrected Python data pipelines.',
+    status: 'confirmed', source: { kind: 'user', quality: 'user_confirmed' },
+  })
+  const corrected = await call(ctx, agent, 'apply_fit', { op: 'get', id: fitId }, 'fit-corrected')
+  expect(corrected).toMatchObject({ stale: true })
+  expect((corrected.reasons as string[]).join(' ')).toContain('moved from version')
+
+  await call(ctx, agent, 'apply_jobs', {
+    op: 'save', company: 'Acme', role: 'Data Engineer', url: 'https://jobs.acme.test/1',
+    origin: 'https://jobs.acme.test', requisition: 'R-1',
+    jd: { url: 'https://jobs.acme.test/jd/2', sha256: 'b'.repeat(64) },
+  }, 'fit-posting-changed')
+  const jdChanged = await call(ctx, agent, 'apply_fit', { op: 'get', id: fitId }, 'fit-jd-changed')
+  expect((jdChanged.reasons as string[]).filter(reason => reason.includes('JD moved'))).toHaveLength(1)
 })

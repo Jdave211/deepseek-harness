@@ -9,7 +9,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
 | 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
-| 3 — one complete Apply workflow | Slice 3.1 implemented; 3.2–3.4 planned | None |
+| 3 — one complete Apply workflow | Slices 3.1–3.2 implemented; 3.3–3.4 planned | None |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
 | 6 — realtime Interview | Not started | — |
@@ -39,6 +39,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-policy/tests/policy.spec.ts \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
+  packages/experimental/employment-resume/tests/worker.spec.ts \
   packages/bundle/employment/tests/composition.spec.ts
 ```
 
@@ -138,6 +139,26 @@ Limitations of this slice:
 - Staleness currently marks draft and paused application records. Fit, resume and form-draft records arrive in slices 3.2–3.3 and must consume `postingJdSha256` to receive the same mark.
 - Coverage is keyed by the run's source string; recording a pass is the caller's responsibility, so no automatic search integration exists yet.
 
+### Phase 3 slice 3.2 — fit evidence and resume binding
+
+Implemented across `employment-apply`, Main and `employment-resume`:
+
+- The `employment_apply` domain moved to version 3 (compatible with 1 and 2) with a `fits` table. A fit binds a posting, optional role, the posting's current JD snapshot hash, exact fact revisions, a rubric version and criteria.
+- `apply_fit` refuses a fit without evidence: every criterion must carry at least one fact ID or JD excerpt, every cited fact ID must appear in the bound revisions, and every bound fact version must exist in main memory. Criteria copy their evidence; model prose alone cannot enter a fit.
+- Reading a fit recomputes staleness. A changed posting JD or a fact version that moved or disappeared reports `stale` with each changed binding; no fit record is silently rewritten.
+- `resume_tailor` now requires the exact role, JD capture hash and fact versions. The parser validates them, the worker hashes them into the artifact identity and writes a `binding` manifest, and `resume_verify` refuses an artifact without one or with a different binding.
+- Main `upload` requires the same role, JD hash and fact revisions. It compares them with the artifact manifest before touching the page, refuses an unbound or mismatched artifact with `APPLY_RESUME_BINDING_MISMATCH`, then reads the file metadata the page parsed and returns its normalized hash. The Apply tool additionally compares every fact revision with current main memory, so a corrected fact refuses the upload rather than silently using the old resume.
+- The Apply capability manifest admits `apply_fit`.
+
+Checks: the extended `packages/experimental/employment-apply/tests/tools.spec.ts` fit test over real memory and Apply stores; `packages/experimental/employment-resume/tests/worker.spec.ts` with a required binding and a mismatched-binding refusal; and `apps/desktop/tests/employment-phase2-gate.spec.ts` upload coverage for matching, mismatched-role/JD and mismatched-fact requests. Gate outcomes: corrected facts and changed JD evidence invalidate the fit; an artifact without the manifest is refused; a mismatched artifact cannot reach the page; parsed upload fields return their hash.
+
+Limitations of this slice:
+
+- Fit criteria store JD excerpts as review evidence; only the JD snapshot hash is independently bound, and the excerpts are not re-matched against a memory role's text.
+- A fit is not recomputed automatically; callers must read it again after corrections.
+- Resume fact revisions are checked at upload against current memory. There is no scheduled re-verification of already uploaded files.
+- The portal-parsed hash covers the file metadata the page received, not employer acceptance; submission receipts remain in slice 3.4.
+
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
 Diagram: `selector`, `provided`, `import`, `interview-context`, `interview-policy`.
@@ -166,6 +187,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-apply/tests/apply-core.spec.ts \
   packages/experimental/employment-apply/tests/postings.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
+  packages/experimental/employment-resume/tests/worker.spec.ts \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
   packages/experimental/employment-automation/tests/runner.spec.ts \
   packages/experimental/employment-memory/tests/memory.spec.ts \
@@ -183,7 +205,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 24 files, 242 tests passed across the storage, action, Main broker and Employment suites. The `employment-apply` host project passes `tsc -b packages/experimental/employment-apply/tsconfig.host.json`; the repository host aggregate currently stops in concurrent `employment-resume`, whose `documents.ts` imports a missing `./productivity.ts`. Passing: `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-cordis-catalog`, `verify-config-catalog`, `verify-package-readme-limitations`, package translation pairing, and targeted `oxlint`. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”.
+Result: 24 files, 244 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker. The `employment-apply` host project passes `tsc -b packages/experimental/employment-apply/tsconfig.host.json`; the repository host aggregate currently stops in concurrent `employment-interview` (`analysis.ts` is not in its host project file list) and `employment-resume` (`documents.ts` imports a missing `./productivity.ts`). Passing: `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, package translation pairing, targeted `oxlint`, and `verify-cordis-catalog`. `verify-config-catalog` is stale only for the concurrent `employment-interview` Config, and its regenerated diff was left unstaged. The real-browser `employment-apply-browser.spec.ts` currently fails its accessibility flow on the concurrent `APPLY_BROWSER_SNAPSHOT_REQUIRED` behavior; upload binding is covered by the Main gate. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 
@@ -191,7 +213,7 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 ## Remaining work and resume point
 
-Next actionable step: Phase 3 slice 3.2 — fit evidence and resume binding, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Slice 3.1 identity, JD snapshots and coverage are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
+Next actionable step: Phase 3 slice 3.3 — account access and saved form drafts, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Slices 3.1 and 3.2 are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
 
 Known limitations recorded now:
 

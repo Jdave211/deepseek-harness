@@ -13206,6 +13206,9 @@ importers:
       '@deepseek-ai/dsh-employment-automation':
         specifier: workspace:*
         version: link:../employment-automation
+      '@deepseek-ai/dsh-employment-memory':
+        specifier: workspace:*
+        version: link:../employment-memory
       '@deepseek-ai/dsh-error':
         specifier: workspace:*
         version: link:../../util/error

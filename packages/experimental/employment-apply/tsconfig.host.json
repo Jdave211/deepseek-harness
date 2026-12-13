@@ -40,6 +40,9 @@
       "path": "../employment-actions"
     },
     {
+      "path": "../employment-memory"
+    },
+    {
       "path": "../../experimental/employment-automation/tsconfig.host.json"
     },
     {

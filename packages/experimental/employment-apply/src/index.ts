@@ -1,8 +1,12 @@
 /** Apply tools use the visible native browser and Main-owned credential references. @module */
 import type { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { FactId, RoleId } from '@deepseek-ai/dsh-employment-memory'
+import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
+import type { ApplyFit, ApplyFitStaleness } from './domain.ts'
 import { ApplyNativeClient } from './native-client.ts'
 import type {} from './store/index.ts'
 
@@ -35,9 +39,15 @@ const operation = z.object({
   url: z.string().optional(), origin: z.string().optional(), label: z.string().optional(), lease: z.string().optional(),
   selector: z.string().optional(), secretRef: z.string().optional(), value: z.string().optional(),
   purpose: z.enum(['create_account', 'apply']).optional(), operationId: z.string().optional(), actionId: z.string().optional(),
-  artifactPath: z.string().optional(), sha256: z.string().optional(),
+  artifactPath: z.string().optional(), sha256: z.string().optional(), roleId: z.string().optional(),
+  jdSha256: z.string().optional(),
+  factRevisions: z.array(z.object({ factId: z.string().min(1), version: z.number().int().positive() }).strict()).optional(),
   kind: z.enum(['recaptcha-v2', 'turnstile']).optional(), siteKey: z.string().optional(), keyRef: z.string().optional(),
-}).strict()
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'upload' && (value.roleId === undefined || value.jdSha256 === undefined || value.factRevisions === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'upload requires roleId, jdSha256 and factRevisions from the resume binding' })
+  }
+})
 
 
 /** Reusable answer operations. */
@@ -136,6 +146,33 @@ const postingOperation = z.object({
   }
 })
 
+/** Role-fit operations. */
+const fitOperation = z.object({
+  op: z.enum(['save', 'get', 'list']),
+  id: z.string().min(1).optional(),
+  postingId: z.string().min(1).optional(),
+  roleId: z.string().min(1).optional(),
+  jdSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+  rubricVersion: z.number().int().positive().optional(),
+  factRevisions: z.array(z.object({
+    factId: z.string().min(1),
+    version: z.number().int().positive(),
+  }).strict()).min(1).max(50).optional(),
+  criteria: z.array(z.object({
+    criterion: z.string().min(1),
+    verdict: z.enum(['meets', 'partial', 'missing']),
+    factIds: z.array(z.string().min(1)).max(50).optional(),
+    jdQuotes: z.array(z.string().min(1)).max(20).optional(),
+  }).strict()).min(1).max(30).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'get' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'get requires id' })
+  if (value.op === 'save') {
+    const required = value.postingId === undefined || value.jdSha256 === undefined
+      || value.rubricVersion === undefined || value.factRevisions === undefined || value.criteria === undefined
+    if (required) ctx.addIssue({ code: 'custom', message: 'save requires postingId, jdSha256, rubricVersion, factRevisions and criteria' })
+  }
+})
+
 /**
  * Register the browser, answer-bank and record tools without granting them authority.
  * @param ctx - Host tool registry and the shared Apply store.
@@ -143,6 +180,26 @@ const postingOperation = z.object({
 export function apply(ctx: Context): void {
   const native = new ApplyNativeClient(ctx)
   const core = ctx.applyStore.core
+  const fitStatus = (fit: ApplyFit): ApplyFitStaleness => {
+    const status = core.fitStaleness(fit)
+    const reasons = [...status.reasons]
+    const memory = ctx.get('memoryStore')?.core
+    if (memory === undefined) {
+      reasons.push('main memory is unavailable; fact revisions cannot be checked')
+      return { stale: true, reasons }
+    }
+    for (const revision of fit.factRevisions) {
+      const current = memory.getFact(brandString<FactId>(revision.factId))
+      if (current === undefined) reasons.push(`fact ${revision.factId}@${String(revision.version)} is missing`)
+      else if (current.version !== revision.version) {
+        reasons.push(`fact ${revision.factId} moved from version ${String(revision.version)} to ${String(current.version)}`)
+      }
+    }
+    if (fit.roleId !== undefined && memory.getRole(brandString<RoleId>(fit.roleId)) === undefined) {
+      reasons.push(`role ${fit.roleId} is missing`)
+    }
+    return { stale: reasons.length > 0, reasons }
+  }
   ctx.tools.register(defineTool({
     name: 'apply_browser', environment: 'independent', timeoutMs: 150_000,
     description: 'Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.',
@@ -156,6 +213,11 @@ export function apply(ctx: Context): void {
           value: { type: 'string', description: 'fill: public non-password field value.' }, purpose: { type: 'string', enum: ['create_account', 'apply'], description: 'Granted purpose for form edits, password filling, uploads and clicks.' },
           operationId: { type: 'string', description: 'click/captcha: stable operation ID. Reuse it after uncertainty; duplicates block rather than repeat.' }, actionId: { type: 'string', description: 'click/captcha/reconcile: Host action ID carried into the Main journal.' },
           artifactPath: { type: 'string', description: 'upload: verified resume output from resume_tailor.' }, sha256: { type: 'string', description: 'upload: exact verified PDF hash.' },
+          roleId: { type: 'string', description: 'upload: exact role the resume manifest is bound to.' },
+          jdSha256: { type: 'string', description: 'upload: JD capture hash the resume manifest is bound to.' },
+          factRevisions: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
+            factId: { type: 'string' }, version: { type: 'number' },
+          } }, description: 'upload: candidate fact versions in the resume manifest; a correction refuses the upload.' },
           kind: { type: 'string', enum: ['recaptcha-v2', 'turnstile'] }, siteKey: { type: 'string', description: 'captcha: public challenge site key.' },
           keyRef: { type: 'string', description: 'captcha: saved 2Captcha key reference, entered with origin https://api.2captcha.com.' },
         } },
@@ -164,6 +226,17 @@ export function apply(ctx: Context): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
       const { operation: request } = z.object({ operation }).parse(args)
+      if (request.op === 'upload') {
+        const memory = ctx.get('memoryStore')?.core
+        if (memory === undefined) throw new Error('resume upload requires main memory to check fact revisions')
+        for (const revision of request.factRevisions ?? []) {
+          const current = memory.getFact(brandString<FactId>(revision.factId))
+          if (current === undefined) throw new Error(`unknown fact ${revision.factId}`)
+          if (current.version !== revision.version) {
+            throw new Error(`resume fact ${revision.factId} changed from version ${String(revision.version)} to ${String(current.version)}; re-tailor before upload`)
+          }
+        }
+      }
       return { result: await native.request(request, exec.signal) }
     },
   }))
@@ -358,6 +431,75 @@ export function apply(ctx: Context): void {
           return { result: json({ discovery }) }
         }
         case 'coverage': return { result: json({ coverage: core.coverage() }) }
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'apply_fit', environment: 'independent', timeoutMs: 15_000,
+    description: 'Record and review a role-fit evaluation bound to one sourced posting, its current JD capture and exact candidate fact revisions. Save requires at least one bound fact revision and at least one rubric criterion; every criterion must cite a bound fact ID or an exact JD excerpt, and a save is refused when a cited fact version or role is missing from main memory. Read a fit again after fact corrections or a JD change: the result reports stale and the changed bindings. Fit judgment is evidence for review, not application authority.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['save', 'get', 'list'] },
+          id: { type: 'string', description: 'get: fit identity.' },
+          postingId: { type: 'string', description: 'save/list: sourced posting identity; list filters when supplied.' },
+          roleId: { type: 'string', description: 'save: exact main-memory role identity.' },
+          jdSha256: { type: 'string', description: 'save: sha256 of the posting JD capture this fit evaluated.' },
+          rubricVersion: { type: 'number', description: 'save: positive rubric version.' },
+          factRevisions: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
+            factId: { type: 'string' }, version: { type: 'number' },
+          } }, description: 'save: exact fact versions the fit read.' },
+          criteria: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
+            criterion: { type: 'string' }, verdict: { type: 'string', enum: ['meets', 'partial', 'missing'] },
+            factIds: { type: 'array', items: { type: 'string' } }, jdQuotes: { type: 'array', items: { type: 'string' } },
+          } }, description: 'save: rubric criteria, each with fact IDs or exact JD excerpts.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args) {
+      const { operation: request } = z.object({ operation: fitOperation }).parse(args)
+      const memory = ctx.get('memoryStore')?.core
+      const requireMemory = () => {
+        if (memory === undefined) throw new Error('apply_fit requires main memory to verify fact revisions')
+        return memory
+      }
+      switch (request.op) {
+        case 'save': {
+          const store = requireMemory()
+          for (const revision of request.factRevisions ?? []) {
+            if (store.getFact(brandString<FactId>(revision.factId), revision.version) === undefined) {
+              throw new Error(`unknown fact version ${revision.factId}@${String(revision.version)}`)
+            }
+          }
+          if (request.roleId !== undefined && store.getRole(brandString<RoleId>(request.roleId)) === undefined) {
+            throw new Error(`unknown role ${request.roleId}`)
+          }
+          const fit = await core.saveFit({
+            postingId: request.postingId ?? '',
+            ...request.roleId === undefined ? {} : { roleId: request.roleId },
+            jdSha256: request.jdSha256 ?? '',
+            factRevisions: (request.factRevisions ?? []).map(revision => ({ factId: revision.factId, version: revision.version })),
+            rubricVersion: request.rubricVersion ?? 1,
+            criteria: (request.criteria ?? []).map(criterion => ({
+              criterion: criterion.criterion,
+              verdict: criterion.verdict,
+              factIds: criterion.factIds ?? [],
+              jdQuotes: criterion.jdQuotes ?? [],
+            })),
+          })
+          return { result: json({ fit, ...fitStatus(fit) }) }
+        }
+        case 'get': {
+          const fit = core.getFit(request.id ?? '')
+          if (fit === undefined) throw new Error(`unknown fit ${request.id ?? ''}`)
+          return { result: json({ fit, ...fitStatus(fit) }) }
+        }
+        case 'list': {
+          const fits = core.listFits(request.postingId)
+          return { result: json({ fits: fits.map(fit => ({ ...fit, ...fitStatus(fit) })) }) }
+        }
       }
     },
   }))

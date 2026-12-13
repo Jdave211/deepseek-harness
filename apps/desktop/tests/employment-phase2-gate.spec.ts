@@ -1,8 +1,8 @@
 /** Phase 2 fault gate: Main queue, persisted journal, cancellation and revocation races. */
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto'
+import { randomBytes, createCipheriv, createDecipheriv, createHash } from 'node:crypto'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { DesktopEmploymentApply } from '../src/employment-apply.ts'
 import { EmploymentVault } from '../src/employment-vault.ts'
@@ -27,7 +27,7 @@ async function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'employment-phase2-gate-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const origin = 'https://jobs.example.test'
-  const effects = { clicks: 0 }
+  const effects = { clicks: 0, setFiles: 0, parsed: { name: 'resume.pdf', size: 0, type: 'application/pdf' } }
   let gate: Promise<void> | undefined
   const guest = {
     getURL: () => `${origin}/apply`,
@@ -36,11 +36,20 @@ async function fixture() {
     isDestroyed: () => false,
     close: () => {},
     executeJavaScript: async (source: string) => {
-      if (gate !== undefined) await gate
+      if (gate !== undefined && source.includes('.click()')) await gate
+      if (source.includes('f.size')) return effects.parsed
       if (source.includes('.click()')) effects.clicks += 1
       return true
     },
-    debugger: { isAttached: () => false, attach: () => {}, detach: () => {}, sendCommand: async () => ({}) },
+    debugger: {
+      isAttached: () => false, attach: () => {}, detach: () => {},
+      sendCommand: async (method: string) => {
+        if (method === 'DOM.getDocument') return { root: { nodeId: 1 } }
+        if (method === 'DOM.querySelector') return { nodeId: 1 }
+        if (method === 'DOM.setFileInputFiles') effects.setFiles += 1
+        return {}
+      },
+    },
   }
   const host = {
     guests: () => [{ lease: 'tab-1', guest }],
@@ -145,4 +154,37 @@ it('rolls back the journal and grant usage when a journal write fails', () => {
   expect(vault.state().grants[0]?.usedActions).toBe(0)
   rmSync(dir, { force: true })
   renameSync(saved, dir)
+})
+
+
+it('requires the resume binding and reports the portal-parsed upload fields', async () => {
+  const f = await fixture()
+  f.grant()
+  mkdirSync(f.host.artifactRoot, { recursive: true, mode: 0o700 })
+  const bytes = Buffer.from('%PDF-1.4 fixture')
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const artifactPath = join(f.host.artifactRoot, 'resume.pdf')
+  writeFileSync(artifactPath, bytes)
+  const jdSha256 = 'a'.repeat(64)
+  writeFileSync(`${artifactPath}.audit.json`, JSON.stringify({ sha256, uploadReady: true,
+    binding: { roleId: 'role-1', jdSha256, factRevisions: [{ factId: 'fact-1', version: 1 }] } }))
+  f.effects.parsed = { name: 'resume.pdf', size: bytes.length, type: 'application/pdf' }
+  const factRevisions = [{ factId: 'fact-1', version: 1 }]
+  const uploaded = await f.call({
+    op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
+    purpose: 'apply', roleId: 'role-1', jdSha256, factRevisions,
+  }) as { parsed: object; parsedFieldsSha256: string; binding: object }
+  expect(uploaded).toMatchObject({
+    uploaded: true, parsed: f.effects.parsed, binding: { roleId: 'role-1', jdSha256 },
+  })
+  expect(uploaded.parsedFieldsSha256).toBe(createHash('sha256').update(JSON.stringify(f.effects.parsed)).digest('hex'))
+  await expect(f.call({
+    op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
+    purpose: 'apply', roleId: 'role-1', jdSha256: 'b'.repeat(64), factRevisions,
+  })).rejects.toThrow('APPLY_RESUME_BINDING_MISMATCH')
+  await expect(f.call({
+    op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
+    purpose: 'apply', roleId: 'role-1', jdSha256, factRevisions: [{ factId: 'fact-1', version: 2 }],
+  })).rejects.toThrow('APPLY_RESUME_BINDING_MISMATCH')
+  expect(f.effects.setFiles).toBe(1)
 })
