@@ -8,7 +8,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | --- | --- | --- |
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
-| 2 — durable actions, grants and recovery | Partial: atomic storage, action state, Main action-ID/journal join, restart controller | No live external action or scheduler wiring |
+| 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
 | 3 — one complete Apply workflow | Not started | — |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
@@ -88,6 +88,9 @@ Implemented:
 - The Main protocol accepts a Host `actionId` on click and CAPTCHA dispatch, stores it in the Main journal, rejects a repeated Host action ID for reconciliation, and exposes a `reconcile` query returning `missing`, `reserved`, `dispatched` or `unknown`.
 - The Main broker rechecks the grant origin/purpose and revocation immediately before executing page work; an expired or revoked grant refuses the click before dispatch.
 - `saveCheckpoint` persists task phase, blocked reason and unblock condition. `recoverableActions` lists unknown actions and expired dispatch leases. `ActionController` queries the native journal: missing records release the reservation as failed; recorded journal states leave the action unknown and blocked from retry.
+- `ActionRuntime` claims, executes and settles one action; a thrown dispatch settles unknown and consults the journal before returning.
+- `employment-apply/journal` attaches the Main journal reader to the action service, runs recovery at startup and on a configurable interval, and logs contained recovery failures.
+- The Employment composition mounts the action store and journal adapter once; the real headless boot includes both.
 
 Acceptance evidence:
 
@@ -98,7 +101,7 @@ Acceptance evidence:
 - A stale worker cannot settle after a newer claim; the newer attempt can settle.
 - Unknown outcomes retain the reservation and outbox; reconciliation releases them.
 
-Not implemented yet: mounting the Apply-specific journal reader and scheduler-driven task controller in composition, action tools, automatic machine-sleep recovery, and the full Apply workflow.
+Not implemented yet: scheduler-delivered recovery reports, action tools, and the full Apply workflow. Recovery currently runs at startup and on a timer rather than as a task-controller job.
 
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
@@ -142,7 +145,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 20 files, 218 tests passed across the storage, action, Main broker and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
+Result: 20 files, 220 tests passed across the storage, action, Main broker and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 

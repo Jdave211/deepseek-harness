@@ -66,6 +66,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   pluginManager: 'boot.md',
   applyPolicy: 'tools.md',
   employmentActions: 'tools.md',
+  applyActionJournal: 'tools.md',
   actionCards: 'boot.md',
   pluginRecommendations: 'boot.md',
   pluginMarket: 'boot.md',
@@ -1257,6 +1258,9 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   RemoteConfigSnapshot: 'packages/boot/remote-config/README.md',
   ApplyAutomationSettings: 'standing automation policy is owned by packages/experimental/employment-automation/README.md',
+  JournalReader: 'action journal reader contract is owned by packages/experimental/employment-actions/README.md',
+  RecoveryOutcome: 'action restart recovery result is owned by packages/experimental/employment-actions/README.md',
+  JournalState: 'native journal state is owned by packages/experimental/employment-actions/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',

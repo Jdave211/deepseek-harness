@@ -115,6 +115,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns atomic reservations, budgets, attempts, leases, outbox records and reconciliation for Employment actions.',
   },
   {
+    key: 'applyActionJournal',
+    pkg: 'employment-apply',
+    title: 'Apply action journal',
+    mode: 'service',
+    consumers: ['employment-actions'],
+    note: 'Reads the Electron Main dispatch journal for durable actions so restart recovery can reconcile unknown or expired dispatches.',
+  },
+  {
     key: 'applyPolicy',
     pkg: 'employment-automation',
     title: 'Apply automation policy',

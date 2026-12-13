@@ -415,6 +415,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'applyActionJournal',
+    summary: 'The `applyActionJournal` service.',
+    description: 'The `applyActionJournal` service.',
+    methods: [
+      {
+        signature: 'async state(actionId: string): Promise<JournalState>',
+        description: 'Read one action\'s Main journal state.',
+        parameters: [{ name: 'actionId', description: 'Host action identity.' }],
+        returns: 'the durable Main journal state.',
+      },
+    ],
+  },
+  {
     key: 'applyPolicy',
     summary: 'Current automation policy, provided by the automation plugin.',
     description: 'Current automation policy, provided by the automation plugin.',
@@ -1449,7 +1462,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     key: 'employmentActions',
     summary: 'The `employmentActions` service.',
     description: 'The `employmentActions` service.',
-    methods: [],
+    methods: [
+      {
+        signature: 'attachJournal(reader: JournalReader): () => void',
+        description: 'Attach the native journal reader used for restart recovery.',
+        parameters: [{ name: 'reader', description: 'reads one action\'s native journal state.' }],
+        returns: 'the disposer detaching this reader.',
+      },
+      {
+        signature: 'async recoverAll(): Promise<RecoveryOutcome[]>',
+        description: 'Recover every unknown or expired-dispatched action against the attached journal.',
+        parameters: [],
+        returns: 'one outcome per recoverable action.',
+      },
+    ],
   },
   {
     key: 'environmentOption',
@@ -7355,6 +7381,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActionCardView {\n    readonly proposals: Readonly<Record<string, ActionCardProposal>>;\n    readonly decisions: Readonly<Record<string, ActionCardDecision>>;\n}',
   },
   {
+    name: 'ActionId',
+    declaration: 'export type ActionId = Branded<\'EmploymentActionId\'>;',
+  },
+  {
+    name: 'ActionIntent',
+    declaration: 'export interface ActionIntent {\n    readonly id: ActionId;\n    readonly idempotencyKey: string;\n    readonly kind: ActionKind;\n    readonly state: ActionState;\n    readonly target: ActionTarget;\n    readonly budgetId: string;\n    readonly payloadSha256: string;\n    readonly attachmentSha256s: readonly string[];\n    readonly taskId?: string | undefined;\n    readonly grantRevision?: number | undefined;\n    readonly attemptCount: number;\n    readonly fencingToken: number;\n    readonly leaseOwner?: string | undefined;\n    readonly leaseExpiresAt?: number | undefined;\n    readonly providerId?: string | undefined;\n    readonly receipt?: string | undefined;\n    readonly error?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly revision: number;\n}',
+  },
+  {
+    name: 'ActionKind',
+    declaration: 'export type ActionKind = \'apply_submission\' | \'outbound_send\' | \'account_create\';',
+  },
+  {
+    name: 'ActionState',
+    declaration: 'export type ActionState = \'prepared\' | \'reserved\' | \'dispatched\' | \'confirmed\' | \'failed\' | \'unknown\';',
+  },
+  {
+    name: 'ActionTarget',
+    declaration: 'export interface ActionTarget {\n    readonly roleId?: string | undefined;\n    readonly companyId?: string | undefined;\n    readonly origin?: string | undefined;\n    readonly accountId?: string | undefined;\n    readonly recipient?: string | undefined;\n    readonly threadId?: string | undefined;\n}',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
@@ -9807,6 +9853,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface JobView {\n    readonly id: JobId;\n    readonly kind: string;\n    readonly label: string;\n    readonly owner?: SessionId;\n    readonly outputLimitBytes?: number;\n    readonly status: JobStatus;\n    readonly progress?: string;\n    readonly detail?: string;\n    readonly exitCode?: number;\n    readonly startedAt: number;\n    readonly finishedAt?: number;\n    readonly output: {\n        readonly total: number;\n        readonly earliest: number;\n        readonly spillPaths?: readonly string[];\n    };\n}',
   },
   {
+    name: 'JournalReader',
+    declaration: 'export type JournalReader = (actionId: ActionId) => Promise<JournalState>;',
+  },
+  {
+    name: 'JournalState',
+    declaration: 'export type JournalState = \'missing\' | \'reserved\' | \'dispatched\' | \'unknown\';',
+  },
+  {
     name: 'JsonSchemaNode',
     declaration: 'export interface JsonSchemaNode {\n    type?: JsonSchemaType;\n    oneOf?: JsonSchemaNode[];\n    properties?: Record<string, JsonSchemaNode>;\n    required?: string[];\n    additionalProperties?: boolean;\n    items?: JsonSchemaNode;\n    enum?: JsonSchemaScalar[];\n    const?: JsonSchemaScalar;\n    description?: string;\n    title?: string;\n    default?: JsonValue;\n    examples?: JsonValue;\n}',
   },
@@ -11009,6 +11063,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReconnectShareRequest',
     declaration: 'export interface ReconnectShareRequest {\n    readonly shareId: string;\n}',
+  },
+  {
+    name: 'RecoveryOutcome',
+    declaration: 'export interface RecoveryOutcome {\n    readonly actionId: ActionId;\n    readonly journalState?: JournalState | undefined;\n    readonly resolution: \'failed\' | \'unresolved\' | \'skipped\';\n    readonly intent: ActionIntent;\n}',
   },
   {
     name: 'RecurringScheduleRecord',

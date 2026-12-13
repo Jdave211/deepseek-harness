@@ -9,6 +9,7 @@ export default defineConfig([
   { entry: { index: 'lib/types/index.js' } },
   { entry: { 'store/index': 'lib/types/store/index.js' } },
   { entry: { 'native-client': 'lib/types/native-client.js' } },
+  { entry: { journal: 'lib/types/journal.js' } },
 ].map(build => ({
   ...build,
   outDir: 'lib',

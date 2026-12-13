@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { ActionCore } from '../src/core.ts'
 import { ActionController } from '../src/controller.ts'
+import { ActionRuntime } from '../src/runtime.ts'
 import { actionsDomain } from '../src/domain.ts'
 import type { ReserveActionInput } from '../src/types.ts'
 
@@ -239,5 +240,31 @@ describe('restart controller', () => {
     expect(core.getBudget('weekly')).toMatchObject({ reserved: 1, confirmed: 0 })
     expect(core.getOutbox(missing.intent.id)).toBeUndefined()
     expect(core.getOutbox(recorded.intent.id)?.state).toBe('unknown')
+  })
+})
+
+describe('action runtime', () => {
+  it('claims, dispatches and settles a recorded outcome', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 1)
+    const reserved = await core.reserve(input('runtime'))
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    const runtime = new ActionRuntime(core, async () => ({ outcome: 'confirmed', providerId: 'portal-1', receipt: 'receipt-1' }))
+    const settled = await runtime.run(reserved.intent.id, 'worker-1', 1_000)
+    expect(settled).toMatchObject({ state: 'confirmed', providerId: 'portal-1', receipt: 'receipt-1' })
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 1 })
+    expect(core.getOutbox(reserved.intent.id)).toBeUndefined()
+  })
+
+  it('settles a thrown dispatch unknown and releases only when the journal is missing', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 1)
+    const reserved = await core.reserve(input('runtime-failure'))
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    const runtime = new ActionRuntime(core, async () => { throw new Error('connection closed') }, async () => 'missing')
+    const settled = await runtime.run(reserved.intent.id, 'worker-1', 1_000)
+    expect(settled.state).toBe('failed')
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 0 })
+    expect(core.getOutbox(reserved.intent.id)).toBeUndefined()
   })
 })

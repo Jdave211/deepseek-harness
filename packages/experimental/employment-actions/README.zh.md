@@ -39,7 +39,7 @@ Host 为每个准备执行的申请提交、外联消息或账户创建保留一
 
 `claim` 以单调 fencing token 和租约截止时间开始一次尝试。过期租约可被重新领取并递增 token；旧 worker 的结算会被拒绝。`settle` 记录 `confirmed`、`failed` 或 `unknown`。已确认与失败会释放预留并删除 outbox 记录；未知结果保留两者。`reconcile` 依据提供方证据把未知动作转为已确认或失败。已确认结果必须提供提供方身份或回执。
 
-`saveCheckpoint` 持久化任务阶段、阻塞原因与解除条件。`recoverableActions` 列出未知动作与租约过期的派发。`ActionController` 为每个可恢复动作查询原生日志：缺失记录会把预留释放为失败，任何已记录状态都会让动作保持存疑。`resolveWithJournal` 对单个动作执行同一判断。
+`ActionRuntime` 领取一个动作、执行原生派发并结算报告的结果；派发抛错会结算为未知并查询日志。`saveCheckpoint` 持久化任务阶段、阻塞原因与解除条件。`recoverableActions` 列出未知动作与租约过期的派发。`ActionController` 为每个可恢复动作查询原生日志：缺失记录会把预留释放为失败，任何已记录状态都会让动作保持存疑。`resolveWithJournal` 对单个动作执行同一判断。
 
 存储层提供 `applyMutation`：SQLite 使用 `BEGIN IMMEDIATE`，JSON 单文档布局在一次文档重写失败时回滚，JSON 按记录布局拒绝该能力，而不是执行部分写入。
 
@@ -68,7 +68,7 @@ Host 为每个准备执行的申请提交、外联消息或账户创建保留一
 - 动作域是单进程状态。Host 与 Electron Main 交换动作 ID，但本包不声称跨进程原子性。
 - 已确认结果需要提供方证据，但把证据绑定到确切载荷字节属于 Phase 3 流程的职责。
 - 预算上限由调用方提供，可为 `null` 表示申请数量不设上限；从设置推导每周窗口与每次运行上限仍由消费者负责。
-- 重启控制器接受日志读取器，但组合层尚未挂载 Apply 专用读取器或由调度驱动的任务控制器。
+- 重启控制器接受日志读取器；Employment 组合会挂载 Apply 日志，并在启动时及定时运行恢复。调度投递的恢复报告与首个完整 Apply 流程仍待实现。
 - 已预留动作的取消与后续重新调度尚未实现。
 
 <a id="dev-note"></a>

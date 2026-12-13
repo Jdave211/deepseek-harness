@@ -13200,6 +13200,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-sidebar-browser':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-browser
+      '@deepseek-ai/dsh-employment-actions':
+        specifier: workspace:*
+        version: link:../employment-actions
       '@deepseek-ai/dsh-employment-automation':
         specifier: workspace:*
         version: link:../employment-automation

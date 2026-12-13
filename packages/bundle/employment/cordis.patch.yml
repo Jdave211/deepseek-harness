@@ -20,6 +20,10 @@
 - insert:
     - id: employment-actions-store
       name: '@deepseek-ai/dsh-employment-actions'
+    - id: employment-apply-journal
+      name: '@deepseek-ai/dsh-employment-apply/journal'
+      config:
+        recoveryIntervalMs: 60000
 - insert:
     - id: employment-interview-store
       name: '@deepseek-ai/dsh-employment-interview/store'

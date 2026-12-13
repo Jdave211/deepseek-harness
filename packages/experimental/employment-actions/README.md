@@ -39,7 +39,7 @@ The `employment_actions` domain stores intents, attempts, budgets, outbox record
 
 `claim` starts an attempt with a monotonic fencing token and a lease deadline. An expired lease can be reclaimed, which increments the token; settlement from the older worker is refused. `settle` records `confirmed`, `failed` or `unknown`. Confirmed and failed release the reservation and remove the outbox record; unknown keeps both. `reconcile` turns an unknown action into a confirmed or failed outcome with provider evidence. Confirmed outcomes require a provider identity or receipt.
 
-`saveCheckpoint` persists the task phase, blocked reason and unblock condition. `recoverableActions` lists unknown actions and dispatch leases that expired. `ActionController` queries the native journal for each recoverable action: a missing record releases the reservation as failed; any recorded journal state keeps the action in doubt. `resolveWithJournal` performs the same decision for one action.
+`ActionRuntime` claims one action, runs the native dispatch and settles the reported outcome; a thrown dispatch settles unknown and consults the journal. `saveCheckpoint` persists the task phase, blocked reason and unblock condition. `recoverableActions` lists unknown actions and dispatch leases that expired. `ActionController` queries the native journal for each recoverable action: a missing record releases the reservation as failed; any recorded journal state keeps the action in doubt. `resolveWithJournal` performs the same decision for one action.
 
 The storage seam supplies `applyMutation`: SQLite uses `BEGIN IMMEDIATE`, the JSON single-document layout rewrites one document with rollback on failure, and the JSON per-record layout rejects the feature as unsupported rather than applying partial writes.
 
@@ -68,7 +68,7 @@ None; this package assembles no model request.
 - The action domain is single-process state. Host and Electron Main exchange an action ID, but this package does not claim cross-process atomicity.
 - A confirmed outcome requires provider evidence, but binding that evidence to the exact payload bytes is the Phase 3 workflow's responsibility.
 - Budget limits are caller-supplied and may be `null` for uncapped application counts; deriving weekly windows and per-run caps from settings remains a consumer responsibility.
-- The restart controller accepts a journal reader, but the composition does not yet mount the apply-specific reader or a scheduler-driven task controller.
+- The restart controller accepts a journal reader; the Employment composition attaches the Apply journal and runs recovery at startup and on a timer. A scheduler-delivered recovery report and the first full Apply workflow are still pending.
 - Cancellation of a reserved action and follow-up rescheduling are not implemented yet.
 
 <a id="dev-note"></a>

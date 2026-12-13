@@ -413,6 +413,7 @@
       "@deepseek-ai/dsh-employment-apply/client": ["./packages/experimental/employment-apply/src/client/index.ts"],
       "@deepseek-ai/dsh-employment-apply/types": ["./packages/experimental/employment-apply/src/types.ts"],
       "@deepseek-ai/dsh-employment-apply/native-client": ["./packages/experimental/employment-apply/src/native-client.ts"],
+      "@deepseek-ai/dsh-employment-apply/journal": ["./packages/experimental/employment-apply/src/journal.ts"],
       "@deepseek-ai/dsh-employment-automation/client": ["./packages/experimental/employment-automation/src/client/index.ts"],
       "@deepseek-ai/dsh-employment-automation/policy": ["./packages/experimental/employment-automation/src/policy.ts"],
       "@deepseek-ai/dsh-client-ui-employment": ["./packages/client/ui-employment/src"],

@@ -49,7 +49,7 @@ function policyConfig(rows: Row[]): Policy.Config {
 
 it('mounts shared stores once at composition level', () => {
   const rows = compositionRows()
-  for (const id of ['employment-apply-store', 'employment-memory-store', 'employment-actions-store', 'employment-interview-store']) {
+  for (const id of ['employment-apply-store', 'employment-memory-store', 'employment-actions-store', 'employment-apply-journal', 'employment-interview-store']) {
     expect(rows.filter(row => row.id === id)).toHaveLength(1)
   }
   expect(rows.find(row => row.id === 'employment-interview-store')?.name)

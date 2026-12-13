@@ -730,6 +730,23 @@ The full presentation field docs live in [`packages/core/tools/src/presentation.
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxapplyactionjournal--applyactionjournal"></a>
+
+### `ctx.applyActionJournal` — `ApplyActionJournal`
+
+The `applyActionJournal` service.
+
+```ts cordis-catalog
+/**
+ * Read one action's Main journal state.
+ * @param actionId - Host action identity.
+ * @returns the durable Main journal state.
+ */
+async state(actionId: string): Promise<JournalState>
+```
+
+Source: [`packages/experimental/employment-apply/src/journal.ts`](../../packages/experimental/employment-apply/src/journal.ts)
+
 <a id="ctxapplypolicy--applypolicy"></a>
 
 ### `ctx.applyPolicy` — `ApplyPolicy`
@@ -751,6 +768,21 @@ Source: [`packages/experimental/employment-automation/src/policy.ts`](../../pack
 ### `ctx.employmentActions` — `EmploymentActions`
 
 The `employmentActions` service.
+
+```ts cordis-catalog
+/**
+ * Attach the native journal reader used for restart recovery.
+ * @param reader - reads one action's native journal state.
+ * @returns the disposer detaching this reader.
+ */
+attachJournal(reader: JournalReader): () => void
+
+/**
+ * Recover every unknown or expired-dispatched action against the attached journal.
+ * @returns one outcome per recoverable action.
+ */
+async recoverAll(): Promise<RecoveryOutcome[]>
+```
 
 Source: [`packages/experimental/employment-actions/src/index.ts`](../../packages/experimental/employment-actions/src/index.ts)
 

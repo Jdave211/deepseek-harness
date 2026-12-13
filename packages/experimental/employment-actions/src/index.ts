@@ -11,6 +11,7 @@
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { ActionCore } from './core.ts'
+import { ActionController, type JournalReader, type RecoveryOutcome } from './controller.ts'
 import { actionsDomain } from './domain.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -26,6 +27,7 @@ export class EmploymentActions extends Service {
 
   private domain: Domain<typeof actionsDomain> | undefined
   private instance: ActionCore | undefined
+  private journal: JournalReader | undefined
 
   /** @param ctx - Host services carrying the storage domain facility. */
   constructor(ctx: Context) {
@@ -45,6 +47,26 @@ export class EmploymentActions extends Service {
     return this.instance
   }
 
+  /**
+   * Attach the native journal reader used for restart recovery.
+   * @param reader - reads one action's native journal state.
+   * @returns the disposer detaching this reader.
+   */
+  attachJournal(reader: JournalReader): () => void {
+    if (this.journal !== undefined) throw new Error('employment-actions: a journal reader is already attached')
+    this.journal = reader
+    return () => { if (this.journal === reader) this.journal = undefined }
+  }
+
+  /**
+   * Recover every unknown or expired-dispatched action against the attached journal.
+   * @returns one outcome per recoverable action.
+   */
+  async recoverAll(): Promise<RecoveryOutcome[]> {
+    if (this.journal === undefined) throw new Error('employment-actions: no journal reader is attached')
+    return await new ActionController(this.core, this.journal).recoverAll()
+  }
+
   /** The open domain, for diagnostics and migration readers. */
   get storage(): Domain<typeof actionsDomain> {
     if (this.domain === undefined) throw new Error('employment-actions: the store is not open yet')
@@ -55,5 +77,6 @@ export class EmploymentActions extends Service {
 export default EmploymentActions
 export { ActionCore } from './core.ts'
 export { ActionController, type JournalReader, type RecoveryOutcome } from './controller.ts'
+export { ActionRuntime, type ActionExecutor, type DispatchResult } from './runtime.ts'
 export { actionsDomain, attemptKey } from './domain.ts'
 export type * from './types.ts'

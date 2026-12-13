@@ -34,6 +34,10 @@
     "./remote": {
       "types": "./lib/typert.remote-client.d.ts",
       "default": "./lib/typert.remote-client.js"
+    },
+    "./journal": {
+      "types": "./lib/types/journal.d.ts",
+      "default": "./lib/journal.js"
     }
   },
   "dependencies": {
@@ -42,6 +46,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-employment-actions": "workspace:*",
     "@deepseek-ai/dsh-employment-automation": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-storage-domain": "workspace:*",
@@ -52,6 +57,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-client-ui-sidebar-browser": "workspace:*",
+    "@deepseek-ai/dsh-employment-actions": "workspace:*",
     "@deepseek-ai/dsh-employment-automation": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-storage": "workspace:*",
@@ -66,6 +72,7 @@
     "lib/index.js",
     "lib/store/index.js",
     "cordis.patch.yml",
+    "lib/journal.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
