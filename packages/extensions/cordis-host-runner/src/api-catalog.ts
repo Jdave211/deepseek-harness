@@ -9858,7 +9858,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'JournalState',
-    declaration: 'export type JournalState = \'missing\' | \'reserved\' | \'dispatched\' | \'unknown\';',
+    declaration: 'export type JournalState = \'missing\' | \'reserved\' | \'dispatched\' | \'unknown\' | \'cancelled\';',
   },
   {
     name: 'JsonSchemaNode',
