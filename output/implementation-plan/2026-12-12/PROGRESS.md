@@ -9,7 +9,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
 | 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
-| 3 — one complete Apply workflow | Not started | — |
+| 3 — one complete Apply workflow | Planned: four slices in the implementation plan | — |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
 | 6 — realtime Interview | Not started | — |
@@ -163,7 +163,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 23 files, 230 tests passed across the storage, action, Main broker and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
+Result: 23 files, 230 tests passed across the storage, action, Main broker and Employment suites. Passing: `tsc -b tsconfig.host.json`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, targeted `oxlint`, and `verify-cordis-catalog` after regenerating the `JournalState` entry. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”. `verify-config-catalog` is stale only from concurrent `employment-resume` and Office-tool configuration, so its regenerated diff was left unstaged.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 
@@ -171,7 +171,7 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 ## Remaining work and resume point
 
-Next actionable step: Phase 3 — add action tools and connect one verified Apply workflow through the browser broker, action store and Main journal. Phase 2's local coordination, restart recovery and task-local blockers are complete.
+Next actionable step: Phase 3 slice 3.1 — exact role identity and JD snapshots in `employment-apply`/`apply_jobs`, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Phase 2's local coordination, failure gate, restart recovery and task-local blockers are complete.
 
 Known limitations recorded now:
 

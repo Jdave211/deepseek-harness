@@ -92,6 +92,63 @@ Bind each resume to the confirmed fact snapshot and exact JD. Preserve current s
 
 Acceptance: controlled portal flow covers discovery, exact role selection, account access, resume generation, asynchronous upload, parser corrections, saved draft, submission and matching receipt. Run expiry, changed JD/fact, duplicate role aliases, wrong attachment, rejected challenge and lost response variants. Completion follows the receipt and saved form state, not a button click or model assertion.
 
+#### Slice 3.1 — exact role identity and JD evidence
+
+Owners: `employment-apply` postings/domain, `apply_jobs`, and role/company links in `employment-memory`.
+
+- Extend a posting with canonical company/role IDs, portal tenant, requisition, canonical URL, URL aliases, freshness/deadline, and one JD snapshot per observed version: primary-source URL, fetched bytes hash, capture time and page title. Save requires a primary-source URL; an aggregator page is lead evidence, not the canonical JD.
+- Alias resolution is deterministic: same tenant + requisition or canonical URL merges into one posting, while distinct requisitions stay distinct. Re-saving a changed JD appends a snapshot instead of overwriting; prior fit results and drafts become stale.
+- An unreachable or blocked source records `coverage: incomplete` with its reason. It never becomes "no open roles", and the model receives the missing coverage explicitly.
+- Extend the `employment_apply` domain with a readable version-1 predecessor (or a successor version plus migration) rather than repurposing existing field meanings. A version-1 fixture must reopen unchanged.
+- Acceptance: two URL aliases resolve to one posting; a changed JD appends a snapshot and stales dependent artifacts; a failed source fetch produces incomplete coverage with zero fabricated postings.
+
+#### Slice 3.2 — fit evidence and resume binding
+
+Owners: `employment-apply` fit records, `employment-resume` artifact manifests, and the existing tailoring/verification tools.
+
+- Add a fit record bound to the exact role, JD snapshot hash, candidate fact snapshot revision and rubric version. Criteria and verdicts carry evidence references to admitted facts and JD spans; model prose alone is not evidence.
+- `resume_tailor` and `resume_verify` record the source fact revisions, role ID and JD hash in the artifact manifest. A generated artifact without that manifest is not upload-ready.
+- Refuse an artifact whose bound fact revision, JD hash or role differs from the current draft. Keep the existing quote, glyph, page, extraction and raster checks; add a claim-to-source check that rejects generated sentences with no admitted source paragraph.
+- After upload, read the portal-parsed fields and store their normalized hash, so the submission can prove the portal received the same bytes named in the manifest.
+- Acceptance: a corrected fact invalidates the old fit and resume; a changed JD invalidates both; a mismatched artifact hash is refused before upload; parsed fields after upload match the bound artifact.
+
+#### Slice 3.3 — account access and saved form draft
+
+Owners: Electron Main broker/vault, `employment-apply` draft state, and `employment-actions` task checkpoints.
+
+- Model account state per tenant: unknown, existing with a credential reference, created this run, or needs user action. Probe for an existing account before creating one; correlate verification messages through a read-only connector; keep generated passwords and recovery secrets broker-side.
+- Persist a form checkpoint per role and attempt: field inventory, normalized value hash, answer IDs and revisions, bound resume artifact, JD snapshot hash and form revision. Resuming requires every one of those to match; otherwise the draft is stale and must be rebuilt rather than silently refilled.
+- Add a draft tool path that opens or navigates the owned visible tab, snapshots fields, fills saved answers, uploads the bound resume and records unanswered questions as task-local blockers. It performs no submission. Every browser operation still reserves and dispatches through the action ledger.
+- Acceptance: a draft survives a restart and resumes only with matching JD, form and artifact revisions; an unknown question blocks only its task; a grant revoked mid-form refuses the next fill without affecting the saved draft.
+
+#### Slice 3.4 — verified submission and receipt
+
+Owners: `employment-actions` intents/outcomes, the Main broker click path and `employment-apply` application records.
+
+- Build a submission manifest before dispatch: candidate, account, tenant, role, JD snapshot hash, fit revision, resume artifact hash, answer set revisions, form revision and hash, policy/grant revision and idempotency key. Missing or stale members refuse submission.
+- Reserve and claim the action, then dispatch the Main click with its action ID. Capture post-click evidence: final URL, accessible page text or confirmation region, receipt identifier, and a screenshot hash. Store the receipt with the manifest ID.
+- Mark the application `submitted` only when saved form state and receipt evidence agree with the manifest. A click alone stays `dispatched`; a lost response is `unknown` and is reconciled against Main and the portal before any retry. Model claims never complete an application.
+- Acceptance gate, using a loopback fake portal, the real Main broker, persisted vault, real action domain and a storage restart:
+
+| Scenario | Required evidence |
+| --- | --- |
+| Discovery to receipt | one application `submitted`; receipt and artifact hashes match the manifest |
+| Grant expired before submit | refused before page effect; intent failed; no receipt |
+| JD changed after draft | submission refused as stale; no click |
+| Fact corrected after resume | fit and resume stale; regenerate before retry |
+| Duplicate role aliases | one posting, one submission, one receipt |
+| Wrong attachment or hash | upload refused; zero page effect |
+| Rejected challenge | attempt recorded; action failed; no submission |
+| Lost response after click | action `unknown`; no automatic retry; reconcile with portal evidence |
+| Crash after acceptance, before Host record | restart keeps the uncertainty and never submits twice |
+| Restart mid-draft | resume only with matching form/JD/artifact revisions |
+
+#### Sequencing and gates
+
+Land one slice per PR, in order, each with domain unit tests and its loopback flow. Every slice that changes a model-visible tool schema or denial text updates the keyless recorded-session fixtures (`tool-schemas.expected.json`, system prompt) in the same PR, plus the Apply policy manifest, config/API catalogs and bilingual package docs. Each PR runs the focused Employment and storage suites, `tsc -b tsconfig.host.json`, `doc-sync` for touched docs, and the catalogs; `build:artifacts` plus `build:check` remains required once the concurrent client-face breakage clears.
+
+Explicitly deferred from Phase 3: monetary CAPTCHA spending policy, broader cross-account concurrency, a fallback execution provider, claim-preserving rewriting or original-layout editing, and live-portal validation. Fixture success is not live-account or live-portal evidence.
+
 ### Phase 4 — Outbound on the same main memory
 
 Diagram: the same `main` box, `mode = Outbound`, main `tools`, `events`, `verify`.
