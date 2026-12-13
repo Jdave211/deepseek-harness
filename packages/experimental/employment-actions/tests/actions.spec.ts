@@ -202,16 +202,22 @@ describe('restart recovery', () => {
 
     const second = await open(pool)
     expect(second.core.getCheckpoint('task-1')).toMatchObject({ phase: 'submit', state: 'blocked', revision: 1 })
-    expect(second.core.recoverableActions()).toEqual([expect.objectContaining({ id: reserved.intent.id, state: 'unknown' })])
+    const recoverable = second.core.recoverableActions()
+    expect(recoverable).toHaveLength(1)
+    expect(recoverable[0]).toMatchObject({ id: reserved.intent.id, state: 'unknown' })
     await expect(second.core.claim({ actionId: reserved.intent.id, owner: 'host-2', leaseMs: 1_000 })).rejects.toThrow(/not claimable/)
-    expect(await second.core.resolveWithJournal(reserved.intent.id, 'reserved')).toMatchObject({
-      kind: 'unresolved', journalState: 'reserved', intent: expect.objectContaining({ state: 'unknown' }),
-    })
-    expect(await second.core.resolveWithJournal(reserved.intent.id, 'missing')).toMatchObject({
-      kind: 'unresolved', journalState: 'missing', intent: expect.objectContaining({ state: 'unknown' }),
-    })
+    const journalReserved = await second.core.resolveWithJournal(reserved.intent.id, 'reserved')
+    expect(journalReserved).toMatchObject({ kind: 'unresolved', journalState: 'reserved' })
+    if (journalReserved.kind !== 'unresolved') throw new Error('reserved journal state resolved unexpectedly')
+    expect(journalReserved.intent.state).toBe('unknown')
+    const journalMissing = await second.core.resolveWithJournal(reserved.intent.id, 'missing')
+    expect(journalMissing).toMatchObject({ kind: 'unresolved', journalState: 'missing' })
+    if (journalMissing.kind !== 'unresolved') throw new Error('missing journal state resolved unexpectedly')
+    expect(journalMissing.intent.state).toBe('unknown')
     const resolved = await second.core.resolveWithJournal(reserved.intent.id, 'cancelled')
-    expect(resolved).toMatchObject({ kind: 'resolved', intent: expect.objectContaining({ state: 'failed' }) })
+    expect(resolved).toMatchObject({ kind: 'resolved' })
+    if (resolved.kind !== 'resolved') throw new Error('cancelled journal state stayed unresolved')
+    expect(resolved.intent.state).toBe('failed')
     expect(second.core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 0 })
     expect(second.core.getOutbox(reserved.intent.id)).toBeUndefined()
   })

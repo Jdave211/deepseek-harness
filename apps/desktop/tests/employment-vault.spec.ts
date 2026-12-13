@@ -103,7 +103,7 @@ it('cancels an undispatched Host action and rejects a delayed dispatch', () => {
   expect(vault.cancelUndispatched('reserved-action')).toBe('cancelled')
   expect(vault.journalState('reserved-action')).toBe('cancelled')
   expect(vault.state().grants[0]?.usedActions).toBe(0)
-  expect(() => vault.settle(reservedJournal, 'dispatched')).toThrow('APPLY_ACTION_CANCELLED')
+  expect(() => { vault.settle(reservedJournal, 'dispatched') }).toThrow('APPLY_ACTION_CANCELLED')
   const dispatchedJournal = vault.reserve(grant.origin, 'apply', 'dispatched-operation', 'dispatched-action')
   vault.settle(dispatchedJournal, 'dispatched')
   expect(vault.cancelUndispatched('dispatched-action')).toBe('dispatched')

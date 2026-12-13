@@ -63,7 +63,7 @@ describe('json backend specifics', () => {
     const root = await freshRoot()
     const backend = new JsonStorageBackend(root)
     const unit = await backend.kv.open({ name: 'shape', version: 1, tables: ['t'], hasGlobal: false, layout: 'per-record' })
-    expect(unit.applyMutation).toBeUndefined()
+    expect(Object.hasOwn(unit, 'applyMutation')).toBe(false)
     await backend.close()
   })
 
