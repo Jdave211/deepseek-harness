@@ -11,14 +11,16 @@
 
 import z from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import type { ApplyAnswer, ApplyApplication, ApplyDiscovery, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyJdSnapshot, ApplyPosting, ApplyReceipt, ApplyUpload } from './types.ts'
+import type { ApplyAccount, ApplyAnswer, ApplyApplication, ApplyDiscovery, ApplyDraft, ApplyDraftField, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyJdSnapshot, ApplyPosting, ApplyReceipt, ApplyUpload } from './types.ts'
 
 export type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyAnswerScope, ApplyApplication, ApplyApplicationInput,
   ApplyApplicationPatch, ApplyApplicationStatus, ApplyCoverage, ApplyCoverageOutcome, ApplyDiscovery,
   ApplyDiscoveryInput, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyFitInput, ApplyFitStaleness,
   ApplyFitVerdict, ApplyJdInput, ApplyJdSnapshot, ApplyPosting, ApplyPostingInput, ApplyPostingPatch,
-  ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage, ApplyUpload, ApplyUploadInput,
+  ApplyAccount, ApplyAccountInput, ApplyAccountState, ApplyDraft, ApplyDraftField, ApplyDraftInput,
+  ApplyDraftResumeRequest, ApplyDraftStatus, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
+  ApplyUpload, ApplyUploadInput,
 } from './types.ts'
 
 /** A question no saved answer covered, kept until the bank learns it. */
@@ -122,6 +124,47 @@ const fitSchema: z.ZodType<ApplyFit> = z.object({
   createdAt: z.number().int().nonnegative(),
 }).strict()
 
+const accountSchema: z.ZodType<ApplyAccount> = z.object({
+  id: z.string().min(1),
+  origin: z.string().min(1),
+  state: z.enum(['unknown', 'existing', 'created', 'needs_user']),
+  credentialRef: z.string().min(1).optional(),
+  verificationRef: z.string().min(1).optional(),
+  reason: z.string().min(1).optional(),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
+const draftFieldSchema: z.ZodType<ApplyDraftField> = z.object({
+  selector: z.string().min(1),
+  name: z.string().min(1).optional(),
+  type: z.string().min(1),
+  valueSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+}).strict()
+
+const draftSchema: z.ZodType<ApplyDraft> = z.object({
+  id: z.string().min(1),
+  postingId: z.string().min(1),
+  roleId: z.string().min(1).optional(),
+  accountId: z.string().min(1).optional(),
+  origin: z.string().min(1),
+  url: z.string().min(1),
+  jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  resumeArtifactId: z.string().min(1).optional(),
+  resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+  factRevisions: z.array(factRevisionSchema),
+  answerIds: z.array(z.string().min(1)),
+  fields: z.array(draftFieldSchema),
+  fieldsSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  formRevision: z.number().int().positive(),
+  status: z.enum(['draft', 'blocked']),
+  unanswered: z.array(z.string().min(1)),
+  blocker: z.string().min(1).optional(),
+  unblockCondition: z.string().min(1).optional(),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
 const uploadSchema: z.ZodType<ApplyUpload> = z.object({
   id: z.string().min(1),
   postingId: z.string().min(1),
@@ -147,8 +190,8 @@ const discoverySchema: z.ZodType<ApplyDiscovery> = z.object({
 /** The application state Apply owns across restarts. */
 export const applyDomain = defineDomain({
   name: 'employment_apply',
-  version: 4,
-  compatibleVersions: [1, 2, 3],
+  version: 5,
+  compatibleVersions: [1, 2, 3, 4],
   tables: {
     answers: domainTable<string, ApplyAnswer>(answerSchema),
     applications: domainTable<string, ApplyApplication>(applicationSchema),
@@ -156,5 +199,7 @@ export const applyDomain = defineDomain({
     discoveries: domainTable<string, ApplyDiscovery>(discoverySchema),
     fits: domainTable<string, ApplyFit>(fitSchema),
     uploads: domainTable<string, ApplyUpload>(uploadSchema),
+    accounts: domainTable<string, ApplyAccount>(accountSchema),
+    drafts: domainTable<string, ApplyDraft>(draftSchema),
   },
 })

@@ -8,6 +8,7 @@ import type {
   ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyCoverage, ApplyDiscovery,
   ApplyDiscoveryInput, ApplyFit, ApplyFitInput, ApplyFitStaleness, ApplyPosting, ApplyPostingInput,
   ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyUpload, ApplyUploadInput,
+  ApplyAccount, ApplyAccountInput, ApplyDraft, ApplyDraftInput, ApplyDraftResumeRequest,
 } from './domain.ts'
 import { applyDomain } from './domain.ts'
 
@@ -17,7 +18,8 @@ export type {
   ApplyCoverageOutcome, ApplyDiscovery, ApplyDiscoveryInput, ApplyFactRevision, ApplyFit, ApplyFitCriterion,
   ApplyFitInput, ApplyFitStaleness, ApplyFitVerdict, ApplyJdInput, ApplyJdSnapshot, ApplyPosting,
   ApplyPostingInput, ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
-  ApplyUpload, ApplyUploadInput,
+  ApplyUpload, ApplyUploadInput, ApplyAccount, ApplyAccountInput, ApplyAccountState, ApplyDraft,
+  ApplyDraftField, ApplyDraftInput, ApplyDraftResumeRequest, ApplyDraftStatus,
 } from './domain.ts'
 
 /** Running limits the automation policy supplies; absent limits leave the store uncapped. */
@@ -717,6 +719,187 @@ export class ApplyCore {
       .map(([, upload]) => upload)
       .filter(upload => postingId === undefined || upload.postingId === postingId)
       .sort((left, right) => right.at - left.at || right.id.localeCompare(left.id))
+  }
+
+  /**
+   * Save the known account state for one exact portal tenant.
+   *
+   * One record exists per origin; a later observation updates it instead of
+   * producing a second tenant row. A `needs_user` state requires a reason, and
+   * credential values never enter this record.
+   * @param input - tenant origin, state and optional references.
+   * @returns the durable account record.
+   * @throws when the origin is not HTTP(S) or a user-action state has no reason.
+   */
+  async saveAccount(input: ApplyAccountInput): Promise<ApplyAccount> {
+    const origin = originOf(input.origin)
+    if (input.state === 'needs_user' && (input.reason === undefined || input.reason.trim() === '')) {
+      throw new Error('needs_user account state requires a reason')
+    }
+    const now = Date.now()
+    const existing = this.accountFor(origin)
+    const account: ApplyAccount = {
+      id: existing?.id ?? `account-${String(now)}-${String(++this.sequence)}`,
+      origin,
+      state: input.state,
+      ...input.credentialRef === undefined ? {} : { credentialRef: input.credentialRef },
+      ...input.verificationRef === undefined ? {} : { verificationRef: input.verificationRef },
+      ...input.reason === undefined ? {} : { reason: input.reason },
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+    await this.domain.table('accounts').put(account.id, account)
+    return account
+  }
+
+  /**
+   * Read the account record for one tenant.
+   * @param origin - exact portal origin.
+   * @returns the account, or undefined when never recorded.
+   */
+  accountFor(origin: string): ApplyAccount | undefined {
+    const tenant = originOf(origin)
+    return [...this.domain.table('accounts').entries()]
+      .map(([, account]) => account)
+      .find(account => account.origin === tenant)
+  }
+
+  /**
+   * List account records.
+   * @returns accounts newest first.
+   */
+  listAccounts(): ApplyAccount[] {
+    return [...this.domain.table('accounts').entries()]
+      .map(([, account]) => account)
+      .sort((left, right) => right.updatedAt - left.updatedAt)
+  }
+
+  /**
+   * Save or replace the current form draft for one posting.
+   *
+   * The draft binds the posting's current JD capture, the resume artifact and
+   * fact revisions, the answer IDs used and a hash of the normalized fields.
+   * Saving again increments the form revision, so an older resume request is
+   * refused rather than silently refilling a different form.
+   * @param input - posting, JD, fields, answers and optional blockers.
+   * @returns the durable draft.
+   * @throws when the posting, JD binding, fields, resume or blockers are invalid.
+   */
+  async saveDraft(input: ApplyDraftInput): Promise<ApplyDraft> {
+    const posting = this.domain.table('postings').get(input.postingId)
+    if (posting === undefined) throw new Error(`unknown posting ${input.postingId}`)
+    const currentJd = posting.jdSnapshots.at(-1)?.sha256
+    if (currentJd === undefined) throw new Error('draft requires a captured JD for this posting')
+    if (currentJd !== input.jdSha256) throw new Error('draft JD hash does not match the posting\'s current JD snapshot')
+    if (originOf(input.origin) !== originOf(posting.origin)) throw new Error('draft origin does not match the posting tenant')
+    if ((input.resumeArtifactId === undefined) !== (input.resumeSha256 === undefined)) {
+      throw new Error('draft resume binding requires both the artifact id and sha256')
+    }
+    const factRevisions = [...input.factRevisions ?? []]
+    const boundFacts = new Set<string>()
+    for (const revision of factRevisions) {
+      if (revision.factId.trim() === '' || !Number.isInteger(revision.version) || revision.version < 1) {
+        throw new Error('draft fact revisions require a fact ID and positive version')
+      }
+      if (boundFacts.has(revision.factId)) throw new Error(`draft repeats fact ${revision.factId}`)
+      boundFacts.add(revision.factId)
+    }
+    const fields = (input.fields ?? []).map(field => ({
+      selector: field.selector.trim(),
+      ...field.name === undefined ? {} : { name: field.name.trim() },
+      type: field.type.trim(),
+      ...field.valueSha256 === undefined ? {} : { valueSha256: field.valueSha256 },
+    }))
+    if (fields.some(field => field.selector === '' || field.type === '')) throw new Error('draft fields require a selector and type')
+    if (new Set(fields.map(field => field.selector)).size !== fields.length) throw new Error('draft fields repeat a selector')
+    const unanswered = [...new Set((input.unanswered ?? []).map(question => question.trim()).filter(question => question !== ''))]
+    if (unanswered.length === 0 && input.blocker !== undefined) throw new Error('a blocker requires at least one unanswered question')
+    const now = Date.now()
+    const existing = this.draftsFor(input.postingId)[0]
+    const fieldsSha256 = createHash('sha256').update(JSON.stringify([...fields]
+      .sort((left, right) => left.selector.localeCompare(right.selector)))).digest('hex')
+    const draft: ApplyDraft = {
+      id: existing?.id ?? `draft-${String(now)}-${String(++this.sequence)}`,
+      postingId: input.postingId,
+      ...input.roleId === undefined ? {} : { roleId: input.roleId },
+      ...input.accountId === undefined ? {} : { accountId: input.accountId },
+      origin: posting.origin,
+      url: input.url,
+      jdSha256: input.jdSha256,
+      ...input.resumeArtifactId === undefined ? {} : { resumeArtifactId: input.resumeArtifactId },
+      ...input.resumeSha256 === undefined ? {} : { resumeSha256: input.resumeSha256 },
+      factRevisions,
+      answerIds: [...new Set(input.answerIds ?? [])],
+      fields,
+      fieldsSha256,
+      formRevision: (existing?.formRevision ?? 0) + 1,
+      status: unanswered.length === 0 ? 'draft' : 'blocked',
+      unanswered,
+      ...input.blocker === undefined ? {} : { blocker: input.blocker },
+      ...input.unblockCondition === undefined ? {} : { unblockCondition: input.unblockCondition },
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+    await this.domain.table('drafts').put(draft.id, draft)
+    return draft
+  }
+
+  /**
+   * Read one draft.
+   * @param id - draft identity.
+   * @returns the draft, or undefined when absent.
+   */
+  getDraft(id: string): ApplyDraft | undefined {
+    return this.domain.table('drafts').get(id)
+  }
+
+  /**
+   * List drafts for one posting, newest first.
+   * @param postingId - optional exact posting filter.
+   * @returns matching drafts.
+   */
+  draftsFor(postingId?: string): ApplyDraft[] {
+    return [...this.domain.table('drafts').entries()]
+      .map(([, draft]) => draft)
+      .filter(draft => postingId === undefined || draft.postingId === postingId)
+      .sort((left, right) => right.updatedAt - left.updatedAt || right.id.localeCompare(left.id))
+  }
+
+  /**
+   * Return a saved draft only when the caller presents the current revisions.
+   * @param id - draft identity.
+   * @param request - form revision, JD hash and optional resume hash.
+   * @returns the draft to refill.
+   * @throws when the draft is missing, blocked, stale or the revisions differ.
+   */
+  resumeDraft(id: string, request: ApplyDraftResumeRequest): ApplyDraft {
+    const draft = this.getDraft(id)
+    if (draft === undefined) throw new Error(`unknown draft ${id}`)
+    if (draft.status === 'blocked') throw new Error(draft.blocker ?? `draft is blocked by ${String(draft.unanswered.length)} unanswered question(s)`)
+    const posting = this.domain.table('postings').get(draft.postingId)
+    const currentJd = posting?.jdSnapshots.at(-1)?.sha256
+    if (currentJd === undefined || currentJd !== draft.jdSha256 || request.jdSha256 !== draft.jdSha256) {
+      throw new Error('the posting JD changed since this draft was saved; rebuild the draft')
+    }
+    if (request.formRevision !== draft.formRevision) throw new Error('the form revision changed since this draft was saved')
+    if (request.resumeSha256 !== undefined && request.resumeSha256 !== draft.resumeSha256) {
+      throw new Error('the resume artifact changed since this draft was saved')
+    }
+    return draft
+  }
+
+  /**
+   * Compare a draft's JD binding with the posting's current capture.
+   * @param draft - draft record.
+   * @returns whether the JD changed, with the posting named.
+   */
+  draftStaleness(draft: ApplyDraft): ApplyFitStaleness {
+    const posting = this.domain.table('postings').get(draft.postingId)
+    if (posting === undefined) return { stale: true, reasons: [`posting ${draft.postingId} is missing`] }
+    const current = posting.jdSnapshots.at(-1)?.sha256
+    if (current === undefined) return { stale: true, reasons: [`posting ${draft.postingId} has no JD capture`] }
+    if (current !== draft.jdSha256) return { stale: true, reasons: [`posting ${draft.postingId} JD moved from ${draft.jdSha256} to ${current}`] }
+    return { stale: false, reasons: [] }
   }
 
   /**

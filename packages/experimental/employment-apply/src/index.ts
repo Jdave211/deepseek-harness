@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { ApplyFit, ApplyFitStaleness } from './domain.ts'
+import type { ApplyDraft, ApplyFit, ApplyFitStaleness } from './domain.ts'
 import { ApplyNativeClient } from './native-client.ts'
 import type {} from './store/index.ts'
 
@@ -175,6 +175,56 @@ const fitOperation = z.object({
   }
 })
 
+/** Portal account-state operations. */
+const accountOperation = z.object({
+  op: z.enum(['save', 'get', 'list']),
+  origin: z.string().min(1).optional(),
+  state: z.enum(['unknown', 'existing', 'created', 'needs_user']).optional(),
+  credentialRef: z.string().min(1).optional(),
+  verificationRef: z.string().min(1).optional(),
+  reason: z.string().min(1).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'save' && (value.origin === undefined || value.state === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'save requires origin and state' })
+  }
+  if (value.op === 'get' && value.origin === undefined) ctx.addIssue({ code: 'custom', message: 'get requires origin' })
+})
+
+/** Saved form-draft operations. */
+const draftOperation = z.object({
+  op: z.enum(['save', 'get', 'list', 'resume']),
+  id: z.string().min(1).optional(),
+  postingId: z.string().min(1).optional(),
+  roleId: z.string().min(1).optional(),
+  accountId: z.string().min(1).optional(),
+  origin: z.string().min(1).optional(),
+  url: z.string().min(1).optional(),
+  jdSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+  resumeArtifactId: z.string().min(1).optional(),
+  resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+  factRevisions: z.array(z.object({ factId: z.string().min(1), version: z.number().int().positive() }).strict()).max(100).optional(),
+  answerIds: z.array(z.string().min(1)).max(200).optional(),
+  fields: z.array(z.object({
+    selector: z.string().min(1), name: z.string().min(1).optional(), type: z.string().min(1),
+    valueSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+  }).strict()).max(400).optional(),
+  unanswered: z.array(z.string().min(1)).max(100).optional(),
+  blocker: z.string().min(1).optional(),
+  unblockCondition: z.string().min(1).optional(),
+  formRevision: z.number().int().positive().optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'save' && (value.postingId === undefined || value.origin === undefined
+    || value.url === undefined || value.jdSha256 === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'save requires postingId, origin, url and jdSha256' })
+  }
+  if ((value.op === 'get' || value.op === 'resume') && value.id === undefined) {
+    ctx.addIssue({ code: 'custom', message: `${value.op} requires id` })
+  }
+  if (value.op === 'resume' && (value.formRevision === undefined || value.jdSha256 === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'resume requires formRevision and jdSha256' })
+  }
+})
+
 /**
  * Register the browser, answer-bank and record tools without granting them authority.
  * @param ctx - Host tool registry and the shared Apply store.
@@ -201,6 +251,76 @@ export function apply(ctx: Context): void {
       reasons.push(`role ${fit.roleId} is missing`)
     }
     return { stale: reasons.length > 0, reasons }
+  }
+  const draftStatus = (draft: ApplyDraft): ApplyFitStaleness => {
+    const status = core.draftStaleness(draft)
+    const reasons = [...status.reasons]
+    const memory = ctx.get('memoryStore')?.core
+    if (memory === undefined) {
+      reasons.push('main memory is unavailable; fact revisions cannot be checked')
+      return { stale: true, reasons }
+    }
+    for (const revision of draft.factRevisions) {
+      const current = memory.getFact(brandString<FactId>(revision.factId))
+      if (current === undefined) reasons.push(`fact ${revision.factId}@${String(revision.version)} is missing`)
+      else if (current.version !== revision.version) {
+        reasons.push(`fact ${revision.factId} moved from version ${String(revision.version)} to ${String(current.version)}`)
+      }
+    }
+    if (draft.roleId !== undefined && memory.getRole(brandString<RoleId>(draft.roleId)) === undefined) {
+      reasons.push(`role ${draft.roleId} is missing`)
+    }
+    return { stale: reasons.length > 0, reasons }
+  }
+  const saveAccount = async (request: z.infer<typeof accountOperation>) => {
+    const account = await core.saveAccount({
+      origin: request.origin ?? '',
+      state: request.state ?? 'unknown',
+      ...request.credentialRef === undefined ? {} : { credentialRef: request.credentialRef },
+      ...request.verificationRef === undefined ? {} : { verificationRef: request.verificationRef },
+      ...request.reason === undefined ? {} : { reason: request.reason },
+    })
+    return { result: json({ account }) }
+  }
+  const requireAccount = (id: string, origin: string) => {
+    const account = core.listAccounts().find(candidate => candidate.id === id)
+    if (account === undefined) throw new Error(`unknown account ${id}`)
+    if (account.origin !== origin) throw new Error(`account ${id} belongs to ${account.origin}, not ${origin}`)
+    return account
+  }
+  const saveDraft = async (request: z.infer<typeof draftOperation>) => {
+    const memory = ctx.get('memoryStore')?.core
+    for (const revision of request.factRevisions ?? []) {
+      if (memory === undefined || memory.getFact(brandString<FactId>(revision.factId), revision.version) === undefined) {
+        throw new Error(`unknown fact version ${revision.factId}@${String(revision.version)}`)
+      }
+    }
+    if (request.roleId !== undefined && (memory === undefined || memory.getRole(brandString<RoleId>(request.roleId)) === undefined)) {
+      throw new Error(`unknown role ${request.roleId}`)
+    }
+    if (request.accountId !== undefined) requireAccount(request.accountId, request.origin ?? '')
+    const draft = await core.saveDraft({
+      postingId: request.postingId ?? '',
+      ...request.roleId === undefined ? {} : { roleId: request.roleId },
+      ...request.accountId === undefined ? {} : { accountId: request.accountId },
+      origin: request.origin ?? '',
+      url: request.url ?? '',
+      jdSha256: request.jdSha256 ?? '',
+      ...request.resumeArtifactId === undefined ? {} : { resumeArtifactId: request.resumeArtifactId },
+      ...request.resumeSha256 === undefined ? {} : { resumeSha256: request.resumeSha256 },
+      ...request.factRevisions === undefined ? {} : { factRevisions: request.factRevisions.map(revision => ({ ...revision })) },
+      ...request.answerIds === undefined ? {} : { answerIds: request.answerIds },
+      ...request.fields === undefined ? {} : { fields: request.fields.map(field => ({
+        selector: field.selector,
+        ...field.name === undefined ? {} : { name: field.name },
+        type: field.type,
+        ...field.valueSha256 === undefined ? {} : { valueSha256: field.valueSha256 },
+      })) },
+      ...request.unanswered === undefined ? {} : { unanswered: request.unanswered },
+      ...request.blocker === undefined ? {} : { blocker: request.blocker },
+      ...request.unblockCondition === undefined ? {} : { unblockCondition: request.unblockCondition },
+    })
+    return { result: json({ draft, ...draftStatus(draft) }) }
   }
   ctx.tools.register(defineTool({
     name: 'apply_browser', environment: 'independent', timeoutMs: 150_000,
@@ -529,6 +649,94 @@ export function apply(ctx: Context): void {
         case 'list': {
           const fits = core.listFits(request.postingId)
           return { result: json({ fits: fits.map(fit => ({ ...fit, ...fitStatus(fit) })) }) }
+        }
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'apply_account', environment: 'independent', timeoutMs: 15_000,
+    description: 'Record and review the account state for one exact portal tenant. Save whether the site account is unknown, already exists, was created during this run, or needs a user action; store only a Main-owned credential reference and an optional verification-message reference. A needs_user state requires a reason. One record exists per origin, so later observations update it instead of creating a second tenant. Passwords never enter results.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['save', 'get', 'list'] },
+          origin: { type: 'string', description: 'save/get: exact portal origin.' },
+          state: { type: 'string', enum: ['unknown', 'existing', 'created', 'needs_user'], description: 'save: current account state.' },
+          credentialRef: { type: 'string', description: 'save: saved Main credential reference, never a password.' },
+          verificationRef: { type: 'string', description: 'save: read-only verification message reference.' },
+          reason: { type: 'string', description: 'save: why the account needs a user action.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args) {
+      const { operation: request } = z.object({ operation: accountOperation }).parse(args)
+      switch (request.op) {
+        case 'save': return await saveAccount(request)
+        case 'get': {
+          const account = core.accountFor(request.origin ?? '')
+          if (account === undefined) throw new Error(`unknown account ${request.origin ?? ''}`)
+          return { result: json({ account }) }
+        }
+        case 'list': return { result: json({ accounts: core.listAccounts() }) }
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'apply_draft', environment: 'independent', timeoutMs: 15_000,
+    description: 'Save and resume a filled form draft for one sourced posting. A draft binds the posting current JD capture, the resume artifact and hash, the exact fact revisions and answers used, the normalized field selectors and value hashes, and a form revision. Saving again increments the revision so an older resume request is refused. Unanswered questions make the draft blocked without affecting other drafts. Resume only with the matching form revision, JD hash and optional resume hash; a changed posting JD or corrected fact is reported stale.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['save', 'get', 'list', 'resume'] },
+          id: { type: 'string', description: 'get/resume: draft identity.' },
+          postingId: { type: 'string', description: 'save/list: sourced posting identity; list filters when supplied.' },
+          roleId: { type: 'string', description: 'save: exact main-memory role identity.' },
+          accountId: { type: 'string', description: 'save: account record used for this tenant.' },
+          origin: { type: 'string', description: 'save: exact portal origin.' },
+          url: { type: 'string', description: 'save: form page URL.' },
+          jdSha256: { type: 'string', description: 'save/resume: JD capture hash the draft was filled against.' },
+          resumeArtifactId: { type: 'string', description: 'save: bound resume artifact id.' },
+          resumeSha256: { type: 'string', description: 'save/resume: bound resume artifact hash.' },
+          factRevisions: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
+            factId: { type: 'string' }, version: { type: 'number' },
+          } }, description: 'save: exact fact versions used.' },
+          answerIds: { type: 'array', items: { type: 'string' }, description: 'save: saved answer identities filled.' },
+          fields: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
+            selector: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, valueSha256: { type: 'string' },
+          } }, description: 'save: normalized field inventory; values are represented by hashes.' },
+          unanswered: { type: 'array', items: { type: 'string' }, description: 'save: questions still blocking this draft.' },
+          blocker: { type: 'string', description: 'save: plain reason the draft is blocked.' },
+          unblockCondition: { type: 'string', description: 'save: what must change before resuming.' },
+          formRevision: { type: 'number', description: 'resume: revision returned by save.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args) {
+      const { operation: request } = z.object({ operation: draftOperation }).parse(args)
+      switch (request.op) {
+        case 'save': return await saveDraft(request)
+        case 'get': {
+          const draft = core.getDraft(request.id ?? '')
+          if (draft === undefined) throw new Error(`unknown draft ${request.id ?? ''}`)
+          return { result: json({ draft, ...draftStatus(draft) }) }
+        }
+        case 'list': {
+          const drafts = core.draftsFor(request.postingId)
+          return { result: json({ drafts: drafts.map(draft => ({ ...draft, ...draftStatus(draft) })) }) }
+        }
+        case 'resume': {
+          const draft = core.resumeDraft(request.id ?? '', {
+            formRevision: request.formRevision ?? 0,
+            jdSha256: request.jdSha256 ?? '',
+            ...request.resumeSha256 === undefined ? {} : { resumeSha256: request.resumeSha256 },
+          })
+          const status = draftStatus(draft)
+          if (status.stale) throw new Error(`draft is stale: ${status.reasons.join('; ')}`)
+          return { result: json({ draft, ...status }) }
         }
       }
     },

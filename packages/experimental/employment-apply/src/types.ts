@@ -251,6 +251,94 @@ export interface ApplyFitInput {
   readonly criteria: readonly ApplyFitCriterion[]
 }
 
+/** Account state for one portal tenant, independent of cookies or session lifetime. */
+export type ApplyAccountState = 'unknown' | 'existing' | 'created' | 'needs_user'
+
+/** One portal account record keyed by exact tenant origin. */
+export type ApplyAccount = {
+  readonly id: string
+  readonly origin: string
+  readonly state: ApplyAccountState
+  /** Main-owned credential reference used to sign in, never a password value. */
+  readonly credentialRef?: string | undefined
+  /** Read-only verification message or sender reference used to correlate recovery. */
+  readonly verificationRef?: string | undefined
+  /** Reason the account needs a user action. */
+  readonly reason?: string | undefined
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+/** Account state supplied by a run. */
+export interface ApplyAccountInput {
+  readonly origin: string
+  readonly state: ApplyAccountState
+  readonly credentialRef?: string
+  readonly verificationRef?: string
+  readonly reason?: string
+}
+
+/** One normalized form field; values are represented by hashes, never plaintext. */
+export type ApplyDraftField = {
+  readonly selector: string
+  readonly name?: string | undefined
+  readonly type: string
+  /** Hash of the normalized value last filled, when the field carries a value. */
+  readonly valueSha256?: string | undefined
+}
+
+/** Lifecycle of a saved form draft. */
+export type ApplyDraftStatus = 'draft' | 'blocked'
+
+/** One saved form draft bound to a posting, JD capture, resume artifact and answers. */
+export type ApplyDraft = {
+  readonly id: string
+  readonly postingId: string
+  readonly roleId?: string | undefined
+  readonly accountId?: string | undefined
+  readonly origin: string
+  readonly url: string
+  readonly jdSha256: string
+  readonly resumeArtifactId?: string | undefined
+  readonly resumeSha256?: string | undefined
+  readonly factRevisions: readonly ApplyFactRevision[]
+  readonly answerIds: readonly string[]
+  readonly fields: readonly ApplyDraftField[]
+  readonly fieldsSha256: string
+  readonly formRevision: number
+  readonly status: ApplyDraftStatus
+  readonly unanswered: readonly string[]
+  readonly blocker?: string | undefined
+  readonly unblockCondition?: string | undefined
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+/** Form draft supplied or replaced by a run. */
+export interface ApplyDraftInput {
+  readonly postingId: string
+  readonly roleId?: string
+  readonly accountId?: string
+  readonly origin: string
+  readonly url: string
+  readonly jdSha256: string
+  readonly resumeArtifactId?: string
+  readonly resumeSha256?: string
+  readonly factRevisions?: readonly ApplyFactRevision[]
+  readonly answerIds?: readonly string[]
+  readonly fields?: readonly ApplyDraftField[]
+  readonly unanswered?: readonly string[]
+  readonly blocker?: string
+  readonly unblockCondition?: string
+}
+
+/** Values a caller presents when resuming a saved draft. */
+export interface ApplyDraftResumeRequest {
+  readonly formRevision: number
+  readonly jdSha256: string
+  readonly resumeSha256?: string
+}
+
 /** One resume upload whose portal-parsed fields were observed. */
 export type ApplyUpload = {
   readonly id: string

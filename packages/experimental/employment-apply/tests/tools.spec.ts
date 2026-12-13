@@ -203,3 +203,49 @@ it('binds role-fit evidence to the posting JD and exact fact versions', async ()
   }, 'fit-stale-draft').catch((error: unknown) => error)
   expect(String(staleDraft)).toContain('draft is stale')
 })
+
+
+it('records tenant account state and a form draft bound to current facts', async () => {
+  const { ctx, agent, memory } = await harness()
+  const jdSha256 = 'a'.repeat(64)
+  const saved = await call(ctx, agent, 'apply_jobs', {
+    op: 'save', company: 'Acme', role: 'Data Engineer', url: 'https://jobs.acme.test/1',
+    origin: 'https://jobs.acme.test', requisition: 'R-1',
+    jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdSha256, text: 'Python and SQL data pipelines.' },
+  }, 'draft-posting')
+  const postingId = (saved.posting as { id: string }).id
+  const fact = (await memory.recordFact({
+    category: 'experience', key: 'python', statement: 'Built Python pipelines.',
+    status: 'confirmed', source: { kind: 'user', quality: 'user_confirmed' },
+  })).fact
+  const account = await call(ctx, agent, 'apply_account', {
+    op: 'save', origin: 'https://jobs.acme.test', state: 'existing', credentialRef: 'secret-ref',
+  }, 'draft-account')
+  const accountId = (account.account as { id: string }).id
+  const draft = await call(ctx, agent, 'apply_draft', {
+    op: 'save', postingId, accountId, origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1',
+    jdSha256, factRevisions: [{ factId: fact.id, version: fact.version }],
+    resumeArtifactId: 'resume-1', resumeSha256: 'b'.repeat(64),
+    answerIds: ['answer-1'],
+    fields: [{ selector: '#name', name: 'name', type: 'text', valueSha256: 'c'.repeat(64) }],
+  }, 'draft-save')
+  expect(draft).toMatchObject({ stale: false, draft: { status: 'draft', formRevision: 1 } })
+  const draftId = (draft.draft as { id: string }).id
+  const resumed = await call(ctx, agent, 'apply_draft', {
+    op: 'resume', id: draftId, formRevision: 1, jdSha256, resumeSha256: 'b'.repeat(64),
+  }, 'draft-resume')
+  expect(resumed.draft).toMatchObject({ id: draftId })
+  expect((resumed.draft as { fields: unknown[] }).fields).toHaveLength(1)
+
+  await memory.recordFact({
+    id: fact.id, category: 'experience', key: 'python', statement: 'Built corrected Python pipelines.',
+    status: 'confirmed', source: { kind: 'user', quality: 'user_confirmed' },
+  })
+  const stale = await call(ctx, agent, 'apply_draft', { op: 'get', id: draftId }, 'draft-stale')
+  expect(stale).toMatchObject({ stale: true })
+  expect((stale.reasons as string[]).join(' ')).toContain('moved from version')
+  const refused = await call(ctx, agent, 'apply_draft', {
+    op: 'resume', id: draftId, formRevision: 1, jdSha256,
+  }, 'draft-stale-resume').catch((error: unknown) => error)
+  expect(String(refused)).toContain('draft is stale')
+})

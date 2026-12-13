@@ -9,7 +9,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
 | 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
-| 3 — one complete Apply workflow | Slices 3.1–3.2 implemented; 3.3–3.4 planned | None |
+| 3 — one complete Apply workflow | Slices 3.1–3.3 implemented; 3.4 planned | None |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
 | 6 — realtime Interview | Not started | — |
@@ -39,6 +39,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-policy/tests/policy.spec.ts \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
+  packages/experimental/employment-apply/tests/account-draft.spec.ts \
   packages/experimental/employment-resume/tests/worker.spec.ts \
   packages/experimental/employment-resume/tests/tool.spec.ts \
   packages/bundle/employment/tests/composition.spec.ts
@@ -161,6 +162,26 @@ Limitations of this slice:
 - Resume fact revisions and the posting JD are checked at upload. There is no scheduled re-verification of already uploaded files.
 - Portal-parsed text proves what the page rendered, not employer acceptance; submission receipts remain in slice 3.4.
 
+### Phase 3 slice 3.3 — account access and saved form drafts
+
+Implemented in `employment-apply`:
+
+- The `employment_apply` domain moved to version 5 (compatible with 1–4) with `accounts` and `drafts` tables.
+- `apply_account` keeps one account record per exact tenant origin: `unknown`, `existing`, `created` or `needs_user`, with only a Main credential reference, an optional verification-message reference and a reason. A `needs_user` state requires a reason; a later observation updates the same tenant row.
+- `apply_draft` saves a form draft bound to the posting's current JD capture, the resume artifact id and hash, the exact fact revisions and answer IDs used, a normalized field inventory with value hashes, and a monotonic form revision. One current draft exists per posting.
+- Unanswered questions set `status: blocked` with an optional blocker and unblock condition without affecting any other posting's draft. Saving again increments the form revision.
+- `resume` returns a draft only when the posting JD still matches, the form revision matches and any supplied resume hash matches. A changed posting JD, superseded fact or changed form revision reports stale or refuses before refilling.
+- The Apply capability manifest admits `apply_account` and `apply_draft`.
+
+Checks: `packages/experimental/employment-apply/tests/account-draft.spec.ts` (4 tests over the real domain, including restart and JD change) and the extended `tests/tools.spec.ts` through the protected guard with real memory. Gate outcomes: one account per tenant; a draft survives restart; an old form revision or resume hash is refused; only the blocked draft is blocked; a corrected fact or changed JD reports stale and refuses resume.
+
+Limitations of this slice:
+
+- Account state is caller-reported metadata. Automatic existing-account probing and verification-message correlation remain caller-driven through the browser and read-only connector tools.
+- A draft stores hashes, answer IDs and references, not field values; filling and uploading still run through `apply_browser`.
+- Drafts do not yet name a tailoring playbook version. The brainstormed versioned playbook and run journal are deferred to a later slice/Phase 7 so automatic learning does not precede outcome evidence.
+- Submission, receipt evidence and final application completion remain slice 3.4.
+
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
 Diagram: `selector`, `provided`, `import`, `interview-context`, `interview-policy`.
@@ -189,6 +210,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-apply/tests/apply-core.spec.ts \
   packages/experimental/employment-apply/tests/postings.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
+  packages/experimental/employment-apply/tests/account-draft.spec.ts \
   packages/experimental/employment-resume/tests/worker.spec.ts \
   packages/experimental/employment-resume/tests/tool.spec.ts \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
@@ -208,15 +230,15 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 25 files, 246 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` all pass. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
+Result: 26 files, 251 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` all pass. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
 ## Remaining work and resume point
 
-The working tree still carries the concurrent document/PDF, browser-login and interview-analysis workstream. Start slice 3.3 from a clean worktree after that work lands or is committed separately, so its diff is not entangled.
+The working tree still carries the concurrent document/PDF, browser-login and interview-analysis workstream. Slice 3.3 was implemented in the main checkout from the pushed milestone with only its own files staged; keep the same staging discipline while that work remains uncommitted.
 
-Next actionable step: record the Apply-preset keyless scenario (requires `DEEPSEEK_API_KEY`), then Phase 3 slice 3.3 — account access and saved form drafts, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Slices 3.1 and 3.2 are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
+Next actionable step: record the Apply-preset keyless scenario (requires `DEEPSEEK_API_KEY`), then Phase 3 slice 3.4 — verified submission and receipt, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Slices 3.1–3.3 are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
 
 Known limitations recorded now:
 
@@ -226,7 +248,7 @@ Known limitations recorded now:
 - Identity, browser ownership and the native dispatch journal remain as the plan described. The action store owns reservations and leases, and the browser/Main action-ID join, automatic recovery and task-local blockers are implemented; per-account serialization beyond the single tab queue and DSH Schedule-delivered wakeups remain pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
 - One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.
-- No recorded-session scenario mounts the Apply preset, so `apply_jobs`, `apply_fit` and `apply_browser` model-visible schemas have no keyless snapshot fixture. This is an explicit, tracked exception extended in the implementation plan: the schemas are covered by the protected-guard and Main broker tests, and recording a dedicated Apply-preset scenario with `DEEPSEEK_API_KEY` is the first verification task of slice 3.3.
+- No recorded-session scenario mounts the Apply preset, so `apply_jobs`, `apply_fit`, `apply_account`, `apply_draft` and `apply_browser` model-visible schemas have no keyless snapshot fixture. This is an explicit, tracked exception extended in the implementation plan: the schemas are covered by the protected-guard and Main broker tests, and recording a dedicated Apply-preset scenario with `DEEPSEEK_API_KEY` is the first verification task of slice 3.4.
 - No live provider, portal, connected mailbox, spend, or external action was exercised.
 
 ## Changed files

@@ -43,7 +43,7 @@ export interface CapabilityManifest {
 const applyCapabilities: CapabilityManifest = {
   label: 'Apply',
   allowedTools: [
-    'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit',
+    'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit', 'apply_account', 'apply_draft',
     'resume_inspect', 'resume_tailor', 'resume_verify', 'resume_preview',
     'memory_context', 'memory_fact', 'memory_role',
     'web_fetch', 'web_search', 'ask_user_question', 'todo_write',
