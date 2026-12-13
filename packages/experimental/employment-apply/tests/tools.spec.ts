@@ -85,6 +85,30 @@ it('runs the answer bank, sourcing ledger and application record through the pro
     origin: 'https://jobs.acme.test', requisition: 'A-1', source: 'company site',
   }, 'posting-save')
   expect(posting.posting).toMatchObject({ requisition: 'A-1', status: 'sourced' })
+  const postingId = (posting.posting as { id: string }).id
+
+  const aliased = await call(ctx, agent, 'apply_jobs', {
+    op: 'save', company: 'Acme', role: 'Staff Engineer', url: 'https://jobs.acme.test/1/?utm_source=mail',
+    origin: 'https://jobs.acme.test', requisition: 'A-1',
+    jd: { url: 'https://jobs.acme.test/jd/1', sha256: 'a'.repeat(64), title: 'Staff Engineer' },
+  }, 'posting-alias')
+  expect(aliased).toMatchObject({ created: false, jdChanged: false, staleApplicationIds: [] })
+  expect(aliased.posting).toMatchObject({ id: postingId })
+  const snapshots = (aliased.posting as { jdSnapshots: unknown[] }).jdSnapshots
+  expect(snapshots).toHaveLength(1)
+  expect(snapshots[0]).toMatchObject({ sha256: 'a'.repeat(64) })
+
+  const listed = await call(ctx, agent, 'apply_jobs', { op: 'list' }, 'posting-list')
+  expect(listed.postings).toHaveLength(1)
+  expect(listed.coverage).toMatchObject({ complete: false, reason: 'no sourcing pass recorded' })
+
+  const discovery = await call(ctx, agent, 'apply_jobs', {
+    op: 'discover', source: 'company site', query: 'staff engineer', outcome: 'incomplete', reason: 'listing page returned 403',
+  }, 'posting-discover')
+  expect(discovery.discovery).toMatchObject({ outcome: 'incomplete', postingIds: [] })
+  const coverage = await call(ctx, agent, 'apply_jobs', { op: 'coverage' }, 'posting-coverage')
+  expect(coverage.coverage).toMatchObject({ complete: false })
+  expect((coverage.coverage as { reason?: string }).reason).toContain('403')
 
   const created = await call(ctx, agent, 'apply_record', {
     op: 'create', company: 'Acme', role: 'Staff Engineer', url: 'https://jobs.acme.test/1',

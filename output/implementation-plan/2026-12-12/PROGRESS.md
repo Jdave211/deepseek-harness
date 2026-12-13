@@ -9,7 +9,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
 | 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
-| 3 — one complete Apply workflow | Planned: four slices in the implementation plan | — |
+| 3 — one complete Apply workflow | Slice 3.1 implemented; 3.2–3.4 planned | None |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
 | 6 — realtime Interview | Not started | — |
@@ -119,6 +119,25 @@ The focused gate exercises the real Main queue, persisted vault and Host action 
 
 Main marks dispatch admitted before touching the page, so cancellation can no longer race an executing page effect. `settle` refuses a cancelled journal entry, and recovery releases capacity only after Main writes a cancellation tombstone.
 
+### Phase 3 slice 3.1 — exact role identity and JD evidence
+
+Implemented in `employment-apply`:
+
+- A posting now carries immutable `jdSnapshots` (primary-source URL, sha256, capture time, optional title and source), canonical `aliases`, and `jdChangedAt`. The `employment_apply` domain moved to version 2 with version-1 compatibility; older postings read with empty aliases and snapshots.
+- `savePosting` canonicalizes scheme case, default ports, fragments, trailing slashes and campaign parameters. A requisition match wins; URL and explicit aliases merge only when they do not contradict a recorded requisition, so two requisitions on one tenant stay distinct. An alias or JD URL outside the posting origin is refused.
+- Reusing an alias for `createApplication` finds the same posting, and a second record for another alias of the same canonical URL is refused.
+- A JD capture whose sha256 differs from the latest one appends a snapshot instead of overwriting. The first capture is new evidence; a replacement sets `jdChanged` and marks draft or paused applications from that posting with `staleReason: 'jd-changed'`, preserving the JD hash they were created against. Submitted records are not rewritten. A retry reconciles remaining marks, and a JD restored to the record's captured hash clears the flag; `isApplicationStale` also derives the comparison from `postingJdSha256`.
+- New `discover` and `coverage` operations record each sourcing pass. An incomplete pass requires a reason, unknown posting IDs are refused, and coverage stays incomplete until the same source records a later complete pass. `list` returns coverage with the postings, so an empty list is never presented as proof that no roles exist.
+- The model-facing `apply_jobs` description and schema now name aliases, JD capture, discovery and coverage.
+
+Checks: `packages/experimental/employment-apply/tests/postings.spec.ts` (8 tests over the real domain, including restart and JD restoration) and the extended `tests/tools.spec.ts` through the protected guard. Gate outcomes: aliases resolve to one tenant/requisition identity; a changed JD appends a snapshot and stales dependent drafts; a failed discovery records incomplete coverage with no “no roles” result.
+
+Limitations of this slice:
+
+- JD capture requires the caller to supply the primary-source URL and the fetched bytes' sha256; this package does not fetch or hash the page.
+- Staleness currently marks draft and paused application records. Fit, resume and form-draft records arrive in slices 3.2–3.3 and must consume `postingJdSha256` to receive the same mark.
+- Coverage is keyed by the run's source string; recording a pass is the caller's responsibility, so no automatic search integration exists yet.
+
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
 Diagram: `selector`, `provided`, `import`, `interview-context`, `interview-policy`.
@@ -145,6 +164,7 @@ corepack pnpm exec vitest run \
   packages/storage/storage-sqlite/tests \
   packages/experimental/employment-actions/tests \
   packages/experimental/employment-apply/tests/apply-core.spec.ts \
+  packages/experimental/employment-apply/tests/postings.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
   packages/experimental/employment-automation/tests/runner.spec.ts \
@@ -163,7 +183,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 23 files, 230 tests passed across the storage, action, Main broker and Employment suites. Passing: `tsc -b tsconfig.host.json`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, targeted `oxlint`, and `verify-cordis-catalog` after regenerating the `JournalState` entry. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”. `verify-config-catalog` is stale only from concurrent `employment-resume` and Office-tool configuration, so its regenerated diff was left unstaged.
+Result: 24 files, 239 tests passed across the storage, action, Main broker and Employment suites. Passing: `tsc -b tsconfig.host.json`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, targeted `oxlint`, and `verify-cordis-catalog` after regenerating the `JournalState` entry. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”. `verify-config-catalog` is stale only from concurrent `employment-resume` and Office-tool configuration, so its regenerated diff was left unstaged.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 
@@ -171,13 +191,13 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 ## Remaining work and resume point
 
-Next actionable step: Phase 3 slice 3.1 — exact role identity and JD snapshots in `employment-apply`/`apply_jobs`, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Phase 2's local coordination, failure gate, restart recovery and task-local blockers are complete.
+Next actionable step: Phase 3 slice 3.2 — fit evidence and resume binding, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Slice 3.1 identity, JD snapshots and coverage are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
 
 Known limitations recorded now:
 
 - Fact supersession is two writes; a crash between them can leave two apparently current versions, resolved by highest version. Concurrent writers are serialized in one Host process, but a second process writing the same domain is unsupported. Atomic conditional mutation now covers mixed action records; it does not make fact supersession a single transaction.
 - Action leases, journal reconciliation and checkpoints are implemented in the Host domain; Main now carries the action ID, admits dispatch before page work, refuses cancelled IDs and rechecks grant revocation. The Apply journal reader runs recovery at startup and on an interval; a DSH Schedule-delivered recovery job is not mounted yet.
-- Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes; `employment-actions` adds the action-level binding but no consumer enforces it yet.
+- Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes; `employment-actions` adds the action-level binding but no consumer enforces it yet. Slice 3.1 binds application records to the posting JD hash, but fit, resume and submission manifests are still pending.
 - Identity, browser ownership and the native dispatch journal remain as the plan described; the action store owns reservations and leases, but the browser/Main join and task controller are still pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
 - One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.

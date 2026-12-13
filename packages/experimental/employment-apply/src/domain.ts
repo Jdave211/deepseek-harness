@@ -11,12 +11,13 @@
 
 import z from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import type { ApplyAnswer, ApplyApplication, ApplyPosting, ApplyReceipt } from './types.ts'
+import type { ApplyAnswer, ApplyApplication, ApplyDiscovery, ApplyJdSnapshot, ApplyPosting, ApplyReceipt } from './types.ts'
 
 export type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyAnswerScope, ApplyApplication, ApplyApplicationInput,
-  ApplyApplicationPatch, ApplyApplicationStatus, ApplyPosting, ApplyPostingInput,
-  ApplyPostingPatch, ApplyPostingStatus, ApplyReceipt, ApplyStage,
+  ApplyApplicationPatch, ApplyApplicationStatus, ApplyCoverage, ApplyCoverageOutcome, ApplyDiscovery,
+  ApplyDiscoveryInput, ApplyJdInput, ApplyJdSnapshot, ApplyPosting, ApplyPostingInput, ApplyPostingPatch,
+  ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
 } from './types.ts'
 
 /** A question no saved answer covered, kept until the bank learns it. */
@@ -57,6 +58,9 @@ const applicationSchema: z.ZodType<ApplyApplication> = z.object({
   updatedAt: z.number().int().nonnegative(),
   createdBy: z.string().min(1).optional(),
   postingId: z.string().min(1).optional(),
+  postingJdSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+  staleReason: z.literal('jd-changed').optional(),
+  staleAt: z.number().int().nonnegative().optional(),
   submittedAt: z.number().int().positive().optional(),
   resumeArtifactId: z.string().min(1).optional(),
   resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
@@ -64,6 +68,14 @@ const applicationSchema: z.ZodType<ApplyApplication> = z.object({
   unanswered: z.array(z.string().min(1)),
   receipt: receiptSchema.optional(),
   notes: z.string().optional(),
+}).strict()
+
+const jdSnapshotSchema: z.ZodType<ApplyJdSnapshot> = z.object({
+  url: z.string().min(1),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  capturedAt: z.number().int().nonnegative(),
+  title: z.string().min(1).optional(),
+  source: z.string().min(1).optional(),
 }).strict()
 
 const postingSchema: z.ZodType<ApplyPosting> = z.object({
@@ -78,17 +90,32 @@ const postingSchema: z.ZodType<ApplyPosting> = z.object({
   source: z.string().min(1).optional(),
   notes: z.string().min(1).optional(),
   status: z.enum(['sourced', 'shortlisted', 'applied', 'dismissed']),
+  aliases: z.array(z.string().min(1)).default([]),
+  jdSnapshots: z.array(jdSnapshotSchema).default([]),
+  jdChangedAt: z.number().int().nonnegative().optional(),
   discoveredAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
+}).strict()
+
+const discoverySchema: z.ZodType<ApplyDiscovery> = z.object({
+  id: z.string().min(1),
+  source: z.string().min(1),
+  query: z.string().min(1).optional(),
+  outcome: z.enum(['complete', 'incomplete']),
+  reason: z.string().min(1).optional(),
+  postingIds: z.array(z.string().min(1)),
+  at: z.number().int().nonnegative(),
 }).strict()
 
 /** The application state Apply owns across restarts. */
 export const applyDomain = defineDomain({
   name: 'employment_apply',
-  version: 1,
+  version: 2,
+  compatibleVersions: [1],
   tables: {
     answers: domainTable<string, ApplyAnswer>(answerSchema),
     applications: domainTable<string, ApplyApplication>(applicationSchema),
     postings: domainTable<string, ApplyPosting>(postingSchema),
+    discoveries: domainTable<string, ApplyDiscovery>(discoverySchema),
   },
 })

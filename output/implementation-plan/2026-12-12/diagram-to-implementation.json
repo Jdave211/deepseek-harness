@@ -84,8 +84,8 @@
         3,
         4
       ],
-      "status": "not_started",
-      "evidence": "packages/experimental/employment-apply/tests/tools.spec.ts covers only the ledger tools"
+      "status": "slice_3_1_implemented",
+      "evidence": "packages/experimental/employment-apply/tests/postings.spec.ts and tests/tools.spec.ts cover posting identity, JD snapshots and sourcing coverage; fit, resume binding and submission remain pending"
     },
     {
       "component": "interview_context",
@@ -173,8 +173,8 @@
     }
   ],
   "baseline_checks": {
-    "test_files": 23,
-    "tests_passed": 230,
+    "test_files": 24,
+    "tests_passed": 239,
     "snapshot_replays": 1,
     "live_providers_tested": false,
     "build_run": false

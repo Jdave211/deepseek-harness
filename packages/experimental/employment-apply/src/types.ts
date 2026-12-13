@@ -104,6 +104,12 @@ export type ApplyApplication = {
   readonly createdBy?: string | undefined
   /** Sourced posting this application came from, when one matched. */
   readonly postingId?: string | undefined
+  /** JD snapshot hash this record was created against, when the posting had one. */
+  readonly postingJdSha256?: string | undefined
+  /** Why earlier work no longer matches current evidence. */
+  readonly staleReason?: 'jd-changed' | undefined
+  /** When the record became stale. */
+  readonly staleAt?: number | undefined
   readonly submittedAt?: number | undefined
   readonly resumeArtifactId?: string | undefined
   readonly resumeSha256?: string | undefined
@@ -115,6 +121,20 @@ export type ApplyApplication = {
 
 /** Lifecycle of one sourced posting that is not yet an application. */
 export type ApplyPostingStatus = 'sourced' | 'shortlisted' | 'applied' | 'dismissed'
+
+/**
+ * One immutable capture of a primary-source job description.
+ *
+ * `sha256` identifies the fetched bytes; a later capture with a different hash
+ * appends a snapshot instead of rewriting the earlier evidence.
+ */
+export type ApplyJdSnapshot = {
+  readonly url: string
+  readonly sha256: string
+  readonly capturedAt: number
+  readonly title?: string | undefined
+  readonly source?: string | undefined
+}
 
 /** One role the runner found while sourcing, before it becomes an application. */
 export type ApplyPosting = {
@@ -129,8 +149,22 @@ export type ApplyPosting = {
   readonly source?: string | undefined
   readonly notes?: string | undefined
   readonly status: ApplyPostingStatus
+  /** Canonical URLs that name this same tenant and requisition. */
+  readonly aliases: readonly string[]
+  /** JD captures in observation order; the last entry is the current JD. */
+  readonly jdSnapshots: readonly ApplyJdSnapshot[]
+  /** When the current JD replaced an earlier capture. */
+  readonly jdChangedAt?: number | undefined
   readonly discoveredAt: number
   readonly updatedAt: number
+}
+
+/** One JD capture supplied with a sourced posting. */
+export interface ApplyJdInput {
+  readonly url: string
+  readonly sha256: string
+  readonly title?: string
+  readonly source?: string
 }
 
 /** One sourced posting supplied by a run or a user. */
@@ -144,6 +178,48 @@ export interface ApplyPostingInput {
   readonly salary?: string
   readonly source?: string
   readonly notes?: string
+  readonly aliases?: readonly string[]
+  readonly jd?: ApplyJdInput
+}
+
+/** Result of saving a posting: an appending JD capture also lists invalidated drafts. */
+export interface ApplyPostingSave {
+  readonly posting: ApplyPosting
+  readonly created: boolean
+  /** Whether this save appended a JD snapshot that replaced an earlier capture. */
+  readonly jdChanged: boolean
+  /** Draft or paused applications whose saved JD hash no longer matches. */
+  readonly staleApplicationIds: readonly string[]
+}
+
+/** Whether one sourcing pass covered its source. */
+export type ApplyCoverageOutcome = 'complete' | 'incomplete'
+
+/** One recorded sourcing pass, kept as evidence for coverage. */
+export type ApplyDiscovery = {
+  readonly id: string
+  readonly source: string
+  readonly query?: string | undefined
+  readonly outcome: ApplyCoverageOutcome
+  readonly reason?: string | undefined
+  readonly postingIds: readonly string[]
+  readonly at: number
+}
+
+/** One sourcing pass supplied by a run. */
+export interface ApplyDiscoveryInput {
+  readonly source: string
+  readonly query?: string
+  readonly outcome: ApplyCoverageOutcome
+  readonly reason?: string
+  readonly postingIds?: readonly string[]
+}
+
+/** Latest coverage per source; `complete` is false when any source is missing or failed. */
+export type ApplyCoverage = {
+  readonly complete: boolean
+  readonly latest: readonly ApplyDiscovery[]
+  readonly reason?: string | undefined
 }
 
 /** Mutable fields of a sourced posting. */

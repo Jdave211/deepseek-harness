@@ -4,15 +4,17 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyApplication, ApplyApplicationInput,
-  ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyPosting, ApplyPostingInput,
-  ApplyPostingPatch, ApplyPostingStatus, ApplyReceipt,
+  ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyCoverage, ApplyDiscovery,
+  ApplyDiscoveryInput, ApplyPosting, ApplyPostingInput, ApplyPostingPatch, ApplyPostingSave,
+  ApplyPostingStatus, ApplyReceipt,
 } from './domain.ts'
 import { applyDomain } from './domain.ts'
 
 export type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyApplication, ApplyApplicationInput,
-  ApplyAnswerScope, ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyPosting,
-  ApplyPostingInput, ApplyPostingPatch, ApplyPostingStatus, ApplyReceipt, ApplyStage,
+  ApplyAnswerScope, ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyCoverage,
+  ApplyCoverageOutcome, ApplyDiscovery, ApplyDiscoveryInput, ApplyJdInput, ApplyJdSnapshot, ApplyPosting,
+  ApplyPostingInput, ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
 } from './domain.ts'
 
 /** Running limits the automation policy supplies; absent limits leave the store uncapped. */
@@ -45,6 +47,63 @@ export function normalizeQuestion(question: string): string {
 /** Scope precedence: more specific answers rank first. */
 const SCOPE_RANK: Readonly<Record<ApplyAnswer['scope'], number>> = {
   company: 4, role: 3, site: 2, global: 1,
+}
+
+/** Query parameters that identify a campaign or referrer, not a distinct role. */
+const TRACKING_PARAMETERS = new Set([
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
+  'gclid', 'fbclid', 'msclkid', 'mc_cid', 'mc_eid', '_ga', 'ref', 'referrer',
+  'source', 'lever-source', 'gh_src',
+])
+
+/**
+ * Canonical form of a posting URL for alias matching.
+ *
+ * The tenant stays the exact `origin`; this function removes only differences
+ * that cannot name a different role: scheme case, default ports, fragments,
+ * trailing slashes and campaign parameters.
+ * @param raw - URL supplied by a run or stored on a posting.
+ * @returns a stable absolute URL.
+ * @throws when the value is not an HTTP(S) URL.
+ */
+export function canonicalPostingUrl(raw: string): string {
+  const url = new URL(raw)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`posting URL must use http or https: ${raw}`)
+  }
+  url.hash = ''
+  url.hostname = url.hostname.toLowerCase()
+  if ((url.protocol === 'https:' && url.port === '443') || (url.protocol === 'http:' && url.port === '80')) url.port = ''
+  for (const key of [...url.searchParams.keys()]) {
+    if (TRACKING_PARAMETERS.has(key.toLowerCase())) url.searchParams.delete(key)
+  }
+  url.searchParams.sort()
+  if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/u, '')
+  return url.toString()
+}
+
+/**
+ * Canonicalize a stored URL without letting one malformed legacy record break a listing.
+ * @param raw - stored URL.
+ * @returns the canonical URL, or the stored value when it cannot be parsed.
+ */
+function canonicalOrSelf(raw: string): string {
+  try {
+    return canonicalPostingUrl(raw)
+  } catch (_invalidUrl) {
+    return raw
+  }
+}
+
+/**
+ * Read the exact site origin of a URL or origin string.
+ * @param value - URL or origin.
+ * @returns its HTTP(S) origin.
+ */
+function originOf(value: string): string {
+  const origin = new URL(canonicalOrSelf(value)).origin
+  if (origin === 'null') throw new Error(`expected an absolute posting URL: ${value}`)
+  return origin
 }
 
 /** Minimum normalized length that may match as a substring rather than exactly. */
@@ -101,6 +160,12 @@ function receiptOf(patch: ApplyReceipt): ApplyReceipt {
     ...patch.reference === undefined ? {} : { reference: patch.reference },
     ...patch.evidence === undefined ? {} : { evidence: patch.evidence },
   }
+}
+
+/** Copy a requisition only when one is known. */
+function postingRequisition(current: string | undefined, incoming: string | undefined): Pick<ApplyPosting, 'requisition'> {
+  const value = current ?? incoming
+  return value === undefined ? {} : { requisition: value }
 }
 
 /**
@@ -192,14 +257,16 @@ export class ApplyCore {
    * @throws {ApplyLimitError} when a cap is already reached.
    */
   async createApplication(input: ApplyApplicationInput, sessionId?: string): Promise<ApplyApplication> {
-    const duplicate = this.listApplications().find(record => record.url === input.url
-      && record.status !== 'failed' && record.status !== 'withdrawn')
+    const canonical = canonicalPostingUrl(input.url)
+    const duplicate = this.listApplications().find(record => record.status !== 'failed' && record.status !== 'withdrawn'
+      && canonicalOrSelf(record.url) === canonical)
     if (duplicate !== undefined) {
       throw new ApplyLimitError(`An application record for ${input.url} already exists (${duplicate.id}). Update that record instead of creating another.`)
     }
     this.enforceLimits(sessionId)
     const now = Date.now()
-    const posting = this.findPostingFor(input.origin, input.requisition, input.url)
+    const posting = this.findPostingFor(originOf(input.origin), input.requisition, [canonical])
+    const postingJdSha256 = posting?.jdSnapshots.at(-1)?.sha256
     const record: ApplyApplication = {
       id: `application-${String(now)}-${String(++this.sequence)}`,
       company: input.company,
@@ -216,6 +283,7 @@ export class ApplyCore {
       ...input.resumeSha256 === undefined ? {} : { resumeSha256: input.resumeSha256 },
       ...sessionId === undefined ? {} : { createdBy: sessionId },
       ...posting === undefined ? {} : { postingId: posting.id },
+      ...postingJdSha256 === undefined ? {} : { postingJdSha256 },
     }
     await this.domain.table('applications').put(record.id, record)
     if (posting !== undefined && posting.status !== 'applied') {
@@ -308,37 +376,78 @@ export class ApplyCore {
   }
 
   /**
-   * Save one sourced posting, matching an earlier save of the same role.
+   * Save one sourced posting, merging every URL alias of the same tenant and requisition.
    *
    * A posting describes a role before it becomes an application: the run saves
    * what it found, then creates the application record from it. Re-saving keeps
-   * one record per role instead of a new row per search.
-   * @param input - employer, role, URL, origin and optional details.
-   * @returns the durable posting and whether this call created it.
+   * one record per role instead of a new row per search. A supplied JD whose
+   * hash differs from the latest capture appends an immutable snapshot and marks
+   * draft or paused applications created from this posting stale.
+   * @param input - employer, role, URL, origin, optional aliases and JD capture.
+   * @returns the durable posting, whether it was created, and JD invalidation.
    */
-  async savePosting(input: ApplyPostingInput): Promise<{ posting: ApplyPosting; created: boolean }> {
+  async savePosting(input: ApplyPostingInput): Promise<ApplyPostingSave> {
     const now = Date.now()
-    const existing = this.findPostingFor(input.origin, input.requisition, input.url)
+    const canonical = canonicalPostingUrl(input.url)
+    const tenant = originOf(input.origin)
+    if (originOf(canonical) !== tenant) {
+      throw new Error(`posting URL ${input.url} is not on the supplied origin ${input.origin}`)
+    }
+    const aliases = [...new Set([canonical, ...(input.aliases ?? []).map((alias) => {
+      const value = canonicalPostingUrl(alias)
+      if (originOf(value) !== tenant) throw new Error(`alias ${alias} is not on the supplied origin ${input.origin}`)
+      return value
+    })])]
+    const existing = this.findPostingFor(tenant, input.requisition, aliases)
     if (existing !== undefined) {
+      let jdSnapshots = [...existing.jdSnapshots]
+      let jdChanged = false
+      if (input.jd !== undefined) {
+        const jdUrl = this.jdSnapshotUrl(input.jd.url, tenant)
+        const prior = jdSnapshots.at(-1)
+        if (prior?.sha256 !== input.jd.sha256) {
+          jdSnapshots = [...jdSnapshots, {
+            url: jdUrl,
+            sha256: input.jd.sha256,
+            capturedAt: now,
+            ...input.jd.title === undefined ? {} : { title: input.jd.title },
+            ...input.jd.source === undefined ? {} : { source: input.jd.source },
+          }]
+          jdChanged = prior !== undefined
+        }
+      }
       const posting: ApplyPosting = {
         ...existing,
+        aliases: [...new Set([...existing.aliases, ...aliases])],
+        jdSnapshots,
+        ...postingRequisition(existing.requisition, input.requisition),
         status: existing.status === 'dismissed' ? 'sourced' : existing.status,
         ...input.location === undefined ? {} : { location: input.location },
         ...input.salary === undefined ? {} : { salary: input.salary },
         ...input.source === undefined ? {} : { source: input.source },
         ...input.notes === undefined ? {} : { notes: input.notes },
+        ...jdChanged ? { jdChangedAt: now } : {},
         updatedAt: now,
       }
       await this.domain.table('postings').put(posting.id, posting)
-      return { posting, created: false }
+      return { posting, created: false, jdChanged, staleApplicationIds: await this.markJdStale(posting.id, now) }
     }
+    const jdSnapshots = input.jd === undefined ? [] : [{
+      url: this.jdSnapshotUrl(input.jd.url, tenant),
+      sha256: input.jd.sha256,
+      capturedAt: now,
+      ...input.jd.title === undefined ? {} : { title: input.jd.title },
+      ...input.jd.source === undefined ? {} : { source: input.jd.source },
+    }]
     const posting: ApplyPosting = {
       id: `posting-${String(now)}-${String(++this.sequence)}`,
       company: input.company,
       role: input.role,
       url: input.url,
-      origin: input.origin,
+      origin: tenant,
       status: 'sourced',
+      aliases,
+      jdSnapshots,
       discoveredAt: now,
       updatedAt: now,
       ...input.requisition === undefined ? {} : { requisition: input.requisition },
@@ -348,20 +457,160 @@ export class ApplyCore {
       ...input.notes === undefined ? {} : { notes: input.notes },
     }
     await this.domain.table('postings').put(posting.id, posting)
-    return { posting, created: true }
+    return { posting, created: true, jdChanged: false, staleApplicationIds: [] }
+  }
+
+  /**
+   * Validate one JD capture URL and hash against the posting tenant.
+   * @param url - primary-source JD URL.
+   * @param tenant - exact posting origin.
+   * @returns the canonical JD URL.
+   */
+  private jdSnapshotUrl(url: string, tenant: string): string {
+    const canonical = canonicalPostingUrl(url)
+    if (originOf(canonical) !== tenant) throw new Error(`JD URL ${url} is not on the posting origin ${tenant}`)
+    return canonical
+  }
+
+  /**
+   * Reconcile dependent records with the posting's current JD capture.
+   *
+   * Each record is updated only while it differs, so a retry after a partial
+   * write finishes the remaining marks and a JD restored to an earlier hash
+   * clears a stale flag.
+   * @param postingId - posting whose JD gained a snapshot.
+   * @param at - observation time.
+   * @returns the records whose current JD hash differs.
+   */
+  private async markJdStale(postingId: string, at: number): Promise<string[]> {
+    const stale: string[] = []
+    for (const record of this.listApplications()) {
+      if (record.postingId !== postingId) continue
+      if (record.status !== 'draft' && record.status !== 'paused') continue
+      if (this.jdDiffers(record)) {
+        stale.push(record.id)
+        if (record.staleReason !== 'jd-changed') {
+          await this.domain.table('applications').put(record.id, { ...record, staleReason: 'jd-changed', staleAt: at })
+        }
+      } else if (record.staleReason === 'jd-changed') {
+        const { staleReason: _reason, staleAt: _at, ...current } = record
+        await this.domain.table('applications').put(record.id, current)
+      }
+    }
+    return stale
+  }
+
+  /**
+   * Whether an application's saved JD evidence differs from its posting's latest capture.
+   * @param application - application record.
+   * @returns true when both hashes are known and differ, or the record is marked stale.
+   */
+  isApplicationStale(application: ApplyApplication): boolean {
+    return application.staleReason === 'jd-changed' || this.jdDiffers(application)
+  }
+
+  /** Compare the record's bound JD hash with the posting's current snapshot. */
+  private jdDiffers(application: ApplyApplication): boolean {
+    if (application.postingId === undefined || application.postingJdSha256 === undefined) return false
+    const posting = this.domain.table('postings').get(application.postingId)
+    const latest = posting?.jdSnapshots.at(-1)?.sha256
+    return latest !== undefined && latest !== application.postingJdSha256
   }
 
   /**
    * Find the sourced posting behind one role.
+   *
+   * A requisition match wins. A URL or alias match is accepted only when it does
+   * not contradict a recorded requisition, so two requisitions on one tenant
+   * never collapse into one posting.
    * @param origin - exact site origin.
    * @param requisition - employer requisition, when known.
-   * @param url - application URL.
-   * @returns the matching posting, preferring the requisition identity.
+   * @param urls - canonical URLs naming the role.
+   * @returns the matching posting, oldest first.
    */
-  private findPostingFor(origin: string, requisition: string | undefined, url: string): ApplyPosting | undefined {
-    const postings = [...this.domain.table('postings').entries()].map(([, posting]) => posting)
-    return postings.find(posting => requisition !== undefined && posting.origin === origin && posting.requisition === requisition)
-      ?? postings.find(posting => posting.url === url)
+  private findPostingFor(origin: string, requisition: string | undefined, urls: readonly string[]): ApplyPosting | undefined {
+    const postings = [...this.domain.table('postings').entries()]
+      .map(([, posting]) => posting)
+      .filter((posting) => {
+        try {
+          return originOf(posting.origin) === origin
+        } catch (_invalidOrigin) {
+          return posting.origin === origin
+        }
+      })
+    if (requisition !== undefined) {
+      const exact = postings.find(posting => posting.requisition === requisition)
+      if (exact !== undefined) return exact
+    }
+    return postings
+      .filter(posting => requisition === undefined || posting.requisition === undefined || posting.requisition === requisition)
+      .filter((posting) => {
+        const known = new Set([canonicalOrSelf(posting.url), ...posting.aliases.map(canonicalOrSelf)])
+        return urls.some(url => known.has(url))
+      })
+      .sort((left, right) => left.discoveredAt - right.discoveredAt)[0]
+  }
+
+  /**
+   * Record one sourcing pass, including a failed one, as coverage evidence.
+   * @param input - source, outcome, optional query, reason and captured postings.
+   * @returns the durable discovery.
+   * @throws when an incomplete pass carries no reason or names an unknown posting.
+   */
+  async recordDiscovery(input: ApplyDiscoveryInput): Promise<ApplyDiscovery> {
+    if (input.source.trim() === '') throw new Error('discovery requires a source')
+    if (input.outcome === 'incomplete' && (input.reason === undefined || input.reason.trim() === '')) {
+      throw new Error('incomplete coverage requires a reason')
+    }
+    const postingIds = [...new Set(input.postingIds ?? [])]
+    for (const id of postingIds) {
+      if (this.domain.table('postings').get(id) === undefined) throw new Error(`unknown posting ${id}`)
+    }
+    const discovery: ApplyDiscovery = {
+      id: `discovery-${String(Date.now())}-${String(++this.sequence)}`,
+      source: input.source,
+      outcome: input.outcome,
+      postingIds,
+      at: Date.now(),
+      ...input.query === undefined ? {} : { query: input.query },
+      ...input.reason === undefined ? {} : { reason: input.reason },
+    }
+    await this.domain.table('discoveries').put(discovery.id, discovery)
+    return discovery
+  }
+
+  /**
+   * Read the latest recorded pass for each source.
+   * @returns the newest discoveries, newest first.
+   */
+  listDiscoveries(): ApplyDiscovery[] {
+    return [...this.domain.table('discoveries').entries()]
+      .map(([, discovery]) => discovery)
+      .sort((left, right) => right.at - left.at || right.id.localeCompare(left.id))
+  }
+
+  /**
+   * Summarize whether sourcing evidence covers every source.
+   *
+   * An empty discovery history and any incomplete latest pass both report
+   * `complete: false`, so an empty posting list is never presented as proof that
+   * no roles exist.
+   * @returns per-source latest passes plus the overall verdict and reason.
+   */
+  coverage(): ApplyCoverage {
+    const latestBySource = new Map<string, ApplyDiscovery>()
+    for (const discovery of this.listDiscoveries()) {
+      if (!latestBySource.has(discovery.source)) latestBySource.set(discovery.source, discovery)
+    }
+    const latest = [...latestBySource.values()]
+    if (latest.length === 0) return { complete: false, latest, reason: 'no sourcing pass recorded' }
+    const incomplete = latest.filter(discovery => discovery.outcome === 'incomplete')
+    if (incomplete.length === 0) return { complete: true, latest }
+    return {
+      complete: false,
+      latest,
+      reason: incomplete.map(discovery => `${discovery.source}: ${discovery.reason ?? 'incomplete'}`).join('; '),
+    }
   }
 
   /**

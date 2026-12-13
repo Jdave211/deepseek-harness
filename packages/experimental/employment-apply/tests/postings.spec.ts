@@ -1,0 +1,227 @@
+/** Posting identity, JD snapshots and sourcing coverage over the durable Apply domain. */
+import { afterEach, describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { ApplyCore } from '../src/apply-core.ts'
+import { applyDomain } from '../src/domain.ts'
+
+const cleanups: (() => Promise<void>)[] = []
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+/** Open the Apply domain over one in-memory medium. */
+async function open(pool = new MemoryMediaPool()): Promise<{ core: ApplyCore; close: () => Promise<void> }> {
+  const ctx = new Context()
+  const backend = new MemoryStorageBackend(pool)
+  ctx.provide('storage', { backend: { get: () => backend } })
+  const facility = new DomainFacility(ctx, { backend: 'memory' })
+  const domain = await facility.open(applyDomain)
+  const close = async (): Promise<void> => {
+    await domain.close()
+    await facility.closeAll()
+    await ctx.fiber.dispose()
+  }
+  return { core: new ApplyCore(domain), close }
+}
+
+/** Open, run, and close against a medium shared with the next open. */
+async function once(pool: MemoryMediaPool, body: (core: ApplyCore) => Promise<void>): Promise<void> {
+  const opened = await open(pool)
+  try {
+    await body(opened.core)
+  } finally {
+    await opened.close()
+  }
+}
+
+const jdHash = (letter: string): string => letter.repeat(64)
+
+describe('posting identity', () => {
+  it('resolves URL aliases of one tenant and requisition to a single posting', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Staff Engineer', origin: 'https://jobs.acme.test' }
+
+    const first = await core.savePosting({
+      ...base, requisition: 'R-1',
+      url: 'https://Jobs.Acme.Test:443/apply/1/?utm_source=feed&utm_campaign=spring#application',
+    })
+    expect(first.created).toBe(true)
+    expect(first.posting.aliases).toEqual(['https://jobs.acme.test/apply/1'])
+
+    const trackingOnly = await core.savePosting({ ...base, requisition: 'R-1', url: 'https://jobs.acme.test/apply/1/' })
+    expect(trackingOnly.created).toBe(false)
+    expect(trackingOnly.posting.id).toBe(first.posting.id)
+    expect(trackingOnly.posting.aliases).toHaveLength(1)
+
+    const alternatePath = await core.savePosting({
+      ...base, requisition: 'R-1', url: 'https://jobs.acme.test/roles/1',
+      aliases: ['https://jobs.acme.test/apply/1/?referrer=mail'],
+    })
+    expect(alternatePath.posting.id).toBe(first.posting.id)
+    expect(alternatePath.posting.aliases).toEqual([
+      'https://jobs.acme.test/apply/1', 'https://jobs.acme.test/roles/1',
+    ])
+
+    const distinct = await core.savePosting({ ...base, requisition: 'R-2', url: 'https://jobs.acme.test/apply/1' })
+    expect(distinct.created).toBe(true)
+    expect(distinct.posting.id).not.toBe(first.posting.id)
+    expect(core.listPostings()).toHaveLength(2)
+  })
+
+  it('merges aliases without a requisition and fills a later requisition', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test' }
+    const first = await core.savePosting({ ...base, url: 'https://jobs.acme.test/1?ref=feed' })
+    const second = await core.savePosting({ ...base, url: 'https://jobs.acme.test/1/' })
+    expect(second.posting.id).toBe(first.posting.id)
+
+    const href = await core.savePosting({
+      ...base, url: 'https://jobs.acme.test/jobs/42', aliases: ['https://jobs.acme.test/1/'],
+    })
+    expect(href.posting.id).toBe(first.posting.id)
+    expect(core.listPostings()[0]!.aliases).toEqual([
+      'https://jobs.acme.test/1',
+      'https://jobs.acme.test/jobs/42',
+    ])
+
+    const withRequisition = await core.savePosting({ ...base, requisition: 'R-9', url: 'https://jobs.acme.test/1' })
+    expect(withRequisition.posting.id).toBe(first.posting.id)
+    expect(withRequisition.posting.requisition).toBe('R-9')
+
+    const conflicting = await core.savePosting({ ...base, requisition: 'R-10', url: 'https://jobs.acme.test/1' })
+    expect(conflicting.created).toBe(true)
+    expect(conflicting.posting.requisition).toBe('R-10')
+  })
+
+  it('refuses an alias or JD URL outside the posting origin', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1' }
+    await expect(core.savePosting({ ...base, aliases: ['https://other.test/1'] })).rejects.toThrow('not on the supplied origin')
+    await expect(core.savePosting({
+      ...base, jd: { url: 'https://other.test/jd', sha256: jdHash('a') },
+    })).rejects.toThrow('not on the posting origin')
+  })
+
+  it('reuses one application identity across posting URL aliases', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', requisition: 'R-1' }
+    await core.savePosting({ ...base, url: 'https://jobs.acme.test/apply/1?utm_source=feed' })
+    const application = await core.createApplication({ ...base, url: 'https://jobs.acme.test/apply/1/' })
+    expect(application.postingId).toBeDefined()
+    await expect(core.createApplication({ ...base, url: 'https://jobs.acme.test/apply/1#top' }))
+      .rejects.toThrow('already exists')
+  })
+})
+
+describe('JD evidence', () => {
+  it('appends changed JD snapshots and marks an existing draft stale across restart', async () => {
+    const pool = new MemoryMediaPool()
+    let applicationId = ''
+    let postingId = ''
+    await once(pool, async (core) => {
+      const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', requisition: 'R-1' }
+      const created = await core.savePosting({
+        ...base, jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdHash('a'), title: 'Engineer' },
+      })
+      postingId = created.posting.id
+      expect(created.posting.jdSnapshots).toHaveLength(1)
+      expect(created.posting.jdSnapshots[0]).toMatchObject({ sha256: jdHash('a'), title: 'Engineer' })
+      expect(created.posting.jdSnapshots[0]?.capturedAt).toEqual(expect.any(Number))
+
+      const unchanged = await core.savePosting({
+        ...base, jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdHash('a') },
+      })
+      expect(unchanged.jdChanged).toBe(false)
+      expect(unchanged.posting.jdSnapshots).toHaveLength(1)
+
+      const application = await core.createApplication(base)
+      applicationId = application.id
+      expect(application.postingJdSha256).toBe(jdHash('a'))
+
+      const changed = await core.savePosting({
+        ...base, jd: { url: 'https://jobs.acme.test/jd/2', sha256: jdHash('b'), source: 'primary' },
+      })
+      expect(changed.jdChanged).toBe(true)
+      expect(changed.posting.jdChangedAt).toEqual(expect.any(Number))
+      expect(changed.posting.jdSnapshots.map(snapshot => snapshot.sha256)).toEqual([jdHash('a'), jdHash('b')])
+      expect(changed.staleApplicationIds).toEqual([applicationId])
+      expect(core.getApplication(applicationId)).toMatchObject({ postingJdSha256: jdHash('a'), staleReason: 'jd-changed' })
+      expect(core.getApplication(applicationId)?.staleAt).toEqual(expect.any(Number))
+    })
+    await once(pool, async (core) => {
+      const [stored] = core.listPostings()
+      expect(stored).toMatchObject({ id: postingId })
+      expect(stored?.jdSnapshots.map(snapshot => snapshot.sha256)).toEqual([jdHash('a'), jdHash('b')])
+      expect(core.getApplication(applicationId)).toMatchObject({ staleReason: 'jd-changed', postingJdSha256: jdHash('a') })
+    })
+  })
+
+  it('clears staleness when the JD returns to the captured version', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', requisition: 'R-1' }
+    await core.savePosting({ ...base, jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdHash('a') } })
+    const application = await core.createApplication(base)
+    const changed = await core.savePosting({ ...base, jd: { url: 'https://jobs.acme.test/jd/2', sha256: jdHash('b') } })
+    expect(changed.staleApplicationIds).toEqual([application.id])
+    expect(core.isApplicationStale(core.getApplication(application.id)!)).toBe(true)
+    const restored = await core.savePosting({ ...base, jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdHash('a') } })
+    expect(restored.posting.jdSnapshots.map(snapshot => snapshot.sha256)).toEqual([jdHash('a'), jdHash('b'), jdHash('a')])
+    expect(restored.staleApplicationIds).toEqual([])
+    expect(core.getApplication(application.id)).not.toHaveProperty('staleReason')
+    expect(core.isApplicationStale(core.getApplication(application.id)!)).toBe(false)
+  })
+
+  it('does not mark a submitted application stale', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', requisition: 'R-1' }
+    await core.savePosting({ ...base, jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdHash('a') } })
+    const application = await core.createApplication(base)
+    await core.updateApplication(application.id, {
+      status: 'submitted',
+      receipt: { kind: 'portal', at: Date.now() },
+      resumeArtifactId: 'resume-1',
+      resumeSha256: jdHash('c'),
+    })
+    const changed = await core.savePosting({ ...base, jd: { url: 'https://jobs.acme.test/jd/2', sha256: jdHash('b') } })
+    expect(changed.jdChanged).toBe(true)
+    expect(changed.staleApplicationIds).toEqual([])
+    expect(core.getApplication(application.id)).not.toHaveProperty('staleReason')
+  })
+})
+
+describe('sourcing coverage', () => {
+  it('records a failed pass as incomplete and never reports empty coverage as complete', async () => {
+    const pool = new MemoryMediaPool()
+    await once(pool, async (core) => {
+      expect(core.coverage()).toEqual({ complete: false, latest: [], reason: 'no sourcing pass recorded' })
+      await expect(core.recordDiscovery({ source: 'company site', outcome: 'incomplete' }))
+        .rejects.toThrow('requires a reason')
+      await expect(core.recordDiscovery({ source: 'company site', outcome: 'complete', postingIds: ['posting-missing'] }))
+        .rejects.toThrow('unknown posting')
+      const failed = await core.recordDiscovery({
+        source: 'company site', query: 'engineer', outcome: 'incomplete', reason: 'listing page returned 403',
+      })
+      expect(failed).toMatchObject({ outcome: 'incomplete', reason: 'listing page returned 403', postingIds: [] })
+      expect(core.coverage().complete).toBe(false)
+      expect(core.coverage().reason).toContain('403')
+      await core.recordDiscovery({ source: 'aggregator', outcome: 'complete' })
+      expect(core.coverage()).toMatchObject({ complete: false })
+    })
+    await once(pool, async (core) => {
+      expect(core.coverage().latest.map(discovery => discovery.source)).toEqual(['aggregator', 'company site'])
+      expect(core.coverage().complete).toBe(false)
+      await core.recordDiscovery({ source: 'company site', outcome: 'complete' })
+      expect(core.coverage().complete).toBe(true)
+      expect(core.coverage().reason).toBeUndefined()
+    })
+  })
+})

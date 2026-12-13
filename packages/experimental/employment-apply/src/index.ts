@@ -99,7 +99,7 @@ const browserUid = { type: 'integer', required: true, description: 'Element UID 
 
 /** Sourced-posting operations. */
 const postingOperation = z.object({
-  op: z.enum(['save', 'list', 'update']),
+  op: z.enum(['save', 'list', 'update', 'discover', 'coverage']),
   id: z.string().min(1).optional(),
   company: z.string().min(1).optional(),
   role: z.string().min(1).optional(),
@@ -111,12 +111,29 @@ const postingOperation = z.object({
   source: z.string().min(1).optional(),
   notes: z.string().min(1).optional(),
   status: z.enum(['sourced', 'shortlisted', 'applied', 'dismissed']).optional(),
+  aliases: z.array(z.string().min(1)).max(20).optional(),
+  jd: z.object({
+    url: z.string().min(1),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+    title: z.string().min(1).optional(),
+    source: z.string().min(1).optional(),
+  }).strict().optional(),
+  query: z.string().min(1).optional(),
+  outcome: z.enum(['complete', 'incomplete']).optional(),
+  reason: z.string().min(1).optional(),
+  postingIds: z.array(z.string().min(1)).max(100).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.op === 'save' && (value.company === undefined || value.role === undefined || value.url === undefined || value.origin === undefined)) {
     ctx.addIssue({ code: 'custom', message: 'save requires company, role, url and origin' })
   }
   if (value.op === 'update' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'update requires id' })
+  if (value.op === 'discover' && (value.source === undefined || value.outcome === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'discover requires source and outcome' })
+  }
+  if (value.op === 'discover' && value.outcome === 'incomplete' && value.reason === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'incomplete coverage requires reason' })
+  }
 })
 
 /**
@@ -267,22 +284,29 @@ export function apply(ctx: Context): void {
   }))
   ctx.tools.register(defineTool({
     name: 'apply_jobs', environment: 'independent', timeoutMs: 15_000,
-    description: 'Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one; re-saving the same role keeps one record, and a dismissed posting returns to sourced when found again. List postings to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Searching itself uses the web tools; this tool is the sourcing ledger. Postings persist across restarts.',
+    description: 'Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one, plus the primary-source JD URL and its sha256 when you captured it; URL aliases with the same tenant and requisition keep one record, while a changed JD appends a snapshot and marks existing drafts stale. Record every sourcing pass with discover: a failed source is incomplete coverage with a reason, never proof that no roles exist. List postings and the current coverage to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Searching itself uses the web tools; this tool is the sourcing ledger. Postings and coverage persist across restarts.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
-          op: { type: 'string', required: true, enum: ['save', 'list', 'update'] },
+          op: { type: 'string', required: true, enum: ['save', 'list', 'update', 'discover', 'coverage'] },
           id: { type: 'string', description: 'update: posting identity.' },
           company: { type: 'string', description: 'save: employer name.' },
           role: { type: 'string', description: 'save: role title.' },
-          url: { type: 'string', description: 'save: posting or application URL.' },
-          origin: { type: 'string', description: 'save: exact site origin.' },
+          url: { type: 'string', description: 'save: primary-source posting or application URL.' },
+          origin: { type: 'string', description: 'save: exact site origin, which is the tenant identity.' },
           requisition: { type: 'string', description: 'save: employer requisition identity.' },
+          aliases: { type: 'array', items: { type: 'string' }, description: 'save: other URLs that name this same role.' },
+          jd: { type: 'object', additionalProperties: false, description: 'save: primary-source JD capture; a changed sha256 appends a snapshot.',
+            properties: { url: { type: 'string' }, sha256: { type: 'string' }, title: { type: 'string' }, source: { type: 'string' } } },
           location: { type: 'string', description: 'save/update: location text.' },
           salary: { type: 'string', description: 'save/update: posted compensation text.' },
-          source: { type: 'string', description: 'save: where the posting was found.' },
+          source: { type: 'string', description: 'save: where the posting was found; discover: source searched.' },
           notes: { type: 'string', description: 'save/update: shortlist notes.' },
           status: { type: 'string', enum: ['sourced', 'shortlisted', 'applied', 'dismissed'], description: 'update/list: posting state.' },
+          query: { type: 'string', description: 'discover: query or listing page searched.' },
+          outcome: { type: 'string', enum: ['complete', 'incomplete'], description: 'discover: whether the source was fully searched.' },
+          reason: { type: 'string', description: 'discover: why an incomplete pass is missing coverage.' },
+          postingIds: { type: 'array', items: { type: 'string' }, description: 'discover: postings this pass captured.' },
           limit: { type: 'number', description: 'list: maximum postings, 1–100.' },
         } },
     },
@@ -299,12 +323,19 @@ export function apply(ctx: Context): void {
             ...request.salary === undefined ? {} : { salary: request.salary },
             ...request.source === undefined ? {} : { source: request.source },
             ...request.notes === undefined ? {} : { notes: request.notes },
+            ...request.aliases === undefined ? {} : { aliases: request.aliases },
+            ...request.jd === undefined ? {} : { jd: {
+              url: request.jd.url,
+              sha256: request.jd.sha256,
+              ...request.jd.title === undefined ? {} : { title: request.jd.title },
+              ...request.jd.source === undefined ? {} : { source: request.jd.source },
+            } },
           })
           return { result: json(saved) }
         }
         case 'list': {
           const postings = core.listPostings(request.status)
-          return { result: json({ postings: postings.slice(0, request.limit ?? postings.length) }) }
+          return { result: json({ postings: postings.slice(0, request.limit ?? postings.length), coverage: core.coverage() }) }
         }
         case 'update': {
           const posting = await core.updatePosting(request.id ?? '', {
@@ -316,6 +347,17 @@ export function apply(ctx: Context): void {
           if (posting === undefined) throw new Error(`unknown posting ${request.id ?? ''}`)
           return { result: json({ posting }) }
         }
+        case 'discover': {
+          const discovery = await core.recordDiscovery({
+            source: request.source ?? '',
+            outcome: request.outcome ?? 'incomplete',
+            ...request.query === undefined ? {} : { query: request.query },
+            ...request.reason === undefined ? {} : { reason: request.reason },
+            ...request.postingIds === undefined ? {} : { postingIds: request.postingIds },
+          })
+          return { result: json({ discovery }) }
+        }
+        case 'coverage': return { result: json({ coverage: core.coverage() }) }
       }
     },
   }))
