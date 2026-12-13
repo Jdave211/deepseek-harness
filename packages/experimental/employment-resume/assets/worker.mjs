@@ -91,11 +91,36 @@ async function sourceFor(request) {
   return { bytes, source: await extract(bytes), sourceId }
 }
 
+function bindingOf(request) {
+  const value = request.binding ?? (request.roleId !== undefined || request.jdSha256 !== undefined || request.factRevisions !== undefined
+    ? { postingId: request.postingId, roleId: request.roleId, jdSha256: request.jdSha256, factRevisions: request.factRevisions }
+    : undefined)
+  if (value === undefined || value === null) return undefined
+  const postingId = String(value.postingId ?? '').trim()
+  const roleId = String(value.roleId ?? '').trim()
+  if (!postingId || !roleId) throw Error('RESUME_BINDING_REQUIRED')
+  const jdSha256 = identifier(value.jdSha256)
+  const factRevisions = (Array.isArray(value.factRevisions) ? value.factRevisions : []).map(item => {
+    const factId = String(item?.factId ?? '').trim()
+    const version = Number(item?.version)
+    if (!factId || !Number.isInteger(version) || version < 1) throw Error('RESUME_BINDING_REQUIRED')
+    return { factId, version }
+  }).sort((left, right) => left.factId.localeCompare(right.factId) || left.version - right.version)
+  if (factRevisions.length === 0) throw Error('RESUME_BINDING_REQUIRED')
+  return { postingId, roleId, jdSha256, factRevisions }
+}
+
 async function verify(request) {
   const artifactId = identifier(request.artifactId)
   const path = join(request.root, 'output', `${artifactId}.pdf`)
   const auditPath = `${path}.audit.json`
   const audit = JSON.parse(await readFile(auditPath,'utf8'))
+  const binding = bindingOf({ binding: audit.binding })
+  if (binding === undefined) throw Error('RESUME_BINDING_REQUIRED')
+  if (request.binding !== undefined) {
+    const expected = bindingOf({ binding: request.binding })
+    if (JSON.stringify(expected) !== JSON.stringify(binding)) throw Error('RESUME_BINDING_MISMATCH')
+  }
   const bytes = await readFile(path)
   if (hash(bytes) !== audit.sha256) throw Error('RESUME_OUTPUT_BYTES_CHANGED')
   const sourceBytes = await readFile(join(request.root, 'imports', `${identifier(audit.sourceId)}.pdf`))
@@ -130,6 +155,8 @@ export async function runResumeWorker(request) {
     paragraphs: source.paragraphs.slice(request.offset,request.offset+request.limit),
     truncated: source.paragraphs.length > request.offset+request.limit, keywordCoverage: coverage }
   if (request.op !== 'tailor') throw Error('RESUME_UNKNOWN_OPERATION')
+  const binding = bindingOf(request)
+  if (binding === undefined) throw Error('RESUME_BINDING_REQUIRED')
   const byId=new Map(source.paragraphs.map(p=>[p.id,p]))
   const ids=[...new Set([...source.paragraphs.slice(0,2).map(p=>p.id),...request.paragraphIds])]
   const claims=ids.map(id=>{const p=byId.get(id);if(!p)throw Error('RESUME_UNKNOWN_SOURCE_PARAGRAPH');return p})
@@ -154,13 +181,13 @@ export async function runResumeWorker(request) {
     if(text)line(text,size);y-=c<2?4:6
   }
   pdf.setTitle('Resume');pdf.setSubject(`Job listing SHA-256: ${hash(request.jobDescription)}`)
-  const artifactId=hash(JSON.stringify({sourceId,listing:hash(request.jobDescription),ids,fontSize,maxPages:request.maxPages,version:1}))
+  const artifactId=hash(JSON.stringify({sourceId,listing:hash(request.jobDescription),ids,fontSize,maxPages:request.maxPages,binding,version:2}))
   const root=join(request.root,'output');await mkdir(root,{recursive:true,mode:0o700})
   const path=join(root,`${artifactId}.pdf`);const bytes=await pdf.save()
   let existing=false;try{await access(path);existing=true}catch(error){if(error.code!=='ENOENT')throw error}
   if(existing)return await verify({...request,artifactId})
   await writeFile(path,bytes,{mode:0o600,flag:'wx'})
-  const audit={version:1,sourceId,listingSha256:hash(request.jobDescription),claims,sha256:hash(bytes),uploadReady:false,keywordCoverage:coverage,
+  const audit={version:2,sourceId,listingSha256:hash(request.jobDescription),binding,claims,sha256:hash(bytes),uploadReady:false,keywordCoverage:coverage,
     format:'New single-column PDF. Original imported source remains intact. No new candidate claims were authored.'}
   await writeFile(`${path}.audit.json`,JSON.stringify(audit,null,2),{mode:0o600})
   return await verify({...request,artifactId})

@@ -11,14 +11,14 @@
 
 import z from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import type { ApplyAnswer, ApplyApplication, ApplyDiscovery, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyJdSnapshot, ApplyPosting, ApplyReceipt } from './types.ts'
+import type { ApplyAnswer, ApplyApplication, ApplyDiscovery, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyJdSnapshot, ApplyPosting, ApplyReceipt, ApplyUpload } from './types.ts'
 
 export type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyAnswerScope, ApplyApplication, ApplyApplicationInput,
   ApplyApplicationPatch, ApplyApplicationStatus, ApplyCoverage, ApplyCoverageOutcome, ApplyDiscovery,
   ApplyDiscoveryInput, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyFitInput, ApplyFitStaleness,
   ApplyFitVerdict, ApplyJdInput, ApplyJdSnapshot, ApplyPosting, ApplyPostingInput, ApplyPostingPatch,
-  ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
+  ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage, ApplyUpload, ApplyUploadInput,
 } from './types.ts'
 
 /** A question no saved answer covered, kept until the bank learns it. */
@@ -77,6 +77,7 @@ const jdSnapshotSchema: z.ZodType<ApplyJdSnapshot> = z.object({
   capturedAt: z.number().int().nonnegative(),
   title: z.string().min(1).optional(),
   source: z.string().min(1).optional(),
+  text: z.string().min(1).max(40_000).optional(),
 }).strict()
 
 const postingSchema: z.ZodType<ApplyPosting> = z.object({
@@ -121,6 +122,18 @@ const fitSchema: z.ZodType<ApplyFit> = z.object({
   createdAt: z.number().int().nonnegative(),
 }).strict()
 
+const uploadSchema: z.ZodType<ApplyUpload> = z.object({
+  id: z.string().min(1),
+  postingId: z.string().min(1),
+  roleId: z.string().min(1).optional(),
+  jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  artifactSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  parsedFields: z.string().min(1).max(40_000),
+  parsedFieldsSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  factRevisions: z.array(factRevisionSchema),
+  at: z.number().int().nonnegative(),
+}).strict()
+
 const discoverySchema: z.ZodType<ApplyDiscovery> = z.object({
   id: z.string().min(1),
   source: z.string().min(1),
@@ -134,13 +147,14 @@ const discoverySchema: z.ZodType<ApplyDiscovery> = z.object({
 /** The application state Apply owns across restarts. */
 export const applyDomain = defineDomain({
   name: 'employment_apply',
-  version: 3,
-  compatibleVersions: [1, 2],
+  version: 4,
+  compatibleVersions: [1, 2, 3],
   tables: {
     answers: domainTable<string, ApplyAnswer>(answerSchema),
     applications: domainTable<string, ApplyApplication>(applicationSchema),
     postings: domainTable<string, ApplyPosting>(postingSchema),
     discoveries: domainTable<string, ApplyDiscovery>(discoverySchema),
     fits: domainTable<string, ApplyFit>(fitSchema),
+    uploads: domainTable<string, ApplyUpload>(uploadSchema),
   },
 })

@@ -39,13 +39,14 @@ const operation = z.object({
   url: z.string().optional(), origin: z.string().optional(), label: z.string().optional(), lease: z.string().optional(),
   selector: z.string().optional(), secretRef: z.string().optional(), value: z.string().optional(),
   purpose: z.enum(['create_account', 'apply']).optional(), operationId: z.string().optional(), actionId: z.string().optional(),
-  artifactPath: z.string().optional(), sha256: z.string().optional(), roleId: z.string().optional(),
-  jdSha256: z.string().optional(),
+  artifactPath: z.string().optional(), sha256: z.string().optional(), postingId: z.string().optional(),
+  roleId: z.string().optional(), jdSha256: z.string().optional(), parsedSelector: z.string().optional(),
   factRevisions: z.array(z.object({ factId: z.string().min(1), version: z.number().int().positive() }).strict()).optional(),
   kind: z.enum(['recaptcha-v2', 'turnstile']).optional(), siteKey: z.string().optional(), keyRef: z.string().optional(),
 }).strict().superRefine((value, ctx) => {
-  if (value.op === 'upload' && (value.roleId === undefined || value.jdSha256 === undefined || value.factRevisions === undefined)) {
-    ctx.addIssue({ code: 'custom', message: 'upload requires roleId, jdSha256 and factRevisions from the resume binding' })
+  if (value.op === 'upload' && (value.postingId === undefined || value.roleId === undefined
+    || value.jdSha256 === undefined || value.parsedSelector === undefined || value.factRevisions === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'upload requires postingId, roleId, jdSha256, parsedSelector and factRevisions' })
   }
 })
 
@@ -127,6 +128,7 @@ const postingOperation = z.object({
     sha256: z.string().regex(/^[a-f0-9]{64}$/u),
     title: z.string().min(1).optional(),
     source: z.string().min(1).optional(),
+    text: z.string().min(1).max(40_000).optional(),
   }).strict().optional(),
   query: z.string().min(1).optional(),
   outcome: z.enum(['complete', 'incomplete']).optional(),
@@ -213,8 +215,10 @@ export function apply(ctx: Context): void {
           value: { type: 'string', description: 'fill: public non-password field value.' }, purpose: { type: 'string', enum: ['create_account', 'apply'], description: 'Granted purpose for form edits, password filling, uploads and clicks.' },
           operationId: { type: 'string', description: 'click/captcha: stable operation ID. Reuse it after uncertainty; duplicates block rather than repeat.' }, actionId: { type: 'string', description: 'click/captcha/reconcile: Host action ID carried into the Main journal.' },
           artifactPath: { type: 'string', description: 'upload: verified resume output from resume_tailor.' }, sha256: { type: 'string', description: 'upload: exact verified PDF hash.' },
+          postingId: { type: 'string', description: 'upload: sourced posting the resume manifest is bound to.' },
           roleId: { type: 'string', description: 'upload: exact role the resume manifest is bound to.' },
           jdSha256: { type: 'string', description: 'upload: JD capture hash the resume manifest is bound to.' },
+          parsedSelector: { type: 'string', description: 'upload: selector for the portal-rendered parsed resume fields.' },
           factRevisions: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
             factId: { type: 'string' }, version: { type: 'number' },
           } }, description: 'upload: candidate fact versions in the resume manifest; a correction refuses the upload.' },
@@ -227,6 +231,16 @@ export function apply(ctx: Context): void {
     async execute(args, exec) {
       const { operation: request } = z.object({ operation }).parse(args)
       if (request.op === 'upload') {
+        const posting = core.getPosting(request.postingId ?? '')
+        if (posting === undefined) throw new Error(`unknown posting ${request.postingId ?? ''}`)
+        const currentJd = posting.jdSnapshots.at(-1)?.sha256
+        if (currentJd !== request.jdSha256) throw new Error('the posting JD changed; re-tailor before upload')
+        const draft = core.listApplications().find(application => application.postingId === posting.id
+          && (application.status === 'draft' || application.status === 'paused'))
+        if (draft?.staleReason === 'jd-changed'
+          || (draft?.postingJdSha256 !== undefined && draft.postingJdSha256 !== request.jdSha256)) {
+          throw new Error('the saved application draft is stale for this JD; rebuild it before upload')
+        }
         const memory = ctx.get('memoryStore')?.core
         if (memory === undefined) throw new Error('resume upload requires main memory to check fact revisions')
         for (const revision of request.factRevisions ?? []) {
@@ -237,7 +251,21 @@ export function apply(ctx: Context): void {
           }
         }
       }
-      return { result: await native.request(request, exec.signal) }
+      const value = await native.request(request, exec.signal)
+      if (request.op !== 'upload') return { result: value }
+      const observed = z.object({
+        parsedFields: z.string().min(1), parsedFieldsSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+        binding: z.object({ postingId: z.string().min(1), roleId: z.string().min(1) }).loose(),
+      }).loose().parse(value)
+      const upload = await core.recordUpload({
+        postingId: request.postingId ?? '',
+        ...request.roleId === undefined ? {} : { roleId: request.roleId },
+        jdSha256: request.jdSha256 ?? '',
+        artifactSha256: request.sha256 ?? '',
+        parsedFields: observed.parsedFields,
+        factRevisions: request.factRevisions ?? [],
+      })
+      return { result: json({ ...observed, uploadId: upload.id }) }
     },
   }))
   ctx.tools.register(defineTool({
@@ -369,8 +397,9 @@ export function apply(ctx: Context): void {
           origin: { type: 'string', description: 'save: exact site origin, which is the tenant identity.' },
           requisition: { type: 'string', description: 'save: employer requisition identity.' },
           aliases: { type: 'array', items: { type: 'string' }, description: 'save: other URLs that name this same role.' },
-          jd: { type: 'object', additionalProperties: false, description: 'save: primary-source JD capture; a changed sha256 appends a snapshot.',
-            properties: { url: { type: 'string' }, sha256: { type: 'string' }, title: { type: 'string' }, source: { type: 'string' } } },
+          jd: { type: 'object', additionalProperties: false, description: 'save: primary-source JD capture; a changed sha256 appends a snapshot and retained text verifies fit excerpts.',
+            properties: { url: { type: 'string' }, sha256: { type: 'string' }, title: { type: 'string' }, source: { type: 'string' },
+              text: { type: 'string', description: 'Captured primary-source description text, bounded to 40,000 characters.' } } },
           location: { type: 'string', description: 'save/update: location text.' },
           salary: { type: 'string', description: 'save/update: posted compensation text.' },
           source: { type: 'string', description: 'save: where the posting was found; discover: source searched.' },
@@ -402,6 +431,7 @@ export function apply(ctx: Context): void {
               sha256: request.jd.sha256,
               ...request.jd.title === undefined ? {} : { title: request.jd.title },
               ...request.jd.source === undefined ? {} : { source: request.jd.source },
+              ...request.jd.text === undefined ? {} : { text: request.jd.text },
             } },
           })
           return { result: json(saved) }

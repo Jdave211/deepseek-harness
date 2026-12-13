@@ -134,6 +134,8 @@ export type ApplyJdSnapshot = {
   readonly capturedAt: number
   readonly title?: string | undefined
   readonly source?: string | undefined
+  /** Retained primary-source text used to verify fit excerpts. */
+  readonly text?: string | undefined
 }
 
 /** One role the runner found while sourcing, before it becomes an application. */
@@ -165,6 +167,7 @@ export interface ApplyJdInput {
   readonly sha256: string
   readonly title?: string
   readonly source?: string
+  readonly text?: string
 }
 
 /** One sourced posting supplied by a run or a user. */
@@ -246,6 +249,30 @@ export interface ApplyFitInput {
   readonly factRevisions: readonly ApplyFactRevision[]
   readonly rubricVersion: number
   readonly criteria: readonly ApplyFitCriterion[]
+}
+
+/** One resume upload whose portal-parsed fields were observed. */
+export type ApplyUpload = {
+  readonly id: string
+  readonly postingId: string
+  readonly roleId?: string | undefined
+  readonly jdSha256: string
+  readonly artifactSha256: string
+  /** Normalized text the portal rendered from the uploaded file. */
+  readonly parsedFields: string
+  readonly parsedFieldsSha256: string
+  readonly factRevisions: readonly ApplyFactRevision[]
+  readonly at: number
+}
+
+/** Upload evidence supplied after Main observed the portal fields. */
+export interface ApplyUploadInput {
+  readonly postingId: string
+  readonly roleId?: string
+  readonly jdSha256: string
+  readonly artifactSha256: string
+  readonly parsedFields: string
+  readonly factRevisions: readonly ApplyFactRevision[]
 }
 
 /** Whether later evidence invalidated a fit, with one reason per changed binding. */

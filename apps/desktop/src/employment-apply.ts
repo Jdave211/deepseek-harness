@@ -39,7 +39,8 @@ const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('fill'), lease: id, selector, value: z.string().max(20_000), purpose }).strict(),
   z.object({ op: z.literal('click'), lease: id, selector, purpose, operationId: id, actionId: id.optional() }).strict(),
   z.object({ op: z.literal('upload'), lease: id, selector, artifactPath: z.string().min(1),
-    sha256: z.string().regex(/^[a-f0-9]{64}$/u), purpose, roleId: id, jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/u), purpose, postingId: id, roleId: id,
+    jdSha256: z.string().regex(/^[a-f0-9]{64}$/u), parsedSelector: selector,
     factRevisions: z.array(z.object({ factId: id, version: z.number().int().positive() }).strict()).min(1) }).strict(),
   z.object({ op: z.literal('captcha'), lease: id, kind: z.enum(['recaptcha-v2', 'turnstile']), siteKey: id,
     keyRef: id, operationId: id, actionId: id.optional() }).strict(),
@@ -256,7 +257,7 @@ export class DesktopEmploymentApply {
           const bytes = readFileSync(request.artifactPath)
           const audit = z.object({
             sha256: z.string(), uploadReady: z.literal(true),
-            binding: z.object({ roleId: id, jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+            binding: z.object({ postingId: id, roleId: id, jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
               factRevisions: z.array(z.object({ factId: id, version: z.number().int().positive() }).loose()) }).loose(),
           }).loose().parse(JSON.parse(readFileSync(`${request.artifactPath}.audit.json`, 'utf8')))
           if (audit.sha256 !== request.sha256 || createHash('sha256').update(bytes).digest('hex') !== request.sha256) {
@@ -267,7 +268,8 @@ export class DesktopEmploymentApply {
             .sort((left, right) => left.factId.localeCompare(right.factId) || left.version - right.version)
           const requestedRevisions = [...request.factRevisions]
             .sort((left, right) => left.factId.localeCompare(right.factId) || left.version - right.version)
-          if (audit.binding.roleId !== request.roleId || audit.binding.jdSha256 !== request.jdSha256
+          if (audit.binding.postingId !== request.postingId || audit.binding.roleId !== request.roleId
+            || audit.binding.jdSha256 !== request.jdSha256
             || JSON.stringify(boundRevisions) !== JSON.stringify(requestedRevisions)) {
             throw new ApplyOperationError('APPLY_RESUME_BINDING_MISMATCH')
           }
@@ -286,10 +288,25 @@ export class DesktopEmploymentApply {
               const f=e.files&&e.files[0]; if(!f) throw Error('file field missing');
               return {name:String(f.name),size:f.size,type:String(f.type)};`))
           if (parsed.size !== bytes.length) throw new ApplyOperationError('APPLY_RESUME_BYTES_CHANGED')
-          return { uploaded: true, sha256: request.sha256, parsed,
-            parsedFieldsSha256: createHash('sha256').update(JSON.stringify(parsed)).digest('hex'),
-            binding: { roleId: audit.binding.roleId, jdSha256: audit.binding.jdSha256 },
-            next: 'Inspect portal-parsed fields before submission.' }
+          const readFields = async (): Promise<string | undefined> => {
+            const observed = await run(`/*parsed-fields*/ const e=document.querySelector(${JSON.stringify(request.parsedSelector)});
+              if(!e) return null;
+              const text=String(e.innerText||e.textContent||'').normalize('NFKC').replace(/\s+/gu,' ').trim();
+              return text ? {text} : null;`)
+            const fields = z.object({ text: z.string().min(1) }).safeParse(observed)
+            return fields.success ? fields.data.text.normalize('NFKC').replace(/\s+/gu, ' ').trim() : undefined
+          }
+          let parsedFields: string | undefined
+          const deadline = Date.now() + 5_000
+          while (parsedFields === undefined && Date.now() < deadline) {
+            parsedFields = await readFields()
+            if (parsedFields === undefined) await new Promise(resolve => setTimeout(resolve, 100))
+          }
+          if (parsedFields === undefined) throw new ApplyOperationError('APPLY_PARSED_FIELDS_REQUIRED')
+          return { uploaded: true, sha256: request.sha256, parsed, parsedFields,
+            parsedFieldsSha256: createHash('sha256').update(parsedFields).digest('hex'),
+            binding: { postingId: audit.binding.postingId, roleId: audit.binding.roleId, jdSha256: audit.binding.jdSha256 },
+            next: 'Inspect portal-parsed fields and receipt evidence before submission.' }
         }
         const action = request.op === 'captcha' ? 'captcha' : request.purpose
         const journal = this.vault.reserve(origin, action, request.operationId, request.actionId)

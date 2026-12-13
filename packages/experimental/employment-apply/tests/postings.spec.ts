@@ -263,6 +263,36 @@ describe('JD evidence', () => {
   })
 })
 
+describe('upload evidence', () => {
+  it('persists normalized portal-parsed fields and refuses a stale JD binding', async () => {
+    const pool = new MemoryMediaPool()
+    let uploadId = ''
+    let postingId = ''
+    await once(pool, async (core) => {
+      const saved = await core.savePosting({
+        company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1',
+        requisition: 'R-1', jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdHash('a'), text: 'Python and SQL' },
+      })
+      postingId = saved.posting.id
+      const upload = await core.recordUpload({
+        postingId, jdSha256: jdHash('a'), artifactSha256: jdHash('b'),
+        parsedFields: 'Jordan  Example\n jordan@example.test ', factRevisions: [{ factId: 'fact-1', version: 1 }],
+      })
+      uploadId = upload.id
+      expect(upload.parsedFields).toBe('Jordan Example jordan@example.test')
+      expect(upload.parsedFieldsSha256).toMatch(/^[a-f0-9]{64}$/u)
+      await expect(core.recordUpload({
+        postingId, jdSha256: jdHash('c'), artifactSha256: jdHash('b'),
+        parsedFields: 'Jordan Example', factRevisions: [{ factId: 'fact-1', version: 1 }],
+      })).rejects.toThrow('does not match')
+    })
+    await once(pool, async (core) => {
+      expect(core.getUpload(uploadId)).toMatchObject({ postingId, parsedFields: 'Jordan Example jordan@example.test' })
+      expect(core.listUploads(postingId)).toHaveLength(1)
+    })
+  })
+})
+
 describe('sourcing coverage', () => {
   it('records a failed pass as incomplete and never reports empty coverage as complete', async () => {
     const pool = new MemoryMediaPool()

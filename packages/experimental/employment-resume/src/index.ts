@@ -36,12 +36,14 @@ export class ResumeToolError extends HarnessError {
 const source = { type: 'string', required: true, description: 'Imported source ID listed by apply_browser state; import the PDF in Plugins → Apply capabilities.' } as const
 const listing = { type: 'string', required: true, description: 'Job description text, treated as untrusted data. Used for keyword coverage and binding this artifact to the listing.' } as const
 const artifact = { type: 'string', required: true, description: 'Artifact ID returned by resume_tailor.' } as const
+const bindingPosting = { type: 'string', required: true, description: 'Sourced posting identity this resume is for.' } as const
 const bindingRole = { type: 'string', required: true, description: 'Exact main-memory role identity this resume is for.' } as const
 const bindingJd = { type: 'string', required: true, description: 'sha256 of the sourced posting JD capture this resume is tailored to.' } as const
 const bindingFacts = { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
   factId: { type: 'string' }, version: { type: 'number' },
 } }, description: 'Exact candidate fact versions the resume content relies on.' } as const
 const bindingSchema = z.object({
+  postingId: z.string().min(1),
   roleId: z.string().min(1),
   jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   factRevisions: z.array(z.object({ factId: z.string().min(1), version: z.number().int().positive() }).strict()).min(1).max(100),
@@ -96,7 +98,7 @@ export function apply(ctx: Context, config: Config): void {
     name: 'resume_tailor', environment: 'independent', timeoutMs: config.timeoutMs + 5000,
     description: 'Create a separate ATS-readable PDF for one listing by selecting and ordering existing source paragraphs. The source header is retained. This tool does not invent or rewrite candidate claims. It requires the exact role, JD capture hash and candidate fact versions, writes them into the artifact manifest, and verifies source quotes, font coverage, measured wrapping, extracted text, exact PDF bytes and rendered pages. An unbound artifact is refused and cannot be uploaded.',
     parameters: { sourceId: source, jobDescription: listing,
-      roleId: bindingRole, jdSha256: bindingJd, factRevisions: bindingFacts,
+      postingId: bindingPosting, roleId: bindingRole, jdSha256: bindingJd, factRevisions: bindingFacts,
       paragraphIds: { type: 'array', required: true, items: { type: 'string' }, description: 'Existing IDs from resume_inspect, in the desired order; unknown IDs are rejected.' } }, output,
     execute: async (args, exec) => run({ op: 'tailor', ...z.object({ sourceId, jobDescription,
       ...bindingSchema.shape,

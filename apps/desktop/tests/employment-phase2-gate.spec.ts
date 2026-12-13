@@ -27,7 +27,7 @@ async function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'employment-phase2-gate-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const origin = 'https://jobs.example.test'
-  const effects = { clicks: 0, setFiles: 0, parsed: { name: 'resume.pdf', size: 0, type: 'application/pdf' } }
+  const effects = { clicks: 0, setFiles: 0, parsedReads: 0, parsedDelay: 0, parsedText: '', parsed: { name: 'resume.pdf', size: 0, type: 'application/pdf' } }
   let gate: Promise<void> | undefined
   const guest = {
     getURL: () => `${origin}/apply`,
@@ -37,6 +37,10 @@ async function fixture() {
     close: () => {},
     executeJavaScript: async (source: string) => {
       if (gate !== undefined && source.includes('.click()')) await gate
+      if (source.includes('parsed-fields')) {
+        effects.parsedReads += 1
+        return effects.parsedReads <= effects.parsedDelay ? null : { text: effects.parsedText }
+      }
       if (source.includes('f.size')) return effects.parsed
       if (source.includes('.click()')) effects.clicks += 1
       return true
@@ -167,24 +171,37 @@ it('requires the resume binding and reports the portal-parsed upload fields', as
   writeFileSync(artifactPath, bytes)
   const jdSha256 = 'a'.repeat(64)
   writeFileSync(`${artifactPath}.audit.json`, JSON.stringify({ sha256, uploadReady: true,
-    binding: { roleId: 'role-1', jdSha256, factRevisions: [{ factId: 'fact-1', version: 1 }] } }))
+    binding: { postingId: 'posting-1', roleId: 'role-1', jdSha256, factRevisions: [{ factId: 'fact-1', version: 1 }] } }))
   f.effects.parsed = { name: 'resume.pdf', size: bytes.length, type: 'application/pdf' }
+  f.effects.parsedDelay = 2
+  f.effects.parsedText = 'Jordan Example  jordan@example.test'
   const factRevisions = [{ factId: 'fact-1', version: 1 }]
   const uploaded = await f.call({
     op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
-    purpose: 'apply', roleId: 'role-1', jdSha256, factRevisions,
-  }) as { parsed: object; parsedFieldsSha256: string; binding: object }
+    purpose: 'apply', postingId: 'posting-1', roleId: 'role-1', jdSha256, parsedSelector: '#parsed', factRevisions,
+  }) as { parsed: object; parsedFields: string; parsedFieldsSha256: string; binding: object }
   expect(uploaded).toMatchObject({
-    uploaded: true, parsed: f.effects.parsed, binding: { roleId: 'role-1', jdSha256 },
+    uploaded: true, parsed: f.effects.parsed, parsedFields: 'Jordan Example jordan@example.test',
+    binding: { postingId: 'posting-1', roleId: 'role-1', jdSha256 },
   })
-  expect(uploaded.parsedFieldsSha256).toBe(createHash('sha256').update(JSON.stringify(f.effects.parsed)).digest('hex'))
+  const expectedHash = createHash('sha256').update('Jordan Example jordan@example.test').digest('hex')
+  expect(uploaded.parsedFieldsSha256).toBe(expectedHash)
+  expect(f.effects.parsedReads).toBeGreaterThanOrEqual(3)
+
+  f.effects.parsedText = 'Wrong Candidate  wrong@example.test'
+  const incorrect = await f.call({
+    op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
+    purpose: 'apply', postingId: 'posting-1', roleId: 'role-1', jdSha256, parsedSelector: '#parsed', factRevisions,
+  }) as { parsedFields: string; parsedFieldsSha256: string }
+  expect(incorrect.parsedFields).toBe('Wrong Candidate wrong@example.test')
+  expect(incorrect.parsedFieldsSha256).not.toBe(expectedHash)
   await expect(f.call({
     op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
-    purpose: 'apply', roleId: 'role-1', jdSha256: 'b'.repeat(64), factRevisions,
+    purpose: 'apply', postingId: 'posting-1', roleId: 'role-1', jdSha256: 'b'.repeat(64), parsedSelector: '#parsed', factRevisions,
   })).rejects.toThrow('APPLY_RESUME_BINDING_MISMATCH')
   await expect(f.call({
     op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
-    purpose: 'apply', roleId: 'role-1', jdSha256, factRevisions: [{ factId: 'fact-1', version: 2 }],
+    purpose: 'apply', postingId: 'posting-1', roleId: 'role-1', jdSha256, parsedSelector: '#parsed', factRevisions: [{ factId: 'fact-1', version: 2 }],
   })).rejects.toThrow('APPLY_RESUME_BINDING_MISMATCH')
-  expect(f.effects.setFiles).toBe(1)
+  expect(f.effects.setFiles).toBe(2)
 })

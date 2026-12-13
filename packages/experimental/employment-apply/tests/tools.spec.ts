@@ -130,7 +130,7 @@ it('binds role-fit evidence to the posting JD and exact fact versions', async ()
   const saved = await call(ctx, agent, 'apply_jobs', {
     op: 'save', company: 'Acme', role: 'Data Engineer', url: 'https://jobs.acme.test/1',
     origin: 'https://jobs.acme.test', requisition: 'R-1',
-    jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdSha256 },
+    jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdSha256, text: 'Python and SQL data pipelines.' },
   }, 'fit-posting')
   const postingId = (saved.posting as { id: string }).id
   const fact = (await memory.recordFact({
@@ -156,6 +156,13 @@ it('binds role-fit evidence to the posting JD and exact fact versions', async ()
   }, 'fit-unbound').catch((error: unknown) => error)
   expect(String(unbound)).toContain('unbound fact')
 
+  const fabricated = await call(ctx, agent, 'apply_fit', {
+    op: 'save', postingId, roleId: role.id, jdSha256, rubricVersion: 1,
+    factRevisions: [{ factId: fact.id, version: fact.version }],
+    criteria: [{ criterion: 'Kubernetes experience', verdict: 'meets', jdQuotes: ['Kubernetes at scale'] }],
+  }, 'fit-fabricated').catch((error: unknown) => error)
+  expect(String(fabricated)).toContain('is not in the retained JD')
+
   await memory.recordFact({
     id: fact.id, category: 'experience', key: 'python', statement: 'Built corrected Python data pipelines.',
     status: 'confirmed', source: { kind: 'user', quality: 'user_confirmed' },
@@ -163,6 +170,12 @@ it('binds role-fit evidence to the posting JD and exact fact versions', async ()
   const corrected = await call(ctx, agent, 'apply_fit', { op: 'get', id: fitId }, 'fit-corrected')
   expect(corrected).toMatchObject({ stale: true })
   expect((corrected.reasons as string[]).join(' ')).toContain('moved from version')
+
+  const staleUpload = await call(ctx, agent, 'apply_browser', {
+    op: 'upload', postingId, roleId: role.id, jdSha256, parsedSelector: '#parsed', factRevisions: [{ factId: fact.id, version: 1 }],
+    artifactPath: '/tmp/resume.pdf', sha256: 'c'.repeat(64),
+  }, 'fit-upload').catch((error: unknown) => error)
+  expect(String(staleUpload)).toContain('changed from version 1 to 2')
 
   await call(ctx, agent, 'apply_jobs', {
     op: 'save', company: 'Acme', role: 'Data Engineer', url: 'https://jobs.acme.test/1',
@@ -172,9 +185,10 @@ it('binds role-fit evidence to the posting JD and exact fact versions', async ()
   const jdChanged = await call(ctx, agent, 'apply_fit', { op: 'get', id: fitId }, 'fit-jd-changed')
   expect((jdChanged.reasons as string[]).filter(reason => reason.includes('JD moved'))).toHaveLength(1)
 
-  const staleUpload = await call(ctx, agent, 'apply_browser', {
-    op: 'upload', roleId: role.id, jdSha256, factRevisions: [{ factId: fact.id, version: 1 }],
+  const oldArtifact = await call(ctx, agent, 'apply_browser', {
+    op: 'upload', postingId, roleId: role.id, jdSha256, parsedSelector: '#parsed',
+    factRevisions: [{ factId: fact.id, version: 1 }],
     artifactPath: '/tmp/resume.pdf', sha256: 'c'.repeat(64),
-  }, 'fit-upload').catch((error: unknown) => error)
-  expect(String(staleUpload)).toContain('changed from version 1 to 2')
+  }, 'fit-old-artifact').catch((error: unknown) => error)
+  expect(String(oldArtifact)).toContain('posting JD changed')
 })

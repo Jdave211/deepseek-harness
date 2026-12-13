@@ -1,12 +1,13 @@
 /** Answer bank, backlog and application records over the durable `employment_apply` domain. @module */
 
+import { createHash } from 'node:crypto'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyApplication, ApplyApplicationInput,
   ApplyApplicationPatch, ApplyApplicationStatus, ApplyBacklogEntry, ApplyCoverage, ApplyDiscovery,
   ApplyDiscoveryInput, ApplyFit, ApplyFitInput, ApplyFitStaleness, ApplyPosting, ApplyPostingInput,
-  ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt,
+  ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyUpload, ApplyUploadInput,
 } from './domain.ts'
 import { applyDomain } from './domain.ts'
 
@@ -16,6 +17,7 @@ export type {
   ApplyCoverageOutcome, ApplyDiscovery, ApplyDiscoveryInput, ApplyFactRevision, ApplyFit, ApplyFitCriterion,
   ApplyFitInput, ApplyFitStaleness, ApplyFitVerdict, ApplyJdInput, ApplyJdSnapshot, ApplyPosting,
   ApplyPostingInput, ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
+  ApplyUpload, ApplyUploadInput,
 } from './domain.ts'
 
 /** Running limits the automation policy supplies; absent limits leave the store uncapped. */
@@ -421,6 +423,7 @@ export class ApplyCore {
             capturedAt: now,
             ...input.jd.title === undefined ? {} : { title: input.jd.title },
             ...input.jd.source === undefined ? {} : { source: input.jd.source },
+            ...input.jd.text === undefined ? {} : { text: input.jd.text },
           }]
           jdChanged = prior !== undefined
         }
@@ -447,6 +450,7 @@ export class ApplyCore {
       capturedAt: now,
       ...input.jd.title === undefined ? {} : { title: input.jd.title },
       ...input.jd.source === undefined ? {} : { source: input.jd.source },
+      ...input.jd.text === undefined ? {} : { text: input.jd.text },
     }]
     const posting: ApplyPosting = {
       id: `posting-${String(now)}-${String(++this.sequence)}`,
@@ -595,6 +599,15 @@ export class ApplyCore {
         if (!bound.has(factId)) throw new Error(`fit criterion cites unbound fact ${factId}`)
       }
       if (criterion.jdQuotes.some(quote => quote.trim() === '')) throw new Error('fit JD quotes require text')
+      if (criterion.jdQuotes.length > 0) {
+        const evidence = posting.jdSnapshots.at(-1)?.text
+        if (evidence === undefined) throw new Error('fit JD quotes require retained JD text on the posting')
+        const retained = evidence.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
+        for (const quote of criterion.jdQuotes) {
+          const normalized = quote.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
+          if (!retained.includes(normalized)) throw new Error(`fit JD quote is not in the retained JD: ${quote}`)
+        }
+      }
     }
     const fit: ApplyFit = {
       id: `fit-${String(Date.now())}-${String(++this.sequence)}`,
@@ -650,6 +663,60 @@ export class ApplyCore {
       return { stale: true, reasons: [`posting ${fit.postingId} JD moved from ${fit.jdSha256} to ${latest}`] }
     }
     return { stale: false, reasons: [] }
+  }
+
+  /**
+   * Persist the portal-parsed fields observed after one resume upload.
+   *
+   * The posting must still carry the JD snapshot the upload was bound to, and
+   * the normalized hash is computed here rather than trusted from a caller.
+   * @param input - posting, binding, artifact hash and normalized portal text.
+   * @returns the durable upload record.
+   * @throws when the posting or its current JD, the binding or the parsed text is invalid.
+   */
+  async recordUpload(input: ApplyUploadInput): Promise<ApplyUpload> {
+    const posting = this.domain.table('postings').get(input.postingId)
+    if (posting === undefined) throw new Error(`unknown posting ${input.postingId}`)
+    const currentJd = posting.jdSnapshots.at(-1)?.sha256
+    if (currentJd === undefined) throw new Error('upload evidence requires a captured JD for this posting')
+    if (currentJd !== input.jdSha256) throw new Error('upload JD hash does not match the posting\'s current JD snapshot')
+    if (input.parsedFields.trim() === '') throw new Error('upload requires non-empty portal-parsed fields')
+    if (input.factRevisions.length === 0) throw new Error('upload requires at least one fact revision')
+    const parsedFields = input.parsedFields.normalize('NFKC').replace(/\s+/gu, ' ').trim()
+    const upload: ApplyUpload = {
+      id: `upload-${String(Date.now())}-${String(++this.sequence)}`,
+      postingId: input.postingId,
+      ...input.roleId === undefined ? {} : { roleId: input.roleId },
+      jdSha256: input.jdSha256,
+      artifactSha256: input.artifactSha256,
+      parsedFields,
+      parsedFieldsSha256: createHash('sha256').update(parsedFields).digest('hex'),
+      factRevisions: input.factRevisions.map(revision => ({ ...revision })),
+      at: Date.now(),
+    }
+    await this.domain.table('uploads').put(upload.id, upload)
+    return upload
+  }
+
+  /**
+   * Read one upload record.
+   * @param id - upload identity.
+   * @returns the upload, or undefined when absent.
+   */
+  getUpload(id: string): ApplyUpload | undefined {
+    return this.domain.table('uploads').get(id)
+  }
+
+  /**
+   * List upload records, newest first.
+   * @param postingId - optional exact posting filter.
+   * @returns matching uploads.
+   */
+  listUploads(postingId?: string): ApplyUpload[] {
+    return [...this.domain.table('uploads').entries()]
+      .map(([, upload]) => upload)
+      .filter(upload => postingId === undefined || upload.postingId === postingId)
+      .sort((left, right) => right.at - left.at || right.id.localeCompare(left.id))
   }
 
   /**
@@ -712,6 +779,15 @@ export class ApplyCore {
       latest,
       reason: incomplete.map(discovery => `${discovery.source}: ${discovery.reason ?? 'incomplete'}`).join('; '),
     }
+  }
+
+  /**
+   * Read one sourced posting.
+   * @param id - posting identity.
+   * @returns the posting, or undefined when absent.
+   */
+  getPosting(id: string): ApplyPosting | undefined {
+    return this.domain.table('postings').get(id)
   }
 
   /**

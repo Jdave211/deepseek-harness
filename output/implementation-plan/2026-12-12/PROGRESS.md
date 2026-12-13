@@ -40,6 +40,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
   packages/experimental/employment-resume/tests/worker.spec.ts \
+  packages/experimental/employment-resume/tests/tool.spec.ts \
   packages/bundle/employment/tests/composition.spec.ts
 ```
 
@@ -143,21 +144,22 @@ Limitations of this slice:
 
 Implemented across `employment-apply`, Main and `employment-resume`:
 
-- The `employment_apply` domain moved to version 3 (compatible with 1 and 2) with a `fits` table. A fit binds a posting, optional role, the posting's current JD snapshot hash, exact fact revisions, a rubric version and criteria.
-- `apply_fit` refuses a fit without evidence: every criterion must carry at least one fact ID or JD excerpt, every cited fact ID must appear in the bound revisions, and every bound fact version must exist in main memory. Criteria copy their evidence; model prose alone cannot enter a fit.
+- The `employment_apply` domain moved to version 4 (compatible with 1–3) with `fits` and `uploads` tables. A fit binds a posting, optional role, the posting's current JD snapshot hash, exact fact revisions, a rubric version and criteria.
+- `apply_jobs save` retains optional primary-source JD text with each snapshot. `apply_fit` refuses a fit without evidence: every criterion must carry at least one fact ID or JD excerpt, every cited fact ID must appear in the bound revisions, every bound fact version must exist in main memory, and every JD excerpt must be a normalized substring of the retained JD text. Criteria copy their evidence; model prose alone cannot enter a fit.
 - Reading a fit recomputes staleness. A changed posting JD or a fact version that moved or disappeared reports `stale` with each changed binding; no fit record is silently rewritten.
-- `resume_tailor` now requires the exact role, JD capture hash and fact versions. The parser validates them, the worker hashes them into the artifact identity and writes a `binding` manifest, and `resume_verify` refuses an artifact without one or with a different binding.
-- Main `upload` requires the same role, JD hash and fact revisions. It compares them with the artifact manifest before touching the page, refuses an unbound or mismatched artifact with `APPLY_RESUME_BINDING_MISMATCH`, then reads the file metadata the page parsed and returns its normalized hash. The Apply tool additionally compares every fact revision with current main memory, so a corrected fact refuses the upload rather than silently using the old resume.
+- `resume_tailor` now requires the exact posting, role, JD capture hash and fact versions. The parser validates them, the worker hashes them into the artifact identity and writes a `binding` manifest, and `resume_verify` refuses an artifact without one or with a different binding. A registered-tool test drives the real worker and asserts the manifest matches the tool request.
+- Before Main is called, upload resolves the posting, requires its current JD hash, rejects a stale draft application binding, and compares every fact revision with current main memory. Main then requires the same posting, role, JD hash and fact revisions in the artifact manifest, refusing an unbound or mismatched artifact with `APPLY_RESUME_BINDING_MISMATCH`.
+- Main waits for the caller-named portal-parsed field element after attaching the file, normalizes its rendered text, returns its hash and rejects a page that never renders fields. The Apply tool persists the observed fields in an `uploads` record; a wrong rendered value produces a different hash rather than being treated as the bound artifact.
 - The Apply capability manifest admits `apply_fit`.
 
-Checks: the extended `packages/experimental/employment-apply/tests/tools.spec.ts` fit test over real memory and Apply stores; `packages/experimental/employment-resume/tests/worker.spec.ts` with a required binding and a mismatched-binding refusal; and `apps/desktop/tests/employment-phase2-gate.spec.ts` upload coverage for matching, mismatched-role/JD and mismatched-fact requests. Gate outcomes: corrected facts and changed JD evidence invalidate the fit; an artifact without the manifest is refused; a mismatched artifact cannot reach the page; parsed upload fields return their hash.
+Checks: the extended `packages/experimental/employment-apply/tests/tools.spec.ts` fit test over real memory and Apply stores, including fabricated-quote, corrected-fact and old-artifact-after-JD-change refusals; `packages/experimental/employment-apply/tests/postings.spec.ts` upload persistence and restart; `packages/experimental/employment-resume/tests/worker.spec.ts` and `tests/tool.spec.ts` for the required binding and registered-tool/worker agreement; and `apps/desktop/tests/employment-phase2-gate.spec.ts` for matching, mismatched-role/JD/fact and delayed or incorrect parsed fields. Gate outcomes: corrected facts and changed JD evidence invalidate the fit; a fabricated excerpt is refused; an artifact without the manifest is refused; an old artifact plus old JD cannot upload after the posting changes; parsed fields are normalized, hashed and persisted.
 
 Limitations of this slice:
 
-- Fit criteria store JD excerpts as review evidence; only the JD snapshot hash is independently bound, and the excerpts are not re-matched against a memory role's text.
+- JD excerpts are validated against retained posting text, but a posting without retained text cannot support excerpt evidence.
 - A fit is not recomputed automatically; callers must read it again after corrections.
-- Resume fact revisions are checked at upload against current memory. There is no scheduled re-verification of already uploaded files.
-- The portal-parsed hash covers the file metadata the page received, not employer acceptance; submission receipts remain in slice 3.4.
+- Resume fact revisions and the posting JD are checked at upload. There is no scheduled re-verification of already uploaded files.
+- Portal-parsed text proves what the page rendered, not employer acceptance; submission receipts remain in slice 3.4.
 
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
@@ -188,6 +190,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-apply/tests/postings.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
   packages/experimental/employment-resume/tests/worker.spec.ts \
+  packages/experimental/employment-resume/tests/tool.spec.ts \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
   packages/experimental/employment-automation/tests/runner.spec.ts \
   packages/experimental/employment-memory/tests/memory.spec.ts \
@@ -205,7 +208,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 24 files, 244 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker. The `employment-apply` host project passes `tsc -b packages/experimental/employment-apply/tsconfig.host.json`; the repository host aggregate currently stops in concurrent `employment-interview` (`analysis.ts` is not in its host project file list) and `employment-resume` (`documents.ts` imports a missing `./productivity.ts`). Passing: `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, package translation pairing, targeted `oxlint`, and `verify-cordis-catalog`. `verify-config-catalog` is stale only for the concurrent `employment-interview` Config, and its regenerated diff was left unstaged. The real-browser `employment-apply-browser.spec.ts` currently fails its accessibility flow on the concurrent `APPLY_BROWSER_SNAPSHOT_REQUIRED` behavior; upload binding is covered by the Main gate. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”.
+Result: 25 files, 248 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker. The `employment-apply` host project passes `tsc -b packages/experimental/employment-apply/tsconfig.host.json`; the repository host aggregate currently stops in concurrent `employment-interview` (`analysis.ts` is not in its host project file list) and `employment-resume` (`documents.ts` imports a missing `./productivity.ts`). Passing: `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, package translation pairing, targeted `oxlint`, and `verify-cordis-catalog`. `verify-config-catalog` is stale only for the concurrent `employment-interview` Config, and its regenerated diff was left unstaged. The real-browser `employment-apply-browser.spec.ts` currently fails its accessibility flow on the concurrent `APPLY_BROWSER_SNAPSHOT_REQUIRED` behavior; upload binding is covered by the Main gate. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 

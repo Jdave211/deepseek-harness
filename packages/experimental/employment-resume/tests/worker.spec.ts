@@ -11,7 +11,7 @@ import { z } from 'zod'
 
 const resultSchema = z.object({ artifactId: z.string(), artifactPath: z.string(), sha256: z.string(), uploadReady: z.literal(true),
   pages: z.number(), previews: z.array(z.string()), claims: z.array(z.object({ id: z.string(), text: z.string() })),
-  binding: z.object({ roleId: z.string(), jdSha256: z.string(),
+  binding: z.object({ postingId: z.string(), roleId: z.string(), jdSha256: z.string(),
     factRevisions: z.array(z.object({ factId: z.string(), version: z.number() })) }) })
 const description = 'Data engineer: SQL, Python, PostgreSQL and reliable reporting pipelines.'
 const lines = ['Jordan Example', 'jordan@example.test | Regina, Saskatchewan', 'Experience',
@@ -26,7 +26,7 @@ async function fixture() {
   for (const [index, text] of lines.entries()) page.drawText(text, { x: 42, y: 750 - index * 30, font, size: 11 })
   const bytes = await pdf.save(), sourceId = createHash('sha256').update(bytes).digest('hex')
   writeFileSync(join(root, 'imports', `${sourceId}.pdf`), bytes)
-  const binding = { roleId: 'role-fixture',
+  const binding = { postingId: 'posting-fixture', roleId: 'role-fixture',
     jdSha256: createHash('sha256').update(description).digest('hex'),
     factRevisions: [{ factId: 'fact-fixture', version: 1 }] }
   const run = (request: object) => {
