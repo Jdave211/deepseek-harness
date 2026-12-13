@@ -282,23 +282,7 @@ export function apply(ctx: Context): void {
     })
     return { result: json({ account }) }
   }
-  const requireAccount = (id: string, origin: string) => {
-    const account = core.listAccounts().find(candidate => candidate.id === id)
-    if (account === undefined) throw new Error(`unknown account ${id}`)
-    if (account.origin !== origin) throw new Error(`account ${id} belongs to ${account.origin}, not ${origin}`)
-    return account
-  }
   const saveDraft = async (request: z.infer<typeof draftOperation>) => {
-    const memory = ctx.get('memoryStore')?.core
-    for (const revision of request.factRevisions ?? []) {
-      if (memory === undefined || memory.getFact(brandString<FactId>(revision.factId), revision.version) === undefined) {
-        throw new Error(`unknown fact version ${revision.factId}@${String(revision.version)}`)
-      }
-    }
-    if (request.roleId !== undefined && (memory === undefined || memory.getRole(brandString<RoleId>(request.roleId)) === undefined)) {
-      throw new Error(`unknown role ${request.roleId}`)
-    }
-    if (request.accountId !== undefined) requireAccount(request.accountId, request.origin ?? '')
     const draft = await core.saveDraft({
       postingId: request.postingId ?? '',
       ...request.roleId === undefined ? {} : { roleId: request.roleId },

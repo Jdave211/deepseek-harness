@@ -249,3 +249,94 @@ it('records tenant account state and a form draft bound to current facts', async
   }, 'draft-stale-resume').catch((error: unknown) => error)
   expect(String(refused)).toContain('draft is stale')
 })
+
+it('keys accounts by tenant and refuses drafts bound to missing facts, roles or another account', async () => {
+  const { ctx, agent, memory } = await harness()
+  const jdSha256 = 'a'.repeat(64)
+  const saved = await call(ctx, agent, 'apply_jobs', {
+    op: 'save', company: 'Acme', role: 'Data Engineer', url: 'https://jobs.acme.test/1',
+    origin: 'https://jobs.acme.test', requisition: 'R-1',
+    jd: { url: 'https://jobs.acme.test/jd/1', sha256: jdSha256, text: 'Python and SQL data pipelines.' },
+  }, 'bound-posting')
+  const postingId = (saved.posting as { id: string }).id
+  const fact = (await memory.recordFact({
+    category: 'experience', key: 'python', statement: 'Built Python pipelines.',
+    status: 'confirmed', source: { kind: 'user', quality: 'user_confirmed' },
+  })).fact
+
+  const first = await call(ctx, agent, 'apply_account', {
+    op: 'save', origin: 'https://jobs.acme.test', state: 'existing', credentialRef: 'secret-ref',
+  }, 'bound-account')
+  const accountId = (first.account as { id: string }).id
+  const foreign = await call(ctx, agent, 'apply_account', {
+    op: 'save', origin: 'https://other.test', state: 'created',
+  }, 'bound-foreign-account')
+
+  const canonical = await call(ctx, agent, 'apply_account', {
+    op: 'save', origin: 'https://JOBS.acme.test:443/', state: 'needs_user',
+    reason: 'verification email required', verificationRef: 'message-1',
+  }, 'bound-canonical-account')
+  expect(canonical.account).toMatchObject({ id: accountId, state: 'needs_user', verificationRef: 'message-1' })
+  const accounts = await call(ctx, agent, 'apply_account', { op: 'list' }, 'bound-account-list')
+  expect(accounts.accounts).toHaveLength(2)
+  const read = await call(ctx, agent, 'apply_account', { op: 'get', origin: 'https://jobs.acme.test' }, 'bound-account-get')
+  expect(read.account).toMatchObject({ id: accountId, reason: 'verification email required' })
+
+  const noReason = await call(ctx, agent, 'apply_account', {
+    op: 'save', origin: 'https://third.test', state: 'needs_user',
+  }, 'bound-account-no-reason').catch((error: unknown) => error)
+  expect(String(noReason)).toContain('requires a reason')
+  const absent = await call(ctx, agent, 'apply_account', {
+    op: 'get', origin: 'https://absent.test',
+  }, 'bound-account-absent').catch((error: unknown) => error)
+  expect(String(absent)).toContain('unknown account')
+
+  const draft = await call(ctx, agent, 'apply_draft', {
+    op: 'save', postingId, accountId, origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', jdSha256,
+    factRevisions: [{ factId: fact.id, version: fact.version }],
+    fields: [{ selector: '#name', name: 'name', type: 'text', valueSha256: 'c'.repeat(64) }],
+  }, 'bound-draft')
+  expect(draft).toMatchObject({ stale: false, draft: { formRevision: 1, status: 'draft' } })
+  const draftId = (draft.draft as { id: string }).id
+
+  const foreignAccount = await call(ctx, agent, 'apply_draft', {
+    op: 'save', postingId, accountId: (foreign.account as { id: string }).id,
+    origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', jdSha256,
+  }, 'bound-draft-foreign-account').catch((error: unknown) => error)
+  expect(String(foreignAccount)).toContain('belongs to')
+
+  const unknownFact = await call(ctx, agent, 'apply_draft', {
+    op: 'save', postingId, origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', jdSha256,
+    factRevisions: [{ factId: 'fact-missing', version: 1 }],
+  }, 'bound-draft-unknown-fact').catch((error: unknown) => error)
+  expect(String(unknownFact)).toContain('unknown fact version')
+
+  const futureFact = await call(ctx, agent, 'apply_draft', {
+    op: 'save', postingId, origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', jdSha256,
+    factRevisions: [{ factId: fact.id, version: fact.version + 1 }],
+  }, 'bound-draft-future-fact').catch((error: unknown) => error)
+  expect(String(futureFact)).toContain('unknown fact version')
+
+  const unknownRole = await call(ctx, agent, 'apply_draft', {
+    op: 'save', postingId, roleId: 'role-missing',
+    origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', jdSha256,
+  }, 'bound-draft-unknown-role').catch((error: unknown) => error)
+  expect(String(unknownRole)).toContain('unknown role')
+
+  const blocked = await call(ctx, agent, 'apply_draft', {
+    op: 'save', postingId, origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', jdSha256,
+    unanswered: ['What is your salary expectation?'], blocker: 'missing answer', unblockCondition: 'save the salary answer',
+  }, 'bound-draft-blocked')
+  expect(blocked.draft).toMatchObject({ status: 'blocked', formRevision: 2 })
+  const refused = await call(ctx, agent, 'apply_draft', {
+    op: 'resume', id: draftId, formRevision: 2, jdSha256,
+  }, 'bound-draft-blocked-resume').catch((error: unknown) => error)
+  expect(String(refused)).toContain('missing answer')
+
+  const list = await call(ctx, agent, 'apply_draft', { op: 'list', postingId }, 'bound-draft-list')
+  expect(list.drafts).toHaveLength(1)
+  expect((list.drafts as { status: string; stale: boolean }[])[0]).toMatchObject({ status: 'blocked', stale: false })
+  const absentDraft = await call(ctx, agent, 'apply_draft', { op: 'get', id: 'draft-missing' }, 'bound-draft-absent')
+    .catch((error: unknown) => error)
+  expect(String(absentDraft)).toContain('unknown draft')
+})

@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomBytes, createCipheriv, createDecipheriv, createHash } from 'node:crypto'
+import { Context } from '@deepseek-ai/cordis'
+import { ApplyCore } from '@deepseek-ai/dsh-employment-apply/src/apply-core.ts'
+import { applyDomain } from '@deepseek-ai/dsh-employment-apply/src/domain.ts'
+import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../packages/storage/storage-domain/tests/helpers/memory-backend.ts'
 import { DesktopEmploymentApply } from '../src/employment-apply.ts'
 import { EmploymentVault } from '../src/employment-vault.ts'
 
@@ -142,6 +147,37 @@ it('refuses queued work when the grant is revoked while it waits', async () => {
   expect(f.effects.clicks).toBe(1)
 })
 
+
+it('refuses the next form fill after a mid-form revocation and keeps the saved draft', async () => {
+  const f = await fixture()
+  const ctx = new Context()
+  ctx.provide('storage', { backend: { get: () => new MemoryStorageBackend(new MemoryMediaPool()) } })
+  const facility = new DomainFacility(ctx, { backend: 'memory' })
+  const domain = await facility.open(applyDomain)
+  onTestFinished(async () => {
+    await domain.close()
+    await facility.closeAll()
+    await ctx.fiber.dispose()
+  })
+  const core = new ApplyCore(domain)
+  const jdSha256 = 'a'.repeat(64)
+  const posting = await core.savePosting({
+    company: 'Acme', role: 'Engineer', origin: f.origin, url: `${f.origin}/1`, requisition: 'R-1',
+    jd: { url: `${f.origin}/jd/1`, sha256: jdSha256 },
+  })
+  const draft = await core.saveDraft({
+    postingId: posting.posting.id, origin: f.origin, url: `${f.origin}/apply`, jdSha256,
+    fields: [{ selector: 'input[name=email]', name: 'email', type: 'email', valueSha256: 'c'.repeat(64) }],
+  })
+  const state = f.grant() as { grants: { id: string }[] }
+  await f.call({ op: 'fill', lease: 'tab-1', selector: 'input[name=email]', value: 'candidate@example.test', purpose: 'apply' })
+  f.broker.user({ op: 'revoke', id: state.grants[0]!.id })
+  await expect(f.call({
+    op: 'fill', lease: 'tab-1', selector: 'input[name=email]', value: 'other@example.test', purpose: 'apply',
+  })).rejects.toThrow('APPLY_GRANT_REQUIRED')
+  expect(core.getDraft(draft.id)).toMatchObject({ formRevision: 1, status: 'draft', fieldsSha256: draft.fieldsSha256 })
+  expect(core.resumeDraft(draft.id, { formRevision: 1, jdSha256 }).fieldsSha256).toBe(draft.fieldsSha256)
+})
 
 it('rolls back the journal and grant usage when a journal write fails', () => {
   const root = mkdtempSync(join(tmpdir(), 'employment-phase2-journal-fail-'))

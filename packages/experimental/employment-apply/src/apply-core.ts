@@ -28,6 +28,14 @@ export interface ApplyLimits {
   readonly weeklyCap: number
 }
 
+/** Current main-memory facts a draft may bind, resolved by the Host service. */
+export interface ApplyEvidence {
+  /** @param factId - logical fact identity. @returns the current version, or undefined when absent. */
+  factVersion(factId: string): number | undefined
+  /** @param roleId - exact role identity. @returns whether the role exists. */
+  hasRole(roleId: string): boolean
+}
+
 /** A refused write because the configured run or weekly cap is already reached. */
 export class ApplyLimitError extends HarnessError {
   /** @param message - which cap is reached and what has to change before retrying. */
@@ -189,7 +197,47 @@ export class ApplyCore {
   constructor(
     private readonly domain: Domain<typeof applyDomain>,
     private readonly limits?: () => ApplyLimits | undefined,
+    private readonly evidence?: ApplyEvidence,
   ) {}
+
+  /** Serialize read-then-write operations in this Host core. */
+  private writes: Promise<unknown> = Promise.resolve()
+
+  /**
+   * Run one operation after earlier operations settle, preserving its rejection.
+   * @param work - operation to serialize.
+   * @returns the operation result.
+   */
+  private serialize<T>(work: () => Promise<T>): Promise<T> {
+    const task = this.writes.then(work, work)
+    this.writes = task.then(() => undefined, () => undefined)
+    return task
+  }
+
+  /**
+   * Enforce current facts, role and account for one draft.
+   * @param factRevisions - exact fact versions the draft binds.
+   * @param roleId - optional memory role identity.
+   * @param accountId - optional account record identity.
+   * @param origin - exact tenant origin.
+   * @throws when a bound fact, role or account is missing or belongs to another tenant.
+   */
+  private validateDraftEvidence(factRevisions: readonly { factId: string; version: number }[],
+    roleId: string | undefined, accountId: string | undefined, origin: string): void {
+    if (factRevisions.length > 0 && this.evidence === undefined) throw new Error('draft fact checks require main memory')
+    for (const revision of factRevisions) {
+      if (this.evidence?.factVersion(revision.factId) !== revision.version) {
+        throw new Error(`unknown fact version ${revision.factId}@${String(revision.version)}`)
+      }
+    }
+    if (roleId !== undefined && this.evidence?.hasRole(roleId) !== true) throw new Error(`unknown role ${roleId}`)
+    if (accountId !== undefined) {
+      const account = [...this.domain.table('accounts').entries()].map(([, value]) => value)
+        .find(candidate => candidate.id === accountId)
+      if (account === undefined) throw new Error(`unknown account ${accountId}`)
+      if (account.origin !== origin) throw new Error(`account ${accountId} belongs to ${account.origin}, not ${origin}`)
+    }
+  }
 
   /**
    * Save or replace one reusable answer.
@@ -731,13 +779,19 @@ export class ApplyCore {
    * @returns the durable account record.
    * @throws when the origin is not HTTP(S) or a user-action state has no reason.
    */
-  async saveAccount(input: ApplyAccountInput): Promise<ApplyAccount> {
+  saveAccount(input: ApplyAccountInput): Promise<ApplyAccount> {
+    return this.serialize(() => this.saveAccountNow(input))
+  }
+
+  /** Apply one account observation while the write chain holds. */
+  private async saveAccountNow(input: ApplyAccountInput): Promise<ApplyAccount> {
     const origin = originOf(input.origin)
     if (input.state === 'needs_user' && (input.reason === undefined || input.reason.trim() === '')) {
       throw new Error('needs_user account state requires a reason')
     }
     const now = Date.now()
-    const existing = this.accountFor(origin)
+    const entry = [...this.domain.table('accounts').entries()].find(([, value]) => value.origin === origin)
+    const existing = entry?.[1]
     const account: ApplyAccount = {
       id: existing?.id ?? `account-${String(now)}-${String(++this.sequence)}`,
       origin,
@@ -748,7 +802,7 @@ export class ApplyCore {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
-    await this.domain.table('accounts').put(account.id, account)
+    await this.domain.table('accounts').put(entry?.[0] ?? origin, account)
     return account
   }
 
@@ -785,7 +839,12 @@ export class ApplyCore {
    * @returns the durable draft.
    * @throws when the posting, JD binding, fields, resume or blockers are invalid.
    */
-  async saveDraft(input: ApplyDraftInput): Promise<ApplyDraft> {
+  saveDraft(input: ApplyDraftInput): Promise<ApplyDraft> {
+    return this.serialize(() => this.saveDraftNow(input))
+  }
+
+  /** Apply one draft write while the write chain holds. */
+  private async saveDraftNow(input: ApplyDraftInput): Promise<ApplyDraft> {
     const posting = this.domain.table('postings').get(input.postingId)
     if (posting === undefined) throw new Error(`unknown posting ${input.postingId}`)
     const currentJd = posting.jdSnapshots.at(-1)?.sha256
@@ -804,6 +863,7 @@ export class ApplyCore {
       if (boundFacts.has(revision.factId)) throw new Error(`draft repeats fact ${revision.factId}`)
       boundFacts.add(revision.factId)
     }
+    this.validateDraftEvidence(factRevisions, input.roleId, input.accountId, originOf(posting.origin))
     const fields = (input.fields ?? []).map(field => ({
       selector: field.selector.trim(),
       ...field.name === undefined ? {} : { name: field.name.trim() },
@@ -815,11 +875,12 @@ export class ApplyCore {
     const unanswered = [...new Set((input.unanswered ?? []).map(question => question.trim()).filter(question => question !== ''))]
     if (unanswered.length === 0 && input.blocker !== undefined) throw new Error('a blocker requires at least one unanswered question')
     const now = Date.now()
-    const existing = this.draftsFor(input.postingId)[0]
+    const entry = [...this.domain.table('drafts').entries()].find(([, value]) => value.postingId === input.postingId)
+    const existing = entry?.[1]
     const fieldsSha256 = createHash('sha256').update(JSON.stringify([...fields]
       .sort((left, right) => left.selector.localeCompare(right.selector)))).digest('hex')
     const draft: ApplyDraft = {
-      id: existing?.id ?? `draft-${String(now)}-${String(++this.sequence)}`,
+      id: existing?.id ?? input.postingId,
       postingId: input.postingId,
       ...input.roleId === undefined ? {} : { roleId: input.roleId },
       ...input.accountId === undefined ? {} : { accountId: input.accountId },
@@ -840,7 +901,7 @@ export class ApplyCore {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
-    await this.domain.table('drafts').put(draft.id, draft)
+    await this.domain.table('drafts').put(entry?.[0] ?? input.postingId, draft)
     return draft
   }
 
@@ -850,7 +911,9 @@ export class ApplyCore {
    * @returns the draft, or undefined when absent.
    */
   getDraft(id: string): ApplyDraft | undefined {
-    return this.domain.table('drafts').get(id)
+    return [...this.domain.table('drafts').entries()]
+      .map(([, value]) => value)
+      .find(value => value.id === id)
   }
 
   /**
@@ -875,6 +938,17 @@ export class ApplyCore {
   resumeDraft(id: string, request: ApplyDraftResumeRequest): ApplyDraft {
     const draft = this.getDraft(id)
     if (draft === undefined) throw new Error(`unknown draft ${id}`)
+    if (draft.factRevisions.length > 0 && this.evidence === undefined) throw new Error('draft fact checks require main memory')
+    for (const revision of draft.factRevisions) {
+      const current = this.evidence?.factVersion(revision.factId)
+      if (current === undefined) throw new Error(`draft is stale: fact ${revision.factId} is missing`)
+      if (current !== revision.version) {
+        throw new Error(`draft is stale: fact ${revision.factId} moved from version ${String(revision.version)} to ${String(current)}`)
+      }
+    }
+    if (draft.roleId !== undefined && this.evidence?.hasRole(draft.roleId) !== true) {
+      throw new Error(`draft is stale: role ${draft.roleId} is missing`)
+    }
     if (draft.status === 'blocked') throw new Error(draft.blocker ?? `draft is blocked by ${String(draft.unanswered.length)} unanswered question(s)`)
     const posting = this.domain.table('postings').get(draft.postingId)
     const currentJd = posting?.jdSnapshots.at(-1)?.sha256

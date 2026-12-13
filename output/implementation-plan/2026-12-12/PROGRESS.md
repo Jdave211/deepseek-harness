@@ -167,13 +167,13 @@ Limitations of this slice:
 Implemented in `employment-apply`:
 
 - The `employment_apply` domain moved to version 5 (compatible with 1–4) with `accounts` and `drafts` tables.
-- `apply_account` keeps one account record per exact tenant origin: `unknown`, `existing`, `created` or `needs_user`, with only a Main credential reference, an optional verification-message reference and a reason. A `needs_user` state requires a reason; a later observation updates the same tenant row.
-- `apply_draft` saves a form draft bound to the posting's current JD capture, the resume artifact id and hash, the exact fact revisions and answer IDs used, a normalized field inventory with value hashes, and a monotonic form revision. One current draft exists per posting.
+- `apply_account` keeps one account record per exact tenant origin. Core writes are serialized and keyed by tenant, so concurrent saves leave one row: `unknown`, `existing`, `created` or `needs_user`, with only a Main credential reference, an optional verification-message reference and a reason. A `needs_user` state requires a reason; a later observation updates the same tenant row.
+- `apply_draft` saves a form draft bound to the posting's current JD capture. Core writes are serialized and keyed by posting, so concurrent saves leave one current draft and a monotonic form revision. The core validates bound fact versions, the exact role and the account tenant before writing, and rechecks facts on resume, so callers outside the tool cannot skip those decisions. the resume artifact id and hash, the exact fact revisions and answer IDs used, a normalized field inventory with value hashes, and a monotonic form revision. One current draft exists per posting.
 - Unanswered questions set `status: blocked` with an optional blocker and unblock condition without affecting any other posting's draft. Saving again increments the form revision.
 - `resume` returns a draft only when the posting JD still matches, the form revision matches and any supplied resume hash matches. A changed posting JD, superseded fact or changed form revision reports stale or refuses before refilling.
 - The Apply capability manifest admits `apply_account` and `apply_draft`.
 
-Checks: `packages/experimental/employment-apply/tests/account-draft.spec.ts` (4 tests over the real domain, including restart and JD change) and the extended `tests/tools.spec.ts` through the protected guard with real memory. Gate outcomes: one account per tenant; a draft survives restart; an old form revision or resume hash is refused; only the blocked draft is blocked; a corrected fact or changed JD reports stale and refuses resume.
+Checks: `packages/experimental/employment-apply/tests/account-draft.spec.ts` (7 tests over the real domain, including canonical tenant origin across restart, field-inventory normalization, invalid bindings, restart content and JD change) and the extended `tests/tools.spec.ts` through the protected guard with real memory, covering tool-level tenant keying, `needs_user` without a reason, unknown fact versions or roles, a foreign-tenant account and a blocked resume. `packages/experimental/employment-policy/tests/policy.spec.ts` names the three admitted Apply tools, and `apps/desktop/tests/employment-phase2-gate.spec.ts` adds the mid-form revocation gate over the real Main broker, persisted vault and Apply domain. Gate outcomes: one account per canonical tenant; a draft survives restart with its facts, answers and field inventory; an old form revision or resume hash is refused; only the blocked draft is blocked; a corrected fact or changed JD reports stale and refuses resume; a revoked grant refuses the next fill without changing the saved draft.
 
 Limitations of this slice:
 
@@ -181,6 +181,14 @@ Limitations of this slice:
 - A draft stores hashes, answer IDs and references, not field values; filling and uploading still run through `apply_browser`.
 - Drafts do not yet name a tailoring playbook version. The brainstormed versioned playbook and run journal are deferred to a later slice/Phase 7 so automatic learning does not precede outcome evidence.
 - Submission, receipt evidence and final application completion remain slice 3.4.
+
+3.4 entry conditions, recorded before implementation:
+
+- Verify a draft's resume artifact against the worker manifest rather than trusting the caller-supplied id and hash.
+- Add answer-bank revisions (or an equivalent content hash) so an edited answer stales the draft instead of leaving identical answer IDs valid.
+- Constrain account transitions: probe before `created`, and require a credential reference or an explicit SSO note for `existing`.
+- Link a blocked draft to the employment-actions task/checkpoint so the runner, not only the draft table, sees it.
+- Record the Apply-preset keyless scenario with `DEEPSEEK_API_KEY` as the first 3.4 commit; until then the schema exception remains explicit.
 
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
@@ -230,7 +238,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 26 files, 251 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` all pass. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
+Result: 26 files, 258 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` all pass. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
@@ -243,6 +251,8 @@ Next actionable step: record the Apply-preset keyless scenario (requires `DEEPSE
 Known limitations recorded now:
 
 - Fact supersession is two writes; a crash between them can leave two apparently current versions, resolved by highest version. Concurrent writers are serialized in one Host process, but a second process writing the same domain is unsupported. Atomic conditional mutation now covers mixed action records; it does not make fact supersession a single transaction.
+- Account and draft uniqueness are read-modify-write: `saveAccount` and `saveDraft` read the current row before their queued write, so two concurrent callers for one tenant or posting create two rows, and both drafts carry form revision 1. A reviewer reproduction against the in-memory domain returned two accounts and two drafts. Serialize per tenant and posting, or make the write a conditional mutation, before concurrent Apply runs are enabled.
+- Drafts store answer IDs, not answer revisions; the answer bank has no version, so an edited answer does not stale a draft. The plan's answer-revision binding remains open.
 - Action leases, journal reconciliation and checkpoints are implemented in the Host domain; Main now carries the action ID, admits dispatch before page work, refuses cancelled IDs and rechecks grant revocation. The Apply journal reader runs recovery at startup and on an interval; a DSH Schedule-delivered recovery job is not mounted yet.
 - Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes; `employment-actions` adds the action-level binding but no consumer enforces it yet. Slice 3.1 binds application records to the posting JD hash; slice 3.2 landed evidence-bound fits and posting/role/JD/fact resume manifests. The submission manifest and receipt binding remain in slice 3.4.
 - Identity, browser ownership and the native dispatch journal remain as the plan described. The action store owns reservations and leases, and the browser/Main action-ID join, automatic recovery and task-local blockers are implemented; per-account serialization beyond the single tab queue and DSH Schedule-delivered wakeups remain pending.

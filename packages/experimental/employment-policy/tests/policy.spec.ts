@@ -61,7 +61,10 @@ async function dispatch(ctx: Context, agent: Agent, name: string, id: string) {
 it('admits every Apply domain tool the scheduled runner names and denies the rest', async () => {
   const { ctx, agent } = await boot('apply')
   const allowed = [
-    'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'resume_inspect', 'resume_tailor',
+    'spreadsheet_read', 'spreadsheet_edit', 'document_ocr', 'presentation_read', 'presentation_create', 'report_write',
+    'pdf_read', 'document_read', 'document_edit', 'document_render', 'document_convert', 'resume_import', 'mcp__firecrawl__jobs_search',
+    'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit', 'apply_account', 'apply_draft',
+    'resume_inspect', 'resume_tailor',
     'memory_context', 'memory_fact', 'memory_role', 'mcp__gmail__get_message',
   ]
   const denied = ['bash', 'read_file', 'write_file', 'browser_eval', 'cordis', 'subagent', 'mcp__gmail__send_message']
@@ -90,9 +93,9 @@ it('admits every Apply domain tool the scheduled runner names and denies the res
 
 it('keeps Interview to practice and selector tools, including in a child scope', async () => {
   const { ctx, agent, scoped } = await boot('interviewing')
-  const allowed = ['interview_prepare', 'interview_search', 'interview_import', 'interview_context', 'ask_user_question']
-  const denied = ['memory_fact', 'memory_context', 'apply_record', 'apply_browser', 'read_file', 'bash', 'subagent',
-    'mcp__gmail__get_message', 'todo_write']
+  const allowed = ['interview_analyze', 'interview_prepare', 'interview_search', 'interview_import', 'interview_context', 'ask_user_question']
+  const denied = ['spreadsheet_read', 'spreadsheet_edit', 'document_ocr', 'presentation_create', 'report_write', 'mcp__google-workspace__read_sheet_values', 'mcp__microsoft-365__login', 'pdf_read', 'document_read', 'document_edit', 'resume_import', 'mcp__firecrawl__jobs_search', 'memory_fact', 'memory_context', 'apply_record', 'apply_browser', 'apply_fit', 'apply_account', 'apply_draft', 'read_file', 'bash', 'subagent',
+    'mcp__gmail__get_message', 'mcp__apollo__apollo_mixed_people_api_search', 'mcp__perplexity__perplexity_research', 'todo_write']
   const ran = fixtures(ctx, [...allowed, ...denied])
   for (const [index, name] of allowed.entries()) {
     expect(await dispatch(ctx, agent, name, `interview-ok-${String(index)}`)).toMatchObject({ isError: false })
@@ -119,10 +122,15 @@ it('keeps Interview to practice and selector tools, including in a child scope',
 it('denies connector mutations and shell in Outbound while admitting outreach and research', async () => {
   const { ctx, agent } = await boot('outbound')
   const allowed = [
+    'spreadsheet_read', 'spreadsheet_edit', 'document_ocr', 'presentation_read', 'presentation_create', 'report_write',
+    'pdf_read', 'document_read', 'document_edit', 'document_render', 'document_convert',
+    'mcp__firecrawl__jobs_search', 'mcp__firecrawl__people_company_search', 'mcp__firecrawl__firecrawl_scrape',
     'memory_context', 'memory_fact', 'memory_role', 'outbound_contact', 'outbound_message', 'web_fetch', 'web_search',
-    'present', 'document_render', 'mcp__gmail__get_message',
+    'present', 'mcp__gmail__get_message', 'mcp__apollo__apollo_mixed_people_api_search',
+    'mcp__perplexity__perplexity_search', 'mcp__perplexity__perplexity_research',
   ]
-  const denied = ['bash', 'write_file', 'read_file', 'subagent', 'apply_record', 'mcp__gmail__send_message', 'unknown_tool']
+  const denied = ['bash', 'write_file', 'read_file', 'subagent', 'apply_record', 'mcp__gmail__send_message', 'mcp__apollo__apollo_emailer_messages_send_now', 'mcp__apollo__search_and_create',
+    'mcp__perplexity__send_message', 'mcp__firecrawl__firecrawl_interact', 'mcp__firecrawl__firecrawl_monitor_create', 'unknown_tool']
   const ran = fixtures(ctx, [...allowed, ...denied])
   for (const [index, name] of allowed.entries()) {
     expect(await dispatch(ctx, agent, name, `outbound-ok-${String(index)}`)).toMatchObject({ isError: false })
@@ -140,4 +148,24 @@ it('does not restrict dispatch outside the guarded preset scope', async () => {
   const { ctx } = await boot('interviewing')
   fixtures(ctx, ['bash'])
   expect(await dispatch(ctx, {} as Agent, 'bash', 'outside')).toMatchObject({ isError: false })
+})
+
+
+it.each(['apply', 'outbound'] as const)('admits connected document editing and sign-in in %s without admitting mail or sharing writes', async (preset) => {
+  const { ctx, agent } = await boot(preset)
+  const allowed = ['mcp__google-workspace__read_sheet_values', 'mcp__google-workspace__modify_sheet_values',
+    'mcp__google-workspace__append_table_rows', 'mcp__google-workspace__modify_doc_text', 'mcp__google-workspace__create_drive_file',
+    'mcp__google-workspace__search_contacts', 'mcp__google-workspace__start_google_auth',
+    'mcp__microsoft-365__login', 'mcp__microsoft-365__verify-login', 'mcp__microsoft-365__list-calendar-events',
+    'mcp__microsoft-365__upload-file-content', 'mcp__microsoft-365__create-onedrive-folder', 'mcp__microsoft-365__list-folder-files', 'mcp__microsoft-365__update-excel-range', 'mcp__microsoft-365__create-excel-chart',
+    'mcp__github__get_file_contents', 'mcp__hunter__email_verifier', 'mcp__calendly__availability-list_user_busy_times',
+    'mcp__calendly__scheduling_links-create_single_use_s_3924132e5a26']
+  const denied = ['mcp__microsoft-365__graph-batch', 'mcp__microsoft-365__send-mail',
+    'mcp__microsoft-365__create-calendar-event', 'mcp__google-workspace__set_drive_file_permissions',
+    'mcp__google-workspace__delete_sheet', 'mcp__github__create_pull_request', 'mcp__hunter__send_email',
+    'mcp__calendly__meetings-create_invitee']
+  const ran = fixtures(ctx, [...allowed, ...denied])
+  for (const [index, name] of allowed.entries()) expect(await dispatch(ctx, agent, name, `connected-ok-${index}`)).toMatchObject({ isError: false })
+  for (const [index, name] of denied.entries()) expect(await dispatch(ctx, agent, name, `connected-denied-${index}`)).toMatchObject({ isError: true })
+  expect(ran).toEqual(allowed)
 })
