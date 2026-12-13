@@ -177,6 +177,10 @@ it('binds role-fit evidence to the posting JD and exact fact versions', async ()
   }, 'fit-upload').catch((error: unknown) => error)
   expect(String(staleUpload)).toContain('changed from version 1 to 2')
 
+  await call(ctx, agent, 'apply_record', {
+    op: 'create', company: 'Acme', role: 'Data Engineer', url: 'https://jobs.acme.test/1',
+    origin: 'https://jobs.acme.test', requisition: 'R-1',
+  }, 'fit-application')
   await call(ctx, agent, 'apply_jobs', {
     op: 'save', company: 'Acme', role: 'Data Engineer', url: 'https://jobs.acme.test/1',
     origin: 'https://jobs.acme.test', requisition: 'R-1',
@@ -191,4 +195,11 @@ it('binds role-fit evidence to the posting JD and exact fact versions', async ()
     artifactPath: '/tmp/resume.pdf', sha256: 'c'.repeat(64),
   }, 'fit-old-artifact').catch((error: unknown) => error)
   expect(String(oldArtifact)).toContain('posting JD changed')
+
+  const staleDraft = await call(ctx, agent, 'apply_browser', {
+    op: 'upload', postingId, roleId: role.id, jdSha256: 'b'.repeat(64), parsedSelector: '#parsed',
+    factRevisions: [{ factId: fact.id, version: 2 }],
+    artifactPath: '/tmp/resume.pdf', sha256: 'c'.repeat(64),
+  }, 'fit-stale-draft').catch((error: unknown) => error)
+  expect(String(staleDraft)).toContain('draft is stale')
 })
