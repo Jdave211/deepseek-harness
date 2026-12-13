@@ -130,7 +130,7 @@ Implemented in `employment-apply`:
 - New `discover` and `coverage` operations record each sourcing pass. An incomplete pass requires a reason, unknown posting IDs are refused, and coverage stays incomplete until the same source records a later complete pass. `list` returns coverage with the postings, so an empty list is never presented as proof that no roles exist.
 - The model-facing `apply_jobs` description and schema now name aliases, JD capture, discovery and coverage.
 
-Checks: `packages/experimental/employment-apply/tests/postings.spec.ts` (8 tests over the real domain, including restart and JD restoration) and the extended `tests/tools.spec.ts` through the protected guard. Gate outcomes: aliases resolve to one tenant/requisition identity; a changed JD appends a snapshot and stales dependent drafts; a failed discovery records incomplete coverage with no “no roles” result.
+Checks: `packages/experimental/employment-apply/tests/postings.spec.ts` (9 tests over the real domain, including restart, JD restoration and a version-1 reopen) and the extended `tests/tools.spec.ts` through the protected guard. Gate outcomes: aliases resolve to one tenant/requisition identity; a changed JD appends a snapshot and stales dependent drafts; a failed discovery records incomplete coverage with no “no roles” result.
 
 Limitations of this slice:
 
@@ -183,7 +183,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 24 files, 239 tests passed across the storage, action, Main broker and Employment suites. Passing: `tsc -b tsconfig.host.json`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, targeted `oxlint`, and `verify-cordis-catalog` after regenerating the `JournalState` entry. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”. `verify-config-catalog` is stale only from concurrent `employment-resume` and Office-tool configuration, so its regenerated diff was left unstaged.
+Result: 24 files, 240 tests passed across the storage, action, Main broker and Employment suites. The `employment-apply` host project passes `tsc -b packages/experimental/employment-apply/tsconfig.host.json`; the repository host aggregate currently stops in concurrent `employment-resume`, whose `documents.ts` imports a missing `./productivity.ts`. Passing: `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-cordis-catalog`, `verify-config-catalog`, `verify-package-readme-limitations`, package translation pairing, and targeted `oxlint`. At HEAD the keyless `employment-memory` replay passes; in the current dirty tree its only diff is the concurrent `employment-policy` copy that adds “PDF/document tools”.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 
@@ -201,6 +201,7 @@ Known limitations recorded now:
 - Identity, browser ownership and the native dispatch journal remain as the plan described; the action store owns reservations and leases, but the browser/Main join and task controller are still pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
 - One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.
+- `apply_jobs` is covered by the protected-guard tool test; no recorded-session replay includes the Apply preset, so its model-facing schema has no keyless snapshot fixture yet.
 - No live provider, portal, connected mailbox, spend, or external action was exercised.
 
 ## Changed files

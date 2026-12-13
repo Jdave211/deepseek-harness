@@ -1,7 +1,8 @@
 /** Posting identity, JD snapshots and sourcing coverage over the durable Apply domain. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import { defineDomain, DomainFacility, domainTable } from '@deepseek-ai/dsh-storage-domain'
+import z from 'zod'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { ApplyCore } from '../src/apply-core.ts'
 import { applyDomain } from '../src/domain.ts'
@@ -70,6 +71,42 @@ describe('posting identity', () => {
     expect(distinct.created).toBe(true)
     expect(distinct.posting.id).not.toBe(first.posting.id)
     expect(core.listPostings()).toHaveLength(2)
+  })
+
+  it('reads version-1 posting records and stamps the next write with version 2', async () => {
+    const pool = new MemoryMediaPool()
+    const legacyDomain = defineDomain({
+      name: 'employment_apply',
+      version: 1,
+      tables: {
+        answers: domainTable<string, Record<string, unknown>>(z.record(z.string(), z.unknown())),
+        applications: domainTable<string, Record<string, unknown>>(z.record(z.string(), z.unknown())),
+        postings: domainTable<string, Record<string, unknown>>(z.record(z.string(), z.unknown())),
+      },
+    })
+    const ctx = new Context()
+    const backend = new MemoryStorageBackend(pool)
+    ctx.provide('storage', { backend: { get: () => backend } })
+    const facility = new DomainFacility(ctx, { backend: 'memory' })
+    const legacy = await facility.open(legacyDomain)
+    await legacy.table('postings').put('posting-legacy', {
+      id: 'posting-legacy', company: 'Acme', role: 'Engineer', url: 'https://jobs.acme.test/1',
+      origin: 'https://jobs.acme.test', requisition: 'R-1', status: 'sourced', discoveredAt: 1, updatedAt: 1,
+    })
+    await legacy.close()
+    await facility.closeAll()
+    await ctx.fiber.dispose()
+
+    await once(pool, async (core) => {
+      expect(core.listPostings()).toEqual([expect.objectContaining({
+        id: 'posting-legacy', aliases: [], jdSnapshots: [],
+      })])
+      const merged = await core.savePosting({
+        company: 'Acme', role: 'Engineer', url: 'https://jobs.acme.test/1', origin: 'https://jobs.acme.test', requisition: 'R-1',
+      })
+      expect(merged.created).toBe(false)
+      expect(merged.posting.id).toBe('posting-legacy')
+    })
   })
 
   it('merges aliases without a requisition and fills a later requisition', async () => {
