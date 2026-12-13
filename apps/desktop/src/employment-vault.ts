@@ -13,7 +13,7 @@ const grantRecord = z.object({ id: z.string(), origin: z.string(), actions: z.ar
   maxActions: z.number().int(),
   maxCaptchaAttempts: z.number().int(), usedActions: z.number().int(), usedCaptchaAttempts: z.number().int() })
 const journalRecord = z.object({
-  id: z.string(), origin: z.string(), action, state: z.enum(['reserved', 'dispatched', 'unknown']) })
+  id: z.string(), origin: z.string(), action, actionId: z.string().optional(), state: z.enum(['reserved', 'dispatched', 'unknown']) })
 const disk = z.object({
   version: z.literal(1), secrets: z.array(secretRecord), grants: z.array(grantRecord), actions: z.array(journalRecord) })
 type Disk = z.infer<typeof disk>
@@ -116,15 +116,33 @@ export class EmploymentVault {
     if (grant === undefined) throw new ApplyOperationError('APPLY_GRANT_REQUIRED')
   }
 
-  /** Reserve before dispatch; a duplicate operation remains blocked after success, timeout or restart. */
-  reserve(origin: string, purpose: ApplyAction, operationId: string): string {
+  /**
+   * Reserve before dispatch; a duplicate operation or Host action remains blocked after success, timeout or restart.
+   * @param origin - exact action origin.
+   * @param purpose - admitted grant action.
+   * @param operationId - stable operation identity within that origin and purpose.
+   * @param actionId - Host action identity carried across the broker boundary.
+   * @returns the Main journal identity.
+   */
+  reserve(origin: string, purpose: ApplyAction, operationId: string, actionId?: string): string {
     const grant = this.authorize(origin, purpose)
     const id = createHash('sha256').update(`${applyOrigin(origin)}\n${purpose}\n${operationId}`).digest('hex')
-    if (this.data.actions.some(item => item.id === id)) throw new ApplyOperationError('APPLY_RECONCILE_REQUIRED')
+    if (this.data.actions.some(item => item.id === id || (actionId !== undefined && item.actionId === actionId))) {
+      throw new ApplyOperationError('APPLY_RECONCILE_REQUIRED')
+    }
     return this.commit(() => {
       grant.usedActions++; if (purpose === 'captcha') grant.usedCaptchaAttempts++
-      this.data.actions.push({ id, origin: grant.origin, action: purpose, state: 'reserved' }); return id
+      this.data.actions.push({ id, origin: grant.origin, action: purpose, ...actionId === undefined ? {} : { actionId }, state: 'reserved' }); return id
     })
+  }
+
+  /**
+   * Read the journal state for one Host action.
+   * @param actionId - Host action identity.
+   * @returns `missing` when Main never recorded it, otherwise the durable journal state.
+   */
+  journalState(actionId: string): 'missing' | 'reserved' | 'dispatched' | 'unknown' {
+    return this.data.actions.find(item => item.actionId === actionId)?.state ?? 'missing'
   }
 
   /** Persist dispatch or an unknown outcome; neither means a portal accepted an application. */

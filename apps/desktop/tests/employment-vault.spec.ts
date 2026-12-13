@@ -77,3 +77,16 @@ it('rolls back memory when durable authority cannot be committed', () => {
   expect(() => vault.grant('https://jobs.example.test', ['apply'], 1, 10, 0)).toThrow('PERSISTENCE_FAILED')
   expect(vault.state().grants).toEqual([])
 })
+
+it('joins a Host action ID to the Main journal and keeps it across restarts', () => {
+  const { vault, path, encryption } = fixture()
+  const grant = vault.grant('https://jobs.example.test', ['apply'], 1, 2, 0)
+  expect(vault.journalState('host-action-1')).toBe('missing')
+  const journal = vault.reserve(grant.origin, 'apply', 'operation-1', 'host-action-1')
+  expect(vault.journalState('host-action-1')).toBe('reserved')
+  expect(() => vault.reserve(grant.origin, 'apply', 'operation-2', 'host-action-1')).toThrow('RECONCILE_REQUIRED')
+  vault.settle(journal, 'dispatched')
+  const restored = new EmploymentVault(path, encryption)
+  expect(restored.journalState('host-action-1')).toBe('dispatched')
+  expect(restored.state().actions).toEqual([expect.objectContaining({ actionId: 'host-action-1', state: 'dispatched' })])
+})

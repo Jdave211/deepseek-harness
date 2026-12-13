@@ -107,8 +107,8 @@ export interface ActionAttempt {
 export interface ActionBudget {
   /** Budget identity, such as `weekly:2026-W50`. */
   readonly id: string
-  /** Maximum confirmed plus reserved actions. */
-  readonly limit: number
+  /** Maximum confirmed plus reserved actions; `null` means uncapped. */
+  readonly limit: number | null
   /** Active reservations, including in-doubt unknowns. */
   readonly reserved: number
   /** Confirmed actions. */
@@ -133,6 +133,46 @@ export interface ActionOutbox {
   readonly createdAt: number
   /** Last state change. */
   readonly updatedAt: number
+}
+
+/** Journal state reported by the native dispatcher. */
+export type JournalState = 'missing' | 'reserved' | 'dispatched' | 'unknown'
+
+/** Result of checking an unknown action against the native journal. */
+export type JournalResolution =
+  | { readonly kind: 'resolved'; readonly intent: ActionIntent }
+  | { readonly kind: 'unresolved'; readonly intent: ActionIntent; readonly journalState: Exclude<JournalState, 'missing'> }
+
+/** Durable task checkpoint. */
+export interface ActionCheckpoint {
+  /** Owning task identity. */
+  readonly taskId: string
+  /** Last completed or current phase. */
+  readonly phase: string
+  /** Whether the task may continue. */
+  readonly state: 'active' | 'blocked' | 'completed'
+  /** Why the task is blocked. */
+  readonly blockedReason?: string | undefined
+  /** What must happen before the task can continue. */
+  readonly unblockCondition?: string | undefined
+  /** Last change time. */
+  readonly updatedAt: number
+  /** Monotonic revision. */
+  readonly revision: number
+}
+
+/** Input to save one task checkpoint. */
+export interface CheckpointInput {
+  /** Task identity. */
+  readonly taskId: string
+  /** Current phase. */
+  readonly phase: string
+  /** Task state; defaults to active. */
+  readonly state?: 'active' | 'blocked' | 'completed' | undefined
+  /** Why the task is blocked. */
+  readonly blockedReason?: string | undefined
+  /** What must happen before the task can continue. */
+  readonly unblockCondition?: string | undefined
 }
 
 /** Input to reserve one action. */

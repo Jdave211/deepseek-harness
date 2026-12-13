@@ -8,7 +8,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | --- | --- | --- |
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
-| 2 — durable actions, grants and recovery | Started: atomic storage mutation and action state core | None; no Main dispatch or task controller yet |
+| 2 — durable actions, grants and recovery | Partial: atomic storage, action state, Main action-ID/journal join, restart controller | No live external action or scheduler wiring |
 | 3 — one complete Apply workflow | Not started | — |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
@@ -84,6 +84,10 @@ Implemented:
 - `settle` records confirmed, failed or unknown. Confirmed/failed release the reservation and remove the outbox; unknown keeps both and blocks a new claim.
 - `reconcile` resolves an unknown action into confirmed or failed with provider evidence. Confirmed outcomes require a provider identity or receipt.
 - The Employment composition mounts `employment-actions-store` once at composition level.
+- Count budgets accept `null` as explicitly uncapped while still supporting reserved/confirmed counters.
+- The Main protocol accepts a Host `actionId` on click and CAPTCHA dispatch, stores it in the Main journal, rejects a repeated Host action ID for reconciliation, and exposes a `reconcile` query returning `missing`, `reserved`, `dispatched` or `unknown`.
+- The Main broker rechecks the grant origin/purpose and revocation immediately before executing page work; an expired or revoked grant refuses the click before dispatch.
+- `saveCheckpoint` persists task phase, blocked reason and unblock condition. `recoverableActions` lists unknown actions and expired dispatch leases. `ActionController` queries the native journal: missing records release the reservation as failed; recorded journal states leave the action unknown and blocked from retry.
 
 Acceptance evidence:
 
@@ -94,7 +98,7 @@ Acceptance evidence:
 - A stale worker cannot settle after a newer claim; the newer attempt can settle.
 - Unknown outcomes retain the reservation and outbox; reconciliation releases them.
 
-Not implemented yet: browser/Main dispatch join, grant revocation immediately before dispatch, the task controller with checkpoints and machine-sleep recovery, action tools, and the full Apply workflow.
+Not implemented yet: mounting the Apply-specific journal reader and scheduler-driven task controller in composition, action tools, automatic machine-sleep recovery, and the full Apply workflow.
 
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
@@ -132,12 +136,13 @@ corepack pnpm exec vitest run \
   packages/bundle/employment/tests/composition.spec.ts \
   packages/bundle/employment/tests/preset-composition.spec.ts \
   packages/bundle/employment/tests/application-boot.spec.ts \
-  apps/desktop/tests/employment-vault.spec.ts
+  apps/desktop/tests/employment-vault.spec.ts \
+  apps/desktop/tests/employment-apply-browser.spec.ts
 ```
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 19 files, 211 tests passed across the storage, action and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
+Result: 20 files, 218 tests passed across the storage, action, Main broker and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
 
 Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 
@@ -145,12 +150,12 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 ## Remaining work and resume point
 
-Next actionable step: finish Phase 2 by joining the Host action ID to Electron Main dispatch, adding grant/revocation checks immediately before dispatch, and implementing the task controller with checkpoints, leases and recovery. Then connect one Apply workflow (Phase 3) through the existing broker and vault.
+Next actionable step: finish Phase 2 by mounting a task controller that reads the Main journal through the Apply broker, persists task checkpoints across restart, and schedules recoverable work. Then connect one Apply workflow (Phase 3) through the existing broker, vault and action store.
 
 Known limitations recorded now:
 
 - Fact supersession is two writes; a crash between them can leave two apparently current versions, resolved by highest version. Concurrent writers are serialized in one Host process, but a second process writing the same domain is unsupported. Atomic conditional mutation now covers mixed action records; it does not make fact supersession a single transaction.
-- Action leases and reconciliation are implemented in the Host domain, but Electron Main does not yet recheck grant revocation immediately before dispatch, and no task controller resumes or blocks work after restart.
+- Action leases, journal reconciliation and checkpoints are implemented in the Host domain; Main now carries the action ID and rechecks grant revocation before page work. The Apply-specific journal reader and scheduler-driven controller are not yet mounted, so recovery is callable but not automatic.
 - Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes; `employment-actions` adds the action-level binding but no consumer enforces it yet.
 - Identity, browser ownership and the native dispatch journal remain as the plan described; the action store owns reservations and leases, but the browser/Main join and task controller are still pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.

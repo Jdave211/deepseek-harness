@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-The Host owns one durable action record for every application submission, outbound message or account creation it intends to perform. Reservation, budget counters, the local outbox and the business idempotency key are written in one atomic conditional mutation. Dispatch leases carry a fencing token, so a stale worker cannot finalize a newer attempt, and an unknown outcome keeps its reservation until reconciliation.
+The Host owns one durable action record for every application submission, outbound message or account creation it intends to perform. Reservation, budget counters, the local outbox and the business idempotency key are written in one atomic conditional mutation. A count budget may be explicitly uncapped. Task checkpoints and a restart controller reconcile expired or unknown actions against the native dispatcher's journal before any retry. Dispatch leases carry a fencing token, so a stale worker cannot finalize a newer attempt, and an unknown outcome keeps its reservation until reconciliation.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -35,9 +35,11 @@ The [Employment bundle](../../bundle/employment/README.md) mounts `@deepseek-ai/
 
 The `employment_actions` domain stores intents, attempts, budgets, outbox records and idempotency keys.
 
-`reserve` reads the budget, checks `reserved + confirmed < limit`, and applies one atomic mutation that writes the intent, increments the budget reservation, adds the outbox record and claims the idempotency key. A repeated key returns the existing intent; two competing reservations cannot both pass the cap. A backend failure leaves every record untouched because the domain updates memory and emits events only after the atomic mutation resolves.
+`reserve` reads the budget, checks `reserved + confirmed < limit` unless the limit is `null`, and applies one atomic mutation that writes the intent, increments the budget reservation, adds the outbox record and claims the idempotency key. A repeated key returns the existing intent; two competing reservations cannot both pass the cap. A backend failure leaves every record untouched because the domain updates memory and emits events only after the atomic mutation resolves.
 
 `claim` starts an attempt with a monotonic fencing token and a lease deadline. An expired lease can be reclaimed, which increments the token; settlement from the older worker is refused. `settle` records `confirmed`, `failed` or `unknown`. Confirmed and failed release the reservation and remove the outbox record; unknown keeps both. `reconcile` turns an unknown action into a confirmed or failed outcome with provider evidence. Confirmed outcomes require a provider identity or receipt.
+
+`saveCheckpoint` persists the task phase, blocked reason and unblock condition. `recoverableActions` lists unknown actions and dispatch leases that expired. `ActionController` queries the native journal for each recoverable action: a missing record releases the reservation as failed; any recorded journal state keeps the action in doubt. `resolveWithJournal` performs the same decision for one action.
 
 The storage seam supplies `applyMutation`: SQLite uses `BEGIN IMMEDIATE`, the JSON single-document layout rewrites one document with rollback on failure, and the JSON per-record layout rejects the feature as unsupported rather than applying partial writes.
 
@@ -65,7 +67,8 @@ None; this package assembles no model request.
 
 - The action domain is single-process state. Host and Electron Main exchange an action ID, but this package does not claim cross-process atomicity.
 - A confirmed outcome requires provider evidence, but binding that evidence to the exact payload bytes is the Phase 3 workflow's responsibility.
-- Budget limits are caller-supplied; deriving weekly windows and per-run caps from settings remains a consumer responsibility.
+- Budget limits are caller-supplied and may be `null` for uncapped application counts; deriving weekly windows and per-run caps from settings remains a consumer responsibility.
+- The restart controller accepts a journal reader, but the composition does not yet mount the apply-specific reader or a scheduler-driven task controller.
 - Cancellation of a reserved action and follow-up rescheduling are not implemented yet.
 
 <a id="dev-note"></a>

@@ -7,13 +7,13 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import z from 'zod'
 import type {
-  ActionAttempt, ActionBudget, ActionId, ActionIntent, ActionOutbox, ActionTarget,
+  ActionAttempt, ActionBudget, ActionCheckpoint, ActionId, ActionIntent, ActionOutbox, ActionTarget,
 } from './types.ts'
 
 export type {
   ActionAttempt, ActionBudget, ActionClaim, ActionId, ActionIntent, ActionKind, ActionOutbox, ActionState,
-  ActionTarget, AttemptState, ClaimActionInput, ReconcileActionInput, ReserveActionInput, ReserveActionResult,
-  SettleActionInput,
+  ActionTarget, AttemptState, CheckpointInput, ClaimActionInput, JournalResolution, JournalState, ReconcileActionInput,
+  ReserveActionInput, ReserveActionResult, SettleActionInput,
 } from './types.ts'
 
 const actionId = z.string().min(1).transform(value => brandString<ActionId>(value))
@@ -66,7 +66,7 @@ const attemptSchema: z.ZodType<ActionAttempt> = z.object({
 
 const budgetSchema: z.ZodType<ActionBudget> = z.object({
   id: z.string().min(1),
-  limit: z.number().int().nonnegative(),
+  limit: z.number().int().nonnegative().nullable(),
   reserved: z.number().int().nonnegative(),
   confirmed: z.number().int().nonnegative(),
   revision: z.number().int().positive(),
@@ -80,6 +80,16 @@ const outboxSchema: z.ZodType<ActionOutbox> = z.object({
   state: z.enum(['pending', 'dispatched', 'unknown']),
   createdAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
+}).strict()
+
+const checkpointSchema: z.ZodType<ActionCheckpoint> = z.object({
+  taskId: z.string().min(1),
+  phase: z.string().min(1),
+  state: z.enum(['active', 'blocked', 'completed']),
+  blockedReason: z.string().min(1).optional(),
+  unblockCondition: z.string().min(1).optional(),
+  updatedAt: z.number().int().nonnegative(),
+  revision: z.number().int().positive(),
 }).strict()
 
 const idempotencySchema = z.object({
@@ -98,6 +108,7 @@ export const actionsDomain = defineDomain({
     budgets: domainTable<string, ActionBudget>(budgetSchema),
     outbox: domainTable<string, ActionOutbox>(outboxSchema),
     idempotency: domainTable<string, z.infer<typeof idempotencySchema>>(idempotencySchema),
+    checkpoints: domainTable<string, ActionCheckpoint>(checkpointSchema),
   },
 })
 

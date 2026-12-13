@@ -12,7 +12,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { attemptKey, actionsDomain } from './domain.ts'
 import type {
-  ActionAttempt, ActionBudget, ActionClaim, ActionId, ActionIntent, ActionOutbox, ClaimActionInput,
+  ActionAttempt, ActionBudget, ActionCheckpoint, ActionClaim, ActionId, ActionIntent, ActionOutbox, CheckpointInput,
+  ClaimActionInput, JournalResolution, JournalState,
   ReconcileActionInput, ReserveActionInput, ReserveActionResult, SettleActionInput,
 } from './types.ts'
 
@@ -69,9 +70,9 @@ export class ActionCore {
    * @param limit - maximum confirmed plus reserved actions.
    * @returns the durable budget.
    */
-  async ensureBudget(id: string, limit: number): Promise<ActionBudget> {
+  async ensureBudget(id: string, limit: number | null): Promise<ActionBudget> {
     if (id.trim().length === 0) throw new Error('a budget needs a non-empty id')
-    if (!Number.isInteger(limit) || limit < 0) throw new Error('a budget limit must be a non-negative integer')
+    if (limit !== null && (!Number.isInteger(limit) || limit < 0)) throw new Error('a budget limit must be a non-negative integer or null')
     const existing = this.getBudget(id)
     if (existing !== undefined) return existing
     const now = this.now()
@@ -108,7 +109,7 @@ export class ActionCore {
       if (this.getIntent(actionId) !== undefined) throw new Error(`action ${actionId} already exists`)
       const budget = this.getBudget(input.budgetId)
       if (budget === undefined) throw new Error(`unknown action budget ${input.budgetId}`)
-      if (budget.reserved + budget.confirmed >= budget.limit) return { kind: 'cap-reached', budget }
+      if (budget.limit !== null && budget.reserved + budget.confirmed >= budget.limit) return { kind: 'cap-reached', budget }
       const now = this.now()
       const intent: ActionIntent = {
         id: actionId,
@@ -361,6 +362,88 @@ export class ActionCore {
       if (applied) return updated
     }
     throw new Error(`action ${input.actionId} changed repeatedly while reconciling it`)
+  }
+
+  /**
+   * Save or advance one task checkpoint.
+   * @param input - task, phase and blocked state.
+   * @returns the durable checkpoint.
+   */
+  async saveCheckpoint(input: CheckpointInput): Promise<ActionCheckpoint> {
+    if (input.taskId.trim().length === 0) throw new Error('a checkpoint needs a non-empty taskId')
+    if (input.phase.trim().length === 0) throw new Error('a checkpoint needs a non-empty phase')
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const existing = this.getCheckpoint(input.taskId)
+      const now = this.now()
+      const checkpoint: ActionCheckpoint = {
+        taskId: input.taskId,
+        phase: input.phase,
+        state: input.state ?? 'active',
+        ...input.blockedReason === undefined ? {} : { blockedReason: input.blockedReason },
+        ...input.unblockCondition === undefined ? {} : { unblockCondition: input.unblockCondition },
+        updatedAt: now,
+        revision: (existing?.revision ?? 0) + 1,
+      }
+      const applied = await this.domain.applyMutation({
+        conditions: [{ table: 'checkpoints', key: input.taskId, value: existing ?? null }],
+        writes: [{ table: 'checkpoints', key: input.taskId, value: checkpoint }],
+      })
+      if (applied) return checkpoint
+    }
+    throw new Error(`task ${input.taskId} changed repeatedly while saving its checkpoint`)
+  }
+
+  /**
+   * Read one task checkpoint.
+   * @param taskId - task identity.
+   * @returns the checkpoint or undefined.
+   */
+  getCheckpoint(taskId: string): ActionCheckpoint | undefined {
+    return this.domain.table('checkpoints').get(taskId)
+  }
+
+  /**
+   * List task checkpoints, newest first.
+   * @returns every checkpoint.
+   */
+  listCheckpoints(): ActionCheckpoint[] {
+    return [...this.domain.table('checkpoints').entries()]
+      .map(([, checkpoint]) => checkpoint)
+      .sort((left, right) => right.updatedAt - left.updatedAt)
+  }
+
+  /**
+   * List intents needing recovery: unknown outcomes and expired dispatch leases.
+   * @param now - current epoch milliseconds.
+   * @returns recoverable intents, oldest first.
+   */
+  recoverableActions(now: number = this.now()): ActionIntent[] {
+    return this.listIntents().filter(intent => intent.state === 'unknown'
+      || (intent.state === 'dispatched' && intent.leaseExpiresAt !== undefined && intent.leaseExpiresAt <= now))
+      .reverse()
+  }
+
+  /**
+   * Reconcile an unknown action against the native dispatcher's journal.
+   *
+   * A missing journal record means Main never recorded the action, so the
+   * reservation is released as failed. Any existing journal state leaves the
+   * action unknown: dispatch cannot prove external acceptance.
+   * @param actionId - action identity.
+   * @param journalState - state reported by the native dispatcher.
+   * @returns resolved intent, or the still-unresolved intent and journal state.
+   */
+  async resolveWithJournal(actionId: ActionId, journalState: JournalState): Promise<JournalResolution> {
+    const intent = this.requireIntent(actionId)
+    if (intent.state !== 'unknown') throw new Error(`action ${intent.id} is ${intent.state}, not unknown`)
+    if (journalState === 'missing') {
+      return { kind: 'resolved', intent: await this.reconcile({
+        actionId,
+        outcome: 'failed',
+        error: 'the native dispatcher has no journal record for this action',
+      }) }
+    }
+    return { kind: 'unresolved', intent, journalState }
   }
 
   /**

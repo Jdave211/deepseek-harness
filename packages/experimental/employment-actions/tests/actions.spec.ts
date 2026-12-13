@@ -4,6 +4,7 @@ import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { ActionCore } from '../src/core.ts'
+import { ActionController } from '../src/controller.ts'
 import { actionsDomain } from '../src/domain.ts'
 import type { ReserveActionInput } from '../src/types.ts'
 
@@ -27,7 +28,7 @@ async function open(pool = new MemoryMediaPool()) {
     await facility.closeAll()
     await ctx.fiber.dispose()
   })
-  return { core, domain, pool, clock }
+  return { core, domain, pool, clock, facility, ctx }
 }
 
 /** One exact apply-submission reservation input. */
@@ -43,6 +44,15 @@ function input(idempotencyKey: string): ReserveActionInput {
 }
 
 describe('reservation budgets', () => {
+  it('supports an explicitly uncapped count budget', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', null)
+    for (const key of ['one', 'two', 'three']) {
+      expect((await core.reserve(input(key))).kind).toBe('reserved')
+    }
+    expect(core.getBudget('weekly')).toMatchObject({ limit: null, reserved: 3, confirmed: 0 })
+  })
+
   it('prevents two competing reservations from exceeding the cap', async () => {
     const { core } = await open()
     await core.ensureBudget('weekly', 1)
@@ -171,5 +181,63 @@ describe('dispatch and settlement', () => {
     expect(core.getBudget('weekly')).toMatchObject({ reserved: 1, confirmed: 0 })
     expect(core.getOutbox(reserved.intent.id)?.state).toBe('dispatched')
     expect(core.listAttempts(reserved.intent.id)[0]?.state).toBe('dispatched')
+  })
+})
+
+
+describe('restart recovery', () => {
+  it('persists checkpoints and unknown actions, then resolves only a missing journal record', async () => {
+    const pool = new MemoryMediaPool()
+    const first = await open(pool)
+    await first.core.ensureBudget('weekly', 2)
+    await first.core.saveCheckpoint({ taskId: 'task-1', phase: 'submit', state: 'blocked', blockedReason: 'awaiting receipt', unblockCondition: 'reconcile the action' })
+    const reserved = await first.core.reserve(input('restart'))
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    await first.core.claim({ actionId: reserved.intent.id, owner: 'host-1', leaseMs: 1_000 })
+    await first.core.settle({ actionId: reserved.intent.id, owner: 'host-1', fencingToken: 1, outcome: 'unknown', error: 'reply lost' })
+    await first.domain.close()
+    await first.facility.closeAll()
+    await first.ctx.fiber.dispose()
+
+    const second = await open(pool)
+    expect(second.core.getCheckpoint('task-1')).toMatchObject({ phase: 'submit', state: 'blocked', revision: 1 })
+    expect(second.core.recoverableActions()).toEqual([expect.objectContaining({ id: reserved.intent.id, state: 'unknown' })])
+    await expect(second.core.claim({ actionId: reserved.intent.id, owner: 'host-2', leaseMs: 1_000 })).rejects.toThrow(/not claimable/)
+    expect(await second.core.resolveWithJournal(reserved.intent.id, 'reserved')).toMatchObject({
+      kind: 'unresolved', journalState: 'reserved', intent: expect.objectContaining({ state: 'unknown' }),
+    })
+    const resolved = await second.core.resolveWithJournal(reserved.intent.id, 'missing')
+    expect(resolved).toMatchObject({ kind: 'resolved', intent: expect.objectContaining({ state: 'failed' }) })
+    expect(second.core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 0 })
+    expect(second.core.getOutbox(reserved.intent.id)).toBeUndefined()
+  })
+})
+
+describe('restart controller', () => {
+  it('releases a missing Main record but keeps a recorded dispatch in doubt', async () => {
+    const { core, clock } = await open()
+    await core.ensureBudget('weekly', 3)
+    const missing = await core.reserve(input('missing'))
+    if (missing.kind !== 'reserved') throw new Error('reservation failed')
+    await core.claim({ actionId: missing.intent.id, owner: 'host-1', leaseMs: 100 })
+    clock.now = 1_200
+    const recorded = await core.reserve(input('recorded'))
+    if (recorded.kind !== 'reserved') throw new Error('reservation failed')
+    await core.claim({ actionId: recorded.intent.id, owner: 'host-1', leaseMs: 100 })
+    clock.now = 1_400
+    const journal = new Map<string, 'missing' | 'reserved' | 'dispatched' | 'unknown'>([
+      [recorded.intent.id, 'dispatched'],
+    ])
+    const controller = new ActionController(core, async id => journal.get(id) ?? 'missing', () => clock.now)
+    const outcomes = await controller.recoverAll()
+    expect(outcomes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ actionId: missing.intent.id, journalState: 'missing', resolution: 'failed' }),
+      expect.objectContaining({ actionId: recorded.intent.id, journalState: 'dispatched', resolution: 'unresolved' }),
+    ]))
+    expect(core.getIntent(missing.intent.id)?.state).toBe('failed')
+    expect(core.getIntent(recorded.intent.id)?.state).toBe('unknown')
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 1, confirmed: 0 })
+    expect(core.getOutbox(missing.intent.id)).toBeUndefined()
+    expect(core.getOutbox(recorded.intent.id)?.state).toBe('unknown')
   })
 })

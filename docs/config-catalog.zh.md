@@ -1387,7 +1387,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-employment-policy`
 
 - `inject`: `tools`
-- `source`: [`packages/experimental/employment-policy/src/index.ts:147`](../packages/experimental/employment-policy/src/index.ts)
+- `source`: [`packages/experimental/employment-policy/src/index.ts:148`](../packages/experimental/employment-policy/src/index.ts)
 
 ```ts config-catalog
 /** Loader configuration naming the preset whose catalog this row enforces. */

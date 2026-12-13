@@ -37,10 +37,11 @@ const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('generate-password'), origin: url, label: z.string().min(1).max(120) }).strict(),
   z.object({ op: z.literal('fill-password'), lease: id, selector, secretRef: id, purpose }).strict(),
   z.object({ op: z.literal('fill'), lease: id, selector, value: z.string().max(20_000), purpose }).strict(),
-  z.object({ op: z.literal('click'), lease: id, selector, purpose, operationId: id }).strict(),
+  z.object({ op: z.literal('click'), lease: id, selector, purpose, operationId: id, actionId: id.optional() }).strict(),
   z.object({ op: z.literal('upload'), lease: id, selector, artifactPath: z.string().min(1), sha256: z.string().regex(/^[a-f0-9]{64}$/u), purpose }).strict(),
   z.object({ op: z.literal('captcha'), lease: id, kind: z.enum(['recaptcha-v2', 'turnstile']), siteKey: id,
-    keyRef: id, operationId: id }).strict(),
+    keyRef: id, operationId: id, actionId: id.optional() }).strict(),
+  z.object({ op: z.literal('reconcile'), actionId: id }).strict(),
   z.object({ op: z.literal('browser-list') }).strict(),
   z.object({ op: z.literal('browser-navigate'), targetId: id.optional(), url }).strict(),
   z.object({ op: z.literal('browser-snapshot'), targetId: id.optional() }).strict(),
@@ -181,6 +182,7 @@ export class DesktopEmploymentApply {
       mkdirSync(this.host.artifactRoot, { recursive: true, mode: 0o700 })
       return { root: this.host.artifactRoot, sources: this.sources() }
     }
+    if (request.op === 'reconcile') return { actionId: request.actionId, state: this.vault.journalState(request.actionId) }
     if (request.op === 'state') return { ...this.vault.state(), resumes: this.sources() }
     if (request.op === 'generate-password') return this.vault.generate(request.origin, request.label)
     if (request.op === 'open') {
@@ -267,7 +269,7 @@ export class DesktopEmploymentApply {
           return { uploaded: true, sha256: request.sha256, next: 'Inspect portal-parsed fields before submission.' }
         }
         const action = request.op === 'captcha' ? 'captcha' : request.purpose
-        const journal = this.vault.reserve(origin, action, request.operationId)
+        const journal = this.vault.reserve(origin, action, request.operationId, request.actionId)
         try {
           if (request.op === 'captcha') {
             await this.vault.use(request.keyRef, 'https://api.2captcha.com', 'captcha-key', async (key) => {
@@ -281,7 +283,7 @@ export class DesktopEmploymentApply {
             await run(`${field} e.click(); return true;`)
           }
           this.vault.settle(journal, 'dispatched')
-          return { actionId: journal, state: 'dispatched', portalAcceptanceVerified: false,
+          return { actionId: request.actionId ?? journal, journalId: journal, state: 'dispatched', portalAcceptanceVerified: false,
             next: 'Read the resulting page or receipt; dispatch alone does not prove acceptance. Do not retry an uncertain submission.' }
         } catch (_error) {
           this.vault.settle(journal, 'unknown')
