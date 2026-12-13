@@ -35,7 +35,7 @@ export const Config: Schema<Config> = Schema.object({
 
 const journalReply = z.object({
   actionId: z.string().min(1),
-  state: z.enum(['missing', 'reserved', 'dispatched', 'unknown']),
+  state: z.enum(['missing', 'reserved', 'dispatched', 'unknown', 'cancelled']),
 }).strict()
 
 /** The `applyActionJournal` service. */

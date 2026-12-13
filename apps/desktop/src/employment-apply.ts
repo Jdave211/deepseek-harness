@@ -182,7 +182,7 @@ export class DesktopEmploymentApply {
       mkdirSync(this.host.artifactRoot, { recursive: true, mode: 0o700 })
       return { root: this.host.artifactRoot, sources: this.sources() }
     }
-    if (request.op === 'reconcile') return { actionId: request.actionId, state: this.vault.journalState(request.actionId) }
+    if (request.op === 'reconcile') return { actionId: request.actionId, state: this.vault.cancelUndispatched(request.actionId) }
     if (request.op === 'state') return { ...this.vault.state(), resumes: this.sources() }
     if (request.op === 'generate-password') return this.vault.generate(request.origin, request.label)
     if (request.op === 'open') {

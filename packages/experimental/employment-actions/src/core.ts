@@ -426,9 +426,9 @@ export class ActionCore {
   /**
    * Reconcile an unknown action against the native dispatcher's journal.
    *
-   * A missing journal record means Main never recorded the action, so the
-   * reservation is released as failed. Any existing journal state leaves the
-   * action unknown: dispatch cannot prove external acceptance.
+   * Only a Main cancellation acknowledgement releases the reservation. A
+   * missing record is not proof that no dispatch can still arrive; a recorded
+   * dispatch leaves the action unknown.
    * @param actionId - action identity.
    * @param journalState - state reported by the native dispatcher.
    * @returns resolved intent, or the still-unresolved intent and journal state.
@@ -436,11 +436,11 @@ export class ActionCore {
   async resolveWithJournal(actionId: ActionId, journalState: JournalState): Promise<JournalResolution> {
     const intent = this.requireIntent(actionId)
     if (intent.state !== 'unknown') throw new Error(`action ${intent.id} is ${intent.state}, not unknown`)
-    if (journalState === 'missing') {
+    if (journalState === 'cancelled') {
       return { kind: 'resolved', intent: await this.reconcile({
         actionId,
         outcome: 'failed',
-        error: 'the native dispatcher has no journal record for this action',
+        error: 'the native dispatcher cancelled the undispatched action',
       }) }
     }
     return { kind: 'unresolved', intent, journalState }

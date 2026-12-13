@@ -207,7 +207,10 @@ describe('restart recovery', () => {
     expect(await second.core.resolveWithJournal(reserved.intent.id, 'reserved')).toMatchObject({
       kind: 'unresolved', journalState: 'reserved', intent: expect.objectContaining({ state: 'unknown' }),
     })
-    const resolved = await second.core.resolveWithJournal(reserved.intent.id, 'missing')
+    expect(await second.core.resolveWithJournal(reserved.intent.id, 'missing')).toMatchObject({
+      kind: 'unresolved', journalState: 'missing', intent: expect.objectContaining({ state: 'unknown' }),
+    })
+    const resolved = await second.core.resolveWithJournal(reserved.intent.id, 'cancelled')
     expect(resolved).toMatchObject({ kind: 'resolved', intent: expect.objectContaining({ state: 'failed' }) })
     expect(second.core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 0 })
     expect(second.core.getOutbox(reserved.intent.id)).toBeUndefined()
@@ -215,7 +218,7 @@ describe('restart recovery', () => {
 })
 
 describe('restart controller', () => {
-  it('releases a missing Main record but keeps a recorded dispatch in doubt', async () => {
+  it('releases only a Main cancellation acknowledgement', async () => {
     const { core, clock } = await open()
     await core.ensureBudget('weekly', 3)
     const missing = await core.reserve(input('missing'))
@@ -226,13 +229,14 @@ describe('restart controller', () => {
     if (recorded.kind !== 'reserved') throw new Error('reservation failed')
     await core.claim({ actionId: recorded.intent.id, owner: 'host-1', leaseMs: 100 })
     clock.now = 1_400
-    const journal = new Map<string, 'missing' | 'reserved' | 'dispatched' | 'unknown'>([
+    const journal = new Map<string, 'cancelled' | 'reserved' | 'dispatched' | 'unknown'>([
+      [missing.intent.id, 'cancelled'],
       [recorded.intent.id, 'dispatched'],
     ])
     const controller = new ActionController(core, async id => journal.get(id) ?? 'missing', () => clock.now)
     const outcomes = await controller.recoverAll()
     expect(outcomes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ actionId: missing.intent.id, journalState: 'missing', resolution: 'failed' }),
+      expect.objectContaining({ actionId: missing.intent.id, journalState: 'cancelled', resolution: 'failed' }),
       expect.objectContaining({ actionId: recorded.intent.id, journalState: 'dispatched', resolution: 'unresolved' }),
     ]))
     expect(core.getIntent(missing.intent.id)?.state).toBe('failed')
@@ -261,7 +265,7 @@ describe('action runtime', () => {
     await core.ensureBudget('weekly', 1)
     const reserved = await core.reserve(input('runtime-failure'))
     if (reserved.kind !== 'reserved') throw new Error('reservation failed')
-    const runtime = new ActionRuntime(core, async () => { throw new Error('connection closed') }, async () => 'missing')
+    const runtime = new ActionRuntime(core, async () => { throw new Error('connection closed') }, async () => 'cancelled')
     const settled = await runtime.run(reserved.intent.id, 'worker-1', 1_000)
     expect(settled.state).toBe('failed')
     expect(core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 0 })

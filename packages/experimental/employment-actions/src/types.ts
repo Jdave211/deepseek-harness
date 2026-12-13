@@ -136,12 +136,12 @@ export interface ActionOutbox {
 }
 
 /** Journal state reported by the native dispatcher. */
-export type JournalState = 'missing' | 'reserved' | 'dispatched' | 'unknown'
+export type JournalState = 'missing' | 'reserved' | 'dispatched' | 'unknown' | 'cancelled'
 
 /** Result of checking an unknown action against the native journal. */
 export type JournalResolution =
   | { readonly kind: 'resolved'; readonly intent: ActionIntent }
-  | { readonly kind: 'unresolved'; readonly intent: ActionIntent; readonly journalState: Exclude<JournalState, 'missing'> }
+  | { readonly kind: 'unresolved'; readonly intent: ActionIntent; readonly journalState: JournalState }
 
 /** Durable task checkpoint. */
 export interface ActionCheckpoint {

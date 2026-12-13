@@ -13,9 +13,10 @@ const grantRecord = z.object({ id: z.string(), origin: z.string(), actions: z.ar
   maxActions: z.number().int(),
   maxCaptchaAttempts: z.number().int(), usedActions: z.number().int(), usedCaptchaAttempts: z.number().int() })
 const journalRecord = z.object({
-  id: z.string(), origin: z.string(), action, actionId: z.string().optional(), state: z.enum(['reserved', 'dispatched', 'unknown']) })
+  id: z.string(), origin: z.string(), action, actionId: z.string().optional(), state: z.enum(['reserved', 'dispatched', 'unknown', 'cancelled']) })
 const disk = z.object({
-  version: z.literal(1), secrets: z.array(secretRecord), grants: z.array(grantRecord), actions: z.array(journalRecord) })
+  version: z.literal(1), secrets: z.array(secretRecord), grants: z.array(grantRecord), actions: z.array(journalRecord),
+  cancelled: z.array(z.string()).default([]) })
 type Disk = z.infer<typeof disk>
 
 /** Encryption supplied by Electron safeStorage; implementations must refuse unavailable OS encryption. */
@@ -41,7 +42,7 @@ export class EmploymentVault {
   /** @param path - Private state file. @param encryption - OS-backed encryption provider. */
   constructor(private readonly path: string, private readonly encryption: ApplyEncryption) {
     this.data = existsSync(path) ? disk.parse(JSON.parse(readFileSync(path, 'utf8')))
-      : { version: 1, secrets: [], grants: [], actions: [] }
+      : { version: 1, secrets: [], grants: [], actions: [], cancelled: [] }
   }
 
   /** @returns A credential-free view for the user and model tools. */
@@ -125,6 +126,7 @@ export class EmploymentVault {
    * @returns the Main journal identity.
    */
   reserve(origin: string, purpose: ApplyAction, operationId: string, actionId?: string): string {
+    if (actionId !== undefined && this.data.cancelled.includes(actionId)) throw new ApplyOperationError('APPLY_ACTION_CANCELLED')
     const grant = this.authorize(origin, purpose)
     const id = createHash('sha256').update(`${applyOrigin(origin)}\n${purpose}\n${operationId}`).digest('hex')
     if (this.data.actions.some(item => item.id === id || (actionId !== undefined && item.actionId === actionId))) {
@@ -137,12 +139,47 @@ export class EmploymentVault {
   }
 
   /**
-   * Read the journal state for one Host action.
+   * Read the journal state for one Host action without changing it.
    * @param actionId - Host action identity.
    * @returns `missing` when Main never recorded it, otherwise the durable journal state.
    */
-  journalState(actionId: string): 'missing' | 'reserved' | 'dispatched' | 'unknown' {
-    return this.data.actions.find(item => item.actionId === actionId)?.state ?? 'missing'
+  journalState(actionId: string): 'missing' | 'reserved' | 'dispatched' | 'unknown' | 'cancelled' {
+    return this.data.actions.find(item => item.actionId === actionId)?.state
+      ?? (this.data.cancelled.includes(actionId) ? 'cancelled' : 'missing')
+  }
+
+  /**
+   * Cancel an undispatched action ID in Main before the Host releases capacity.
+   *
+   * A reserved journal entry is marked cancelled and its grant usage is
+   * released. An absent entry becomes a durable cancellation tombstone, so a
+   * delayed dispatch carrying this Host action ID is refused. A dispatched or
+   * unknown entry is returned unchanged because external work may have
+   * occurred.
+   * @param actionId - Host action identity.
+   * @returns the resulting journal state.
+   */
+  cancelUndispatched(actionId: string): 'cancelled' | 'dispatched' | 'unknown' {
+    const item = this.data.actions.find(candidate => candidate.actionId === actionId)
+    if (item !== undefined) {
+      if (item.state === 'reserved') {
+        return this.commit(() => {
+          item.state = 'cancelled'
+          const grant = this.data.grants.find(candidate => candidate.origin === item.origin
+            && candidate.actions.includes(item.action))
+          if (grant !== undefined) {
+            grant.usedActions = Math.max(0, grant.usedActions - 1)
+            if (item.action === 'captcha') grant.usedCaptchaAttempts = Math.max(0, grant.usedCaptchaAttempts - 1)
+          }
+          return 'cancelled'
+        })
+      }
+      return item.state === 'dispatched' ? 'dispatched' : item.state === 'cancelled' ? 'cancelled' : 'unknown'
+    }
+    return this.commit(() => {
+      if (!this.data.cancelled.includes(actionId)) this.data.cancelled.push(actionId)
+      return 'cancelled'
+    })
   }
 
   /** Persist dispatch or an unknown outcome; neither means a portal accepted an application. */
