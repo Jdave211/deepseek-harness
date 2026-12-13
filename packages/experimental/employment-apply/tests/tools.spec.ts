@@ -171,4 +171,10 @@ it('binds role-fit evidence to the posting JD and exact fact versions', async ()
   }, 'fit-posting-changed')
   const jdChanged = await call(ctx, agent, 'apply_fit', { op: 'get', id: fitId }, 'fit-jd-changed')
   expect((jdChanged.reasons as string[]).filter(reason => reason.includes('JD moved'))).toHaveLength(1)
+
+  const staleUpload = await call(ctx, agent, 'apply_browser', {
+    op: 'upload', roleId: role.id, jdSha256, factRevisions: [{ factId: fact.id, version: 1 }],
+    artifactPath: '/tmp/resume.pdf', sha256: 'c'.repeat(64),
+  }, 'fit-upload').catch((error: unknown) => error)
+  expect(String(staleUpload)).toContain('changed from version 1 to 2')
 })
