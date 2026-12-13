@@ -9,8 +9,9 @@
  */
 
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
 import { StorageError } from '@deepseek-ai/dsh-storage'
-import type { KvUnit, KvUnitDescriptor } from '@deepseek-ai/dsh-storage'
+import type { KvMutation, KvUnit, KvUnitDescriptor } from '@deepseek-ai/dsh-storage'
 import { recordTableName } from './schema.ts'
 
 /** Prepared statements for one declared table. */
@@ -18,6 +19,7 @@ interface TableStatements {
   upsert: StatementSync
   remove: StatementSync
   selectAll: StatementSync
+  select: StatementSync
 }
 
 /**
@@ -59,6 +61,7 @@ export class SqliteKvUnit implements KvUnit {
         ),
         remove: db.prepare(`DELETE FROM "${physical}" WHERE key = ?`),
         selectAll: db.prepare(`SELECT key, value FROM "${physical}"`),
+        select: db.prepare(`SELECT value FROM "${physical}" WHERE key = ?`),
       })
     }
     this.globalUpsert = descriptor.hasGlobal
@@ -143,20 +146,56 @@ export class SqliteKvUnit implements KvUnit {
     })
   }
 
+  applyMutation(mutation: KvMutation): Promise<boolean> {
+    return this.settle(() => {
+      if (mutation.conditions.length === 0 && mutation.writes.length === 0) return true
+      return this.transaction(() => {
+        for (const condition of mutation.conditions) {
+          const row = this.statementsFor(condition.table).select.get(condition.key) as { value: string } | undefined
+          if (condition.value === null) {
+            if (row !== undefined) return { changed: false, value: false }
+          } else {
+            const current = row === undefined
+              ? undefined
+              : this.parseValue(row.value, `table '${condition.table}' key '${condition.key}'`)
+            if (!isDeepStrictEqual(current, condition.value)) return { changed: false, value: false }
+          }
+        }
+        let changed = false
+        for (const write of mutation.writes) {
+          const statements = this.statementsFor(write.table)
+          if (write.value === null) {
+            changed = Number(statements.remove.run(write.key).changes) > 0 || changed
+          } else {
+            const text = JSON.stringify(write.value)
+            changed = Number(statements.upsert.run(write.key, text).changes) > 0 || changed
+          }
+        }
+        return { changed, value: true }
+      })
+    })
+  }
+
   /** Commit batches and version updates atomically; missing-key deletes leave the stamp unchanged. */
   private write(operation: () => number | bigint, transactional = false): void {
     if (!this.needsVersionStamp && !transactional) {
       operation()
       return
     }
+    this.transaction(() => ({ changed: operation() > 0, value: undefined }))
+  }
+
+  /** Run one operation inside BEGIN IMMEDIATE and stamp the unit version when the operation changed data. */
+  private transaction<T>(operation: () => { changed: boolean; value: T }): T {
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      const changed = operation() > 0
+      const { changed, value } = operation()
       if (this.needsVersionStamp && changed) {
         this.db.prepare('UPDATE units SET version = ? WHERE name = ?').run(this.descriptor.version, this.descriptor.name)
       }
       this.db.exec('COMMIT')
       if (changed) this.needsVersionStamp = false
+      return value
     } catch (error) {
       if (this.db.isTransaction) {
         try {

@@ -241,6 +241,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-cua-mcp` | yes | Computer Use as an MCP stdio server: a dsh profile bundle that exposes cua_run_code to external agent harnesses |
 | `@deepseek-ai/dsh-cua-windows` | yes | Windows C# computer use through shared application and window objects |
 | `@deepseek-ai/dsh-deepseek-chat-import` | yes | Import DeepSeek chat exports as stored Sessions in a chosen Workspace |
+| `@deepseek-ai/dsh-employment-actions` | no | Durable Career Harness action intents, budgets and reconciliation |
 | `@deepseek-ai/dsh-employment-apply` | no | Account creation, bounded application actions and model-blind passwords |
 | `@deepseek-ai/dsh-employment-apply-protected` | no | Protected Apply mode: denies shell, file-editing and browser-evaluation tools |
 | `@deepseek-ai/dsh-employment-automation` | yes | Apply automation policy: autonomy modes, full-send powers and run limits |

@@ -748,6 +748,14 @@ current(): ApplyAutomationSettings
 
 Source: [`packages/experimental/employment-automation/src/policy.ts`](../../packages/experimental/employment-automation/src/policy.ts)
 
+<a id="ctxemploymentactions--employmentactions"></a>
+
+### `ctx.employmentActions` — `EmploymentActions`
+
+The `employmentActions` service.
+
+Source: [`packages/experimental/employment-actions/src/index.ts`](../../packages/experimental/employment-actions/src/index.ts)
+
 <a id="ctxenvironmentoption--environmentoptionservice"></a>
 
 ### `ctx.environmentOption` — `EnvironmentOptionService`

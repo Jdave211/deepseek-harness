@@ -1,0 +1,175 @@
+/** Action reservations, leases, settlement and reconciliation over the atomic domain mutation. */
+import { Context } from '@deepseek-ai/cordis'
+import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import { afterEach, describe, expect, it } from 'vitest'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { ActionCore } from '../src/core.ts'
+import { actionsDomain } from '../src/domain.ts'
+import type { ReserveActionInput } from '../src/types.ts'
+
+const cleanups: (() => Promise<void>)[] = []
+const HASH = 'a'.repeat(64)
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+async function open(pool = new MemoryMediaPool()) {
+  const ctx = new Context()
+  const backend = new MemoryStorageBackend(pool)
+  ctx.provide('storage', { backend: { get: () => backend } })
+  const facility = new DomainFacility(ctx, { backend: 'memory' })
+  const domain = await facility.open(actionsDomain)
+  const clock = { now: 1_000 }
+  const core = new ActionCore(domain, { now: () => clock.now })
+  cleanups.push(async () => {
+    await domain.close()
+    await facility.closeAll()
+    await ctx.fiber.dispose()
+  })
+  return { core, domain, pool, clock }
+}
+
+/** One exact apply-submission reservation input. */
+function input(idempotencyKey: string): ReserveActionInput {
+  return {
+    idempotencyKey,
+    kind: 'apply_submission',
+    target: { roleId: 'role-1', companyId: 'company-1', origin: 'https://jobs.example.test', accountId: 'account-1' },
+    budgetId: 'weekly',
+    payloadSha256: HASH,
+    attachmentSha256s: [HASH],
+  }
+}
+
+describe('reservation budgets', () => {
+  it('prevents two competing reservations from exceeding the cap', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 1)
+    const [first, second] = await Promise.all([
+      core.reserve(input('first')),
+      core.reserve(input('second')),
+    ])
+    expect([first.kind, second.kind].sort()).toEqual(['cap-reached', 'reserved'])
+    expect(core.getBudget('weekly')).toMatchObject({ limit: 1, reserved: 1, confirmed: 0 })
+    expect(core.listIntents()).toHaveLength(1)
+    expect(core.outboxCount()).toBe(1)
+  })
+
+  it('leaves no intent, reservation, outbox or idempotency key when the mutation fails', async () => {
+    const { core, pool } = await open()
+    await core.ensureBudget('weekly', 1)
+    pool.failNextWrites = 1
+    await expect(core.reserve(input('failed'))).rejects.toThrow('injected write failure')
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 0 })
+    expect(core.listIntents()).toHaveLength(0)
+    expect(core.outboxCount()).toBe(0)
+    expect(core.idempotencyKeyCount()).toBe(0)
+  })
+
+  it('returns the existing intent for a repeated business key without reserving again', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 2)
+    const first = await core.reserve(input('same'))
+    const second = await core.reserve(input('same'))
+    expect(first.kind).toBe('reserved')
+    expect(second.kind).toBe('existing')
+    expect(second.kind === 'existing' ? second.intent.id : undefined)
+      .toBe(first.kind === 'reserved' ? first.intent.id : undefined)
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 1, confirmed: 0 })
+    expect(core.listIntents()).toHaveLength(1)
+  })
+})
+
+describe('dispatch and settlement', () => {
+  it('moves a confirmed action from reserved to confirmed and removes the outbox record', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 1)
+    const reserved = await core.reserve(input('confirm'))
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    const claim = await core.claim({ actionId: reserved.intent.id, owner: 'host-1', leaseMs: 1_000 })
+    const settled = await core.settle({
+      actionId: reserved.intent.id,
+      owner: 'host-1',
+      fencingToken: claim.attempt.fencingToken,
+      outcome: 'confirmed',
+      providerId: 'provider-1',
+      receipt: 'receipt-1',
+    })
+    expect(settled).toMatchObject({ state: 'confirmed', providerId: 'provider-1', receipt: 'receipt-1' })
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 1 })
+    expect(core.getOutbox(reserved.intent.id)).toBeUndefined()
+    expect(core.listAttempts(reserved.intent.id)).toEqual([
+      expect.objectContaining({ state: 'confirmed', attempt: 1 }),
+    ])
+  })
+
+  it('keeps the reservation and outbox after an unknown outcome, then releases it on reconciliation', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 1)
+    const reserved = await core.reserve(input('unknown'))
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    await core.claim({ actionId: reserved.intent.id, owner: 'host-1', leaseMs: 1_000 })
+    await core.settle({
+      actionId: reserved.intent.id,
+      owner: 'host-1',
+      fencingToken: 1,
+      outcome: 'unknown',
+      error: 'connection closed after send',
+    })
+    expect(core.getIntent(reserved.intent.id)?.state).toBe('unknown')
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 1, confirmed: 0 })
+    expect(core.getOutbox(reserved.intent.id)?.state).toBe('unknown')
+    await expect(core.claim({ actionId: reserved.intent.id, owner: 'host-2', leaseMs: 1_000 }))
+      .rejects.toThrow(/not claimable/)
+    await core.reconcile({ actionId: reserved.intent.id, outcome: 'failed', error: 'provider rejected it' })
+    expect(core.getIntent(reserved.intent.id)?.state).toBe('failed')
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 0, confirmed: 0 })
+    expect(core.getOutbox(reserved.intent.id)).toBeUndefined()
+  })
+
+  it('rejects settlement from a stale worker after a newer claim', async () => {
+    const { core, clock } = await open()
+    await core.ensureBudget('weekly', 1)
+    const reserved = await core.reserve(input('stale'))
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    const first = await core.claim({ actionId: reserved.intent.id, owner: 'worker-a', leaseMs: 100 })
+    clock.now = 1_200
+    const second = await core.claim({ actionId: reserved.intent.id, owner: 'worker-b', leaseMs: 1_000 })
+    expect(second.attempt.fencingToken).toBe(first.attempt.fencingToken + 1)
+    await expect(core.settle({
+      actionId: reserved.intent.id,
+      owner: 'worker-a',
+      fencingToken: first.attempt.fencingToken,
+      outcome: 'confirmed',
+      providerId: 'provider-1',
+    })).rejects.toThrow(/owned by a newer attempt/)
+    expect((await core.settle({
+      actionId: reserved.intent.id,
+      owner: 'worker-b',
+      fencingToken: second.attempt.fencingToken,
+      outcome: 'failed',
+      error: 'worker-b timed out',
+    })).state).toBe('failed')
+  })
+
+  it('leaves dispatch state untouched when the settlement mutation fails', async () => {
+    const { core, pool } = await open()
+    await core.ensureBudget('weekly', 1)
+    const reserved = await core.reserve(input('settle-failure'))
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    const claim = await core.claim({ actionId: reserved.intent.id, owner: 'host-1', leaseMs: 1_000 })
+    pool.failNextWrites = 1
+    await expect(core.settle({
+      actionId: reserved.intent.id,
+      owner: 'host-1',
+      fencingToken: claim.attempt.fencingToken,
+      outcome: 'confirmed',
+      providerId: 'provider-1',
+    })).rejects.toThrow('injected write failure')
+    expect(core.getIntent(reserved.intent.id)?.state).toBe('dispatched')
+    expect(core.getBudget('weekly')).toMatchObject({ reserved: 1, confirmed: 0 })
+    expect(core.getOutbox(reserved.intent.id)?.state).toBe('dispatched')
+    expect(core.listAttempts(reserved.intent.id)[0]?.state).toBe('dispatched')
+  })
+})

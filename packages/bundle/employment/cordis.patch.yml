@@ -18,6 +18,9 @@
     - id: employment-memory-store
       name: '@deepseek-ai/dsh-employment-memory/store'
 - insert:
+    - id: employment-actions-store
+      name: '@deepseek-ai/dsh-employment-actions'
+- insert:
     - id: employment-interview-store
       name: '@deepseek-ai/dsh-employment-interview/store'
 - insert:

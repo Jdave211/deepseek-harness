@@ -150,13 +150,33 @@
       ],
       "status": "snapshot_foundation",
       "evidence": "snapshots/session/employment-memory (authored headless replay); broader suites remain pending"
+    },
+    {
+      "component": "actions",
+      "diagram_nodes": [
+        "policy",
+        "verify",
+        "events",
+        "review"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-actions/src/core.ts",
+        "packages/storage/storage-domain/src/domain.ts",
+        "packages/storage/storage-sqlite/src/unit.ts",
+        "packages/storage/storage-json/src/single-unit.ts"
+      ],
+      "phases": [
+        2
+      ],
+      "status": "core_implemented",
+      "evidence": "packages/experimental/employment-actions/tests/actions.spec.ts, packages/storage/storage-domain/tests/mutation.spec.ts"
     }
   ],
   "baseline_checks": {
-    "test_files": 12,
-    "tests_passed": 54,
+    "test_files": 19,
+    "tests_passed": 211,
     "snapshot_replays": 1,
     "live_providers_tested": false,
-    "build_run": true
+    "build_run": false
   }
 }

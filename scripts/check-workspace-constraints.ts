@@ -721,6 +721,7 @@ const PRIVATE_DEPLOYMENT_DEPENDENCIES: ReadonlyMap<string, ReadonlySet<string>> 
   ])],
   ['packages/bundle/employment', new Set([
     '@deepseek-ai/dsh-client-ui-connectors',
+    '@deepseek-ai/dsh-employment-actions',
     '@deepseek-ai/dsh-employment-apply',
     '@deepseek-ai/dsh-employment-automation',
     '@deepseek-ai/dsh-employment-apply-protected',

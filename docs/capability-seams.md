@@ -7,6 +7,8 @@ A service can be a core spine service, a swappable capability seam, a bundle/com
 
 ```mermaid
 flowchart LR
+  pkg_employment_actions["employment-actions"]
+  svc_employmentActions["ctx.employmentActions<br/>Employment action state"]
   pkg_employment_automation["employment-automation"]
   svc_applyPolicy["ctx.applyPolicy<br/>Apply automation policy"]
   pkg_employment_apply["employment-apply"]
@@ -442,6 +444,7 @@ flowchart LR
   pkg_deepseek_auth --> svc_deepseekAuth
   pkg_deepseek_chat_import --> svc_deepseekChatImport
   pkg_deepseek_llm_api_extensions --> svc_deepseekLlmApiExtensions
+  pkg_employment_actions --> svc_employmentActions
   pkg_employment_automation --> svc_applyPolicy
   pkg_environment --> svc_environments
   pkg_environment_local --> svc_environments
@@ -787,6 +790,7 @@ flowchart LR
 
 | ctx key | Role | Owner | Implementations | Direct consumers | Companion plugins | Note |
 | --- | --- | --- | --- | --- | --- | --- |
+| `ctx.employmentActions` | `service` | [`employment-actions`](../packages/experimental/employment-actions) | - | - | - | Owns atomic reservations, budgets, attempts, leases, outbox records and reconciliation for Employment actions. |
 | `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | Publishes the live autonomy and run-limit settings that Apply tools enforce at write time; the automation plugin owns the scheduled run. |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | Retrieves and persists validated configuration by default on Desktop; consumers own the resulting product behavior. |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | Owns QR invitations, approved pairing requests, Remote browser credentials and the anonymous login document; its Client provides approval controls and an independent Token-link shortcut. |

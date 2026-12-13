@@ -55,6 +55,34 @@ function mutateUnit(unit: KvUnit, operation: 'putRecord' | 'deleteRecords'): Pro
 }
 
 describe('sqlite backend specifics', () => {
+  it('applies a conditional mutation atomically and rejects a stale condition', async () => {
+    const backend = backendAt(':memory:')
+    const unit = await backend.kv.open(DESCRIPTOR)
+    await unit.putRecord('records', 'budget', { used: 0 })
+    const applied = await unit.applyMutation?.({
+      conditions: [{ table: 'records', key: 'budget', value: { used: 0 } }],
+      writes: [
+        { table: 'records', key: 'budget', value: { used: 1 } },
+        { table: 'records', key: 'reservation', value: { id: 'first' } },
+      ],
+    })
+    expect(applied).toBe(true)
+    expect((await unit.loadAll()).tables['records']).toEqual({
+      budget: { used: 1 },
+      reservation: { id: 'first' },
+    })
+    const stale = await unit.applyMutation?.({
+      conditions: [{ table: 'records', key: 'budget', value: { used: 0 } }],
+      writes: [{ table: 'records', key: 'reservation', value: { id: 'second' } }],
+    })
+    expect(stale).toBe(false)
+    expect((await unit.loadAll()).tables['records']).toEqual({
+      budget: { used: 1 },
+      reservation: { id: 'first' },
+    })
+    await backend.close()
+  })
+
   it('opens an in-memory database', async () => {
     const backend = backendAt(':memory:')
     const unit = await backend.kv.open(DESCRIPTOR)

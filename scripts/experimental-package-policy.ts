@@ -6,6 +6,7 @@
  * experimental name only through this map.
  */
 export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
+  'packages/experimental/employment-actions': '@deepseek-ai/dsh-employment-actions',
   'packages/experimental/employment-apply': '@deepseek-ai/dsh-employment-apply',
   'packages/experimental/employment-automation': '@deepseek-ai/dsh-employment-automation',
   'packages/experimental/employment-apply-protected': '@deepseek-ai/dsh-employment-apply-protected',
@@ -142,6 +143,7 @@ export function experimentalPackageRecordNamespace(name: string): string | undef
 
 /** Experimental packages excluded from public releases and npm baselines. */
 export const PRIVATE_EXPERIMENTAL_PACKAGE_DIRECTORIES: readonly string[] = [
+  'packages/experimental/employment-actions',
   'packages/experimental/employment-apply',
   'packages/experimental/employment-automation',
   'packages/experimental/employment-apply-protected',

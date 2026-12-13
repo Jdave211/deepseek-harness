@@ -6640,6 +6640,7 @@ export interface Config {
 | `@deepseek-ai/dsh-deepseek-auth` | — | [`packages/account/deepseek-auth/src/index.ts`](../packages/account/deepseek-auth/src/index.ts) |
 | `@deepseek-ai/dsh-deepseek-llm-api-extensions` | — | [`packages/llm/deepseek-llm-api-extensions/src/index.ts`](../packages/llm/deepseek-llm-api-extensions/src/index.ts) |
 | `@deepseek-ai/dsh-deliverable-file-references` | `systemPrompt` | [`packages/deliverables/deliverable-file-references/src/index.ts`](../packages/deliverables/deliverable-file-references/src/index.ts) |
+| `@deepseek-ai/dsh-employment-actions` | `storageDomain` | [`packages/experimental/employment-actions/src/index.ts`](../packages/experimental/employment-actions/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply` | `tools` · `applyStore` | [`packages/experimental/employment-apply/src/index.ts`](../packages/experimental/employment-apply/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply-protected` | `tools` | [`packages/experimental/employment-apply-protected/src/index.ts`](../packages/experimental/employment-apply-protected/src/index.ts) |
 | `@deepseek-ai/dsh-employment-interview` | `tools` · `interviewStore` · `memoryStore` | [`packages/experimental/employment-interview/src/index.ts`](../packages/experimental/employment-interview/src/index.ts) |

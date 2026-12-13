@@ -8,7 +8,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | --- | --- | --- |
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
-| 2 — durable actions, grants and recovery | Not started | — |
+| 2 — durable actions, grants and recovery | Started: atomic storage mutation and action state core | None; no Main dispatch or task controller yet |
 | 3 — one complete Apply workflow | Not started | — |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
@@ -70,6 +70,32 @@ Checks: `packages/experimental/employment-memory/tests/memory.spec.ts` and `test
 
 Not verified: UI evidence review, contexts built by a real model request, and mixed-record atomic writes.
 
+## Phase 2 — durable actions, grants and recovery
+
+Diagram: `policy`, `verify`, `events`, `review`.
+
+Implemented:
+
+- The storage contract now has `KvUnit.applyMutation`: exact-value conditions and multi-record puts/deletes applied in one atomic step. SQLite uses `BEGIN IMMEDIATE`; the JSON single-document layout publishes one document with rollback on failure; the JSON per-record layout omits the method, and the domain rejects it with `unsupported-mutation` instead of applying partial writes.
+- `Domain.applyMutation` queues on the domain write chain, applies memory changes and emits events only after the backend resolves durability. A failed backend write leaves the readable state unchanged.
+- Added `packages/experimental/employment-actions` with durable intents, attempts, budgets, outbox and idempotency records.
+- `reserve` writes the intent, budget reservation, outbox record and business idempotency key in one conditional mutation. Competing reservations cannot exceed the cap; a repeated key returns the existing intent.
+- `claim` assigns a lease and monotonic fencing token. An expired lease can be reclaimed; settlement from the older worker is refused.
+- `settle` records confirmed, failed or unknown. Confirmed/failed release the reservation and remove the outbox; unknown keeps both and blocks a new claim.
+- `reconcile` resolves an unknown action into confirmed or failed with provider evidence. Confirmed outcomes require a provider identity or receipt.
+- The Employment composition mounts `employment-actions-store` once at composition level.
+
+Acceptance evidence:
+
+- Two competing reservations for a cap of one: exactly one succeeds; the budget, intent and outbox counts stay at one.
+- An injected backend failure during reservation leaves no intent, budget reservation, outbox record or idempotency key.
+- An injected backend failure during settlement leaves the intent dispatched, the budget reserved and the attempt/outbox unchanged.
+- A duplicate idempotency key returns the existing action without a second reservation.
+- A stale worker cannot settle after a newer claim; the newer attempt can settle.
+- Unknown outcomes retain the reservation and outbox; reconciliation releases them.
+
+Not implemented yet: browser/Main dispatch join, grant revocation immediately before dispatch, the task controller with checkpoints and machine-sleep recovery, action tools, and the full Apply workflow.
+
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
 Diagram: `selector`, `provided`, `import`, `interview-context`, `interview-policy`.
@@ -91,6 +117,10 @@ Not verified: a rendered context drawer, practice/rubric persistence, and episod
 
 ```sh
 corepack pnpm exec vitest run \
+  packages/storage/storage-domain/tests \
+  packages/storage/storage-json/tests \
+  packages/storage/storage-sqlite/tests \
+  packages/experimental/employment-actions/tests \
   packages/experimental/employment-apply/tests/apply-core.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
@@ -107,21 +137,22 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 12 files, 54 tests passed, plus the keyless `employment-memory` recorded-session replay. Passing: `pnpm run typecheck`, `pnpm run build:artifacts`, `pnpm run build:check`, `pnpm run verify-config-catalog`, `pnpm run verify-cordis-catalog`, `pnpm run verify-doc-graphs`, `pnpm run verify-plugin-packages`, `pnpm run verify-tsconfig-paths`, `verify-concrete-terms`, and targeted `oxlint` on the changed packages.
+Result: 19 files, 211 tests passed across the storage, action and Employment suites, plus the keyless `employment-memory` recorded-session replay. Passing: `tsc -b tsconfig.host.json`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-plugin-packages`, `verify-tsconfig-paths`, package README checks, `verify-concrete-terms`, and targeted `oxlint`.
 
-Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest, and `pnpm run test:docs` fails markdown wrap on concurrent settings-controller/settings-models files. A concurrent worktree change set also modifies `packages/client/ui-settings-*`, `packages/api/settings-controller`, `apps/desktop` and `apps/web/tsconfig.json`; those files were left untouched.
+Current failures outside this slice: `pnpm run constraints` rejects the concurrent `packages/client/ui-settings-models` manifest; `pnpm run test:docs` fails markdown wrap on concurrent settings files; `pnpm run typecheck`, `build:artifacts` and therefore `build:check` stop in the client face on concurrent `liveshare`/`credentials` endpoint-classification changes. The host aggregate passes. Those files were left untouched.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
 ## Remaining work and resume point
 
-Next actionable step: Phase 2 — add `employment-actions` with durable intents, budgets, dispatch and reconciliation, then connect one Apply workflow (Phase 3) through the existing broker and vault.
+Next actionable step: finish Phase 2 by joining the Host action ID to Electron Main dispatch, adding grant/revocation checks immediately before dispatch, and implementing the task controller with checkpoints, leases and recovery. Then connect one Apply workflow (Phase 3) through the existing broker and vault.
 
 Known limitations recorded now:
 
-- Fact supersession is two writes; a crash between them can leave two apparently current versions, resolved by highest version. Concurrent writers are serialized in one Host process, but a second process writing the same domain is unsupported. The action phase's atomic conditional mutation is still required.
-- Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes.
-- Identity, quotas, browser ownership and the dispatch journal remain as the plan described; Phase 2 owns them.
+- Fact supersession is two writes; a crash between them can leave two apparently current versions, resolved by highest version. Concurrent writers are serialized in one Host process, but a second process writing the same domain is unsupported. Atomic conditional mutation now covers mixed action records; it does not make fact supersession a single transaction.
+- Action leases and reconciliation are implemented in the Host domain, but Electron Main does not yet recheck grant revocation immediately before dispatch, and no task controller resumes or blocks work after restart.
+- Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes; `employment-actions` adds the action-level binding but no consumer enforces it yet.
+- Identity, browser ownership and the native dispatch journal remain as the plan described; the action store owns reservations and leases, but the browser/Main join and task controller are still pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
 - One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.
 - No live provider, portal, connected mailbox, spend, or external action was exercised.

@@ -183,6 +183,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/client/ui-dockkit': { kind: 'none', reason: 'Browser-side docking layout engine and components; registers nothing model-facing.' },
   'packages/client/ui-sidebar-right': { kind: 'none', reason: 'Browser-side UI plugin layer; registers nothing model-facing.' },
   'packages/client/ui-sidebar': { kind: 'none', reason: 'Browser-side UI plugin layer; registers nothing model-facing.' },
+  'packages/experimental/employment-actions': { kind: 'indirect', reason: 'The Host action service supplies durable state to task controllers and dispatch consumers; it registers no model-facing tool.' },
   'packages/connector/employment-mcp': { kind: 'indirect', reason: 'Registers provider-owned tool namespaces and account guidance.' },
   'packages/connector/agentmail': { kind: 'indirect', reason: 'The MCP client owns connected tools and shared connector guidance.' },
   'packages/connector/gmail': { kind: 'indirect', reason: 'The MCP client owns connected tools and shared connector guidance.' },

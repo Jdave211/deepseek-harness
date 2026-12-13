@@ -108,6 +108,13 @@ const GROUP_ORDER = [
 
 const SERVICE_ROLES: ServiceRole[] = [
   {
+    key: 'employmentActions',
+    pkg: 'employment-actions',
+    title: 'Employment action state',
+    mode: 'service',
+    note: 'Owns atomic reservations, budgets, attempts, leases, outbox records and reconciliation for Employment actions.',
+  },
+  {
     key: 'applyPolicy',
     pkg: 'employment-automation',
     title: 'Apply automation policy',

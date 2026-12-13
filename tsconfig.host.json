@@ -343,6 +343,7 @@
     "scripts/client-bundle-purity.spec.ts"
   ],
   "references": [
+    { "path": "./packages/experimental/employment-actions" },
     { "path": "./packages/experimental/employment-resume" },
     { "path": "./packages/experimental/employment-apply-protected" },
     { "path": "./packages/experimental/employment-memory" },

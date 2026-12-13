@@ -65,6 +65,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   'connection.authentication': 'web-server.md',
   pluginManager: 'boot.md',
   applyPolicy: 'tools.md',
+  employmentActions: 'tools.md',
   actionCards: 'boot.md',
   pluginRecommendations: 'boot.md',
   pluginMarket: 'boot.md',

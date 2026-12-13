@@ -592,6 +592,7 @@
       "@deepseek-ai/dsh-deque": ["./packages/util/deque/src"],
       "@deepseek-ai/dsh-dingtalk": ["./packages/connector/dingtalk/src"],
       "@deepseek-ai/dsh-employment": ["./packages/bundle/employment/src"],
+      "@deepseek-ai/dsh-employment-actions": ["./packages/experimental/employment-actions/src"],
       "@deepseek-ai/dsh-employment-apply": ["./packages/experimental/employment-apply/src"],
       "@deepseek-ai/dsh-employment-apply-protected": ["./packages/experimental/employment-apply-protected/src"],
       "@deepseek-ai/dsh-employment-automation": ["./packages/experimental/employment-automation/src"],
