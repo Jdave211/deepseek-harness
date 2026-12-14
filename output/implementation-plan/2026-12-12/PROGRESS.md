@@ -75,6 +75,14 @@ Checks: `packages/experimental/employment-memory/tests/memory.spec.ts` and `test
 
 Not verified: UI evidence review, contexts built by a real model request, and mixed-record atomic writes.
 
+## Memory intake loop (Apply profile gap closure)
+
+- `memory_fact` now supports `record_answer`: it verifies a prior `ask_user_question` call ID in the session log and a verbatim quote from the logged answer, then stores the fact as confirmed with user source/evidence.
+- `record_document` stores a fact quoted from a user-supplied resume or artifact as confirmed with primary source evidence.
+- Model proposals remain unconfirmed/model-derived and stay out of default context.
+- The scheduled Apply prompt now starts with `memory_context`, asks the smallest set of gap questions, records answers/documents, and blocks instead of inventing facts when a resume is missing.
+- Tests: `packages/experimental/employment-memory/tests/tools.spec.ts` covers verified answer intake, fabricated-quote refusal, document intake, and both facts appearing in the next context manifest.
+
 ## Phase 2 — durable actions, grants and recovery
 
 Diagram: `policy`, `verify`, `events`, `review`.
@@ -282,7 +290,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replays: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory`, `-t employment-apply` and `-t employment-outbound` (pinned scenarios with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 29 files, 276 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` is stale only for the concurrent uncommitted `employment-interview` Config; its regenerated diff was left unstaged. The keyless `employment-memory`, `employment-apply` and `employment-outbound` replays pass. `pnpm run constraints` now includes the Outbound allowlist entry and still rejects only the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
+Result: 29 files, 277 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` is stale only for the concurrent uncommitted `employment-interview` Config; its regenerated diff was left unstaged. The keyless `employment-memory`, `employment-apply` and `employment-outbound` replays pass. `pnpm run constraints` now includes the Outbound allowlist entry and still rejects only the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 

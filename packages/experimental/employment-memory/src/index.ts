@@ -56,7 +56,7 @@ function json(value: unknown): JsonValue {
 
 /** Operations on candidate facts. */
 const factOperation = z.object({
-  op: z.enum(['search', 'get', 'history', 'propose']),
+  op: z.enum(['search', 'get', 'history', 'propose', 'record_answer', 'record_document']),
   id: z.string().min(1).optional(),
   version: z.number().int().positive().optional(),
   text: z.string().min(1).optional(),
@@ -73,6 +73,9 @@ const factOperation = z.object({
     sha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
     observedAt: z.number().int().nonnegative().optional(),
   }).strict()).max(20).optional(),
+  callId: z.string().min(1).optional(),
+  sourceId: z.string().min(1).optional(),
+  quote: z.string().min(1).max(4_000).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 }).strict().superRefine((value, ctx) => {
   if ((value.op === 'get' || value.op === 'history') && value.id === undefined) {
@@ -80,6 +83,14 @@ const factOperation = z.object({
   }
   if (value.op === 'propose' && (value.key === undefined || value.statement === undefined || value.category === undefined)) {
     ctx.addIssue({ code: 'custom', message: 'propose requires category, key and statement' })
+  }
+  if (value.op === 'record_answer' && (value.callId === undefined || value.quote === undefined
+    || value.key === undefined || value.statement === undefined || value.category === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'record_answer requires callId, quote, category, key and statement' })
+  }
+  if (value.op === 'record_document' && (value.sourceId === undefined || value.quote === undefined
+    || value.key === undefined || value.statement === undefined || value.category === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'record_document requires sourceId, quote, category, key and statement' })
   }
 })
 
@@ -167,11 +178,11 @@ export function apply(ctx: Context, config: Config): void {
     name: MEMORY_TOOL_NAMES.fact,
     environment: 'independent',
     timeoutMs: 15_000,
-    description: 'Search, read or propose candidate facts. `search` matches key and statement text, optionally within an employer or role. `get` returns one current fact; `history` returns every version, including superseded ones. `propose` records a new unconfirmed, model-derived fact, or appends a version to an existing unconfirmed fact; a confirmed fact can only change through the user or an evidence review. Corrections append a version and mark the earlier one superseded, so a submission that used an earlier version stays reproducible. Do not store passwords, payment data or government identifiers.',
+    description: 'Search, read, propose or record confirmed candidate facts. `search` matches key and statement text, optionally within an employer or role. `get` returns one current fact; `history` returns every version, including superseded ones. `propose` records a new unconfirmed, model-derived fact. `record_answer` stores a user-confirmed fact with a verbatim quote from an earlier `ask_user_question` answer in this session; the callId and quote must match that logged answer. `record_document` stores a fact quoted from a user-supplied document (resume or artifact sourceId). Corrections append a version and mark the earlier one superseded, so a submission that used an earlier version stays reproducible. Do not store passwords, payment data or government identifiers.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
-          op: { type: 'string', required: true, enum: ['search', 'get', 'history', 'propose'] },
+          op: { type: 'string', required: true, enum: ['search', 'get', 'history', 'propose', 'record_answer', 'record_document'] },
           id: { type: 'string', description: 'get/history/propose: fact identity. Omit on propose to derive it from key and scope.' },
           version: { type: 'number', description: 'get: exact version; omit for the current one.' },
           text: { type: 'string', description: 'search: terms matched against key and statement.' },
@@ -181,7 +192,10 @@ export function apply(ctx: Context, config: Config): void {
           roleId: { type: 'string', description: 'search/propose: exact role scope.' },
           key: { type: 'string', description: 'propose: stable machine key.' },
           statement: { type: 'string', description: 'propose: self-contained statement.' },
-          confidentiality: { type: 'string', enum: ['standard', 'private'], description: 'propose: private facts stay out of Interview imports.' },
+          confidentiality: { type: 'string', enum: ['standard', 'private'], description: 'propose/record_answer/record_document: private facts stay out of Interview imports.' },
+          callId: { type: 'string', description: 'record_answer: callId of the earlier ask_user_question tool call.' },
+          sourceId: { type: 'string', description: 'record_document: resume or artifact source identity.' },
+          quote: { type: 'string', description: 'record_answer/record_document: verbatim user answer or document excerpt.' },
           evidence: { type: 'array', description: 'propose: supporting source identities and optional quotes.', items: { type: 'object', additionalProperties: false, properties: {
             sourceId: { type: 'string' }, quote: { type: 'string' }, sha256: { type: 'string' }, observedAt: { type: 'number' },
           } } },
@@ -190,7 +204,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    async execute(args) {
+    async execute(args, exec) {
       const { operation: request } = z.object({ operation: factOperation }).parse(args)
       const candidateId = await core.ensureCandidate()
       switch (request.op) {
@@ -214,6 +228,50 @@ export function apply(ctx: Context, config: Config): void {
         case 'history': {
           const versions = core.factHistory(brandString<FactId>(request.id ?? ''))
           return { result: json({ versions }) }
+        }
+        case 'record_answer': {
+          const callId = request.callId ?? ''
+          const quote = request.quote ?? ''
+          if (exec.agent === undefined) throw new Error('record_answer requires a Session with a logged user answer')
+          const events = await exec.agent.session.readEvents()
+          const asked = events.some(event => event.type === 'tool/call'
+            && event.data.name === 'ask_user_question' && event.data.callId === callId)
+          if (!asked) throw new Error('record_answer requires a prior ask_user_question callId in this session')
+          const answered = events.some((event) => {
+            if (event.type !== 'tool/result' || event.data.message.toolCallId !== callId) return false
+            return event.data.message.content.some(block => block.type === 'text' && block.text.includes(quote))
+          })
+          if (!answered) throw new Error('record_answer quote must appear in the logged user answer')
+          const { fact } = await core.recordFact({
+            ...request.id === undefined ? {} : { id: brandString<FactId>(request.id) },
+            category: request.category ?? 'other',
+            key: request.key ?? '',
+            statement: request.statement ?? '',
+            status: 'confirmed',
+            source: { kind: 'user', reference: `ask_user_question:${callId}`, quality: 'user_confirmed' },
+            ...request.companyId === undefined ? {} : { companyId: brandString<CompanyId>(request.companyId) },
+            ...request.roleId === undefined ? {} : { roleId: brandString<RoleId>(request.roleId) },
+            ...request.confidentiality === undefined ? {} : { confidentiality: request.confidentiality },
+            evidence: [{ sourceId: callId, quote, observedAt: Date.now() }],
+          })
+          return { result: json({ fact, note: 'Recorded from a logged user answer as confirmed.' }) }
+        }
+        case 'record_document': {
+          const sourceId = request.sourceId ?? ''
+          const quote = request.quote ?? ''
+          const { fact } = await core.recordFact({
+            ...request.id === undefined ? {} : { id: brandString<FactId>(request.id) },
+            category: request.category ?? 'other',
+            key: request.key ?? '',
+            statement: request.statement ?? '',
+            status: 'confirmed',
+            source: { kind: 'resume', reference: sourceId, quality: 'primary' },
+            ...request.companyId === undefined ? {} : { companyId: brandString<CompanyId>(request.companyId) },
+            ...request.roleId === undefined ? {} : { roleId: brandString<RoleId>(request.roleId) },
+            ...request.confidentiality === undefined ? {} : { confidentiality: request.confidentiality },
+            evidence: [{ sourceId, quote, observedAt: Date.now() }],
+          })
+          return { result: json({ fact, note: 'Recorded from a user-supplied document excerpt as confirmed.' }) }
         }
         case 'propose': {
           const { fact } = await core.recordFact({

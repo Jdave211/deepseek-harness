@@ -18,7 +18,7 @@ import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-
 import { expect, it, onTestFinished } from 'vitest'
 
 /** Boot the real store and tools over an in-memory medium. */
-async function harness() {
+async function harness(events: readonly unknown[] = []) {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   await ctx.plugin(PersistedSessionData)
@@ -32,7 +32,7 @@ async function harness() {
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
   await ctx.plugin(MemoryStore)
-  const agent = {} as Agent
+  const agent = { session: { id: 'memory-test-session', readEvents: async () => events } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
     const scoped = createScope(inner, agent).ctx
     await scoped.plugin(MemoryTools, { maxContextFacts: 8, maxJdChars: 40, maxSearchResults: 8 })
@@ -97,4 +97,35 @@ it('rejects a proposal that races with a confirmation of the same fact', async (
     statement: 'Rust since 2021.',
   })
   expect(core.factHistory(confirmed.fact.id)).toHaveLength(2)
+})
+
+
+it('records user answers and document quotes as confirmed facts and rejects fabricated quotes', async () => {
+  const events = [
+    { type: 'tool/call', data: { callId: 'question-1', name: 'ask_user_question', arguments: '{}' } },
+    { type: 'tool/result', data: { message: { role: 'tool', toolCallId: 'question-1',
+      content: [{ type: 'text', text: JSON.stringify({ answers: [{ id: 'location', answer: 'Willing to relocate to Canada.' }] }) }] } } },
+  ]
+  const { ctx, agent } = await harness(events)
+  const answer = await dispatch(ctx, agent, 'memory_fact', {
+    op: 'record_answer', callId: 'question-1', quote: 'Willing to relocate to Canada.',
+    category: 'preference', key: 'preference.location', statement: 'Willing to relocate to Canada.',
+  }, 'record-answer')
+  expect(answer).toMatchObject({ isError: false })
+  const fabricated = await dispatch(ctx, agent, 'memory_fact', {
+    op: 'record_answer', callId: 'question-1', quote: 'Willing to relocate to Mars.',
+    category: 'preference', key: 'preference.location', statement: 'Willing to relocate to Mars.',
+  }, 'record-answer-fabricated')
+  expect(fabricated).toMatchObject({ isError: true })
+  const document = await dispatch(ctx, agent, 'memory_fact', {
+    op: 'record_document', sourceId: 'resume-sha', quote: 'Built Python pipelines processing 10,000 records each day.',
+    category: 'experience', key: 'experience.python', statement: 'Built Python pipelines processing 10,000 records each day.',
+  }, 'record-document')
+  expect(document).toMatchObject({ isError: false })
+  const context = await dispatch(ctx, agent, 'memory_context', { task: 'apply' }, 'record-context')
+  const envelope = context.value as { result?: { manifest?: { facts?: { key: string; status: string }[] } } }
+  expect(envelope.result?.manifest?.facts).toEqual(expect.arrayContaining([
+    expect.objectContaining({ key: 'preference.location', status: 'confirmed' }),
+    expect.objectContaining({ key: 'experience.python', status: 'confirmed' }),
+  ]))
 })

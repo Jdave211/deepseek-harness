@@ -289,7 +289,7 @@
     },
     {
       "name": "memory_fact",
-      "description": "Search, read or propose candidate facts. `search` matches key and statement text, optionally within an employer or role. `get` returns one current fact; `history` returns every version, including superseded ones. `propose` records a new unconfirmed, model-derived fact, or appends a version to an existing unconfirmed fact; a confirmed fact can only change through the user or an evidence review. Corrections append a version and mark the earlier one superseded, so a submission that used an earlier version stays reproducible. Do not store passwords, payment data or government identifiers.",
+      "description": "Search, read, propose or record confirmed candidate facts. `search` matches key and statement text, optionally within an employer or role. `get` returns one current fact; `history` returns every version, including superseded ones. `propose` records a new unconfirmed, model-derived fact. `record_answer` stores a user-confirmed fact with a verbatim quote from an earlier `ask_user_question` answer in this session; the callId and quote must match that logged answer. `record_document` stores a fact quoted from a user-supplied document (resume or artifact sourceId). Corrections append a version and mark the earlier one superseded, so a submission that used an earlier version stays reproducible. Do not store passwords, payment data or government identifiers.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -303,7 +303,9 @@
                   "search",
                   "get",
                   "history",
-                  "propose"
+                  "propose",
+                  "record_answer",
+                  "record_document"
                 ]
               },
               "id": {
@@ -360,11 +362,23 @@
               },
               "confidentiality": {
                 "type": "string",
-                "description": "propose: private facts stay out of Interview imports.",
+                "description": "propose/record_answer/record_document: private facts stay out of Interview imports.",
                 "enum": [
                   "standard",
                   "private"
                 ]
+              },
+              "callId": {
+                "type": "string",
+                "description": "record_answer: callId of the earlier ask_user_question tool call."
+              },
+              "sourceId": {
+                "type": "string",
+                "description": "record_document: resume or artifact source identity."
+              },
+              "quote": {
+                "type": "string",
+                "description": "record_answer/record_document: verbatim user answer or document excerpt."
               },
               "evidence": {
                 "type": "array",
