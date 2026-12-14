@@ -1,6 +1,7 @@
 /** Interview capture, the Interviewing practice room and the saved-recording library. @module */
 import type { Context } from '@deepseek-ai/cordis'
 import speechRemote from '@deepseek-ai/dsh-experimental-api-speech-to-text/remote'
+import interviewRemote from '@deepseek-ai/dsh-employment-interview/remote'
 import type {} from '@deepseek-ai/dsh-experimental-api-speech-to-text/remote'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -9,8 +10,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type { InterviewDesktopBridge } from '../types.ts'
-import { InterviewController, type InterviewSpeech, type StartPractice } from './controller.ts'
+import type { InterviewContextView, InterviewDesktopBridge } from '../types.ts'
+import { InterviewController, type InterviewContextSource, type InterviewSpeech, type StartPractice } from './controller.ts'
 import { InterviewStudio } from './InterviewStudio.tsx'
 import { InterviewRecorder } from './InterviewRecorder.tsx'
 import { InterviewLibrary } from './InterviewLibrary.tsx'
@@ -36,6 +37,18 @@ export const inject = ['slots', 'locale', 'remote', 'uiConversation', 'sessions'
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const bridge = (globalThis as { dshDesktop?: { interview?: InterviewDesktopBridge } }).dshDesktop?.interview
   const disposeRemote = await ctx.remote.$mount(speechRemote)
+  const disposeInterviewRemote = await ctx.remote.$mount(interviewRemote)
+  const interviewRemoteNamespace = ctx.get('remote.interview') as {
+    context(): Promise<{ readonly ok: true; readonly value: InterviewContextView } | { readonly ok: false; readonly error: Error }>
+  } | undefined
+  if (interviewRemoteNamespace === undefined) throw new Error('employment-interview: context remote is unavailable')
+  const contextSource: InterviewContextSource = {
+    context: async () => {
+      const result = await interviewRemoteNamespace.context()
+      if (!result.ok) throw result.error
+      return result.value
+    },
+  }
   const speech: InterviewSpeech = {
     catalog: async () => {
       const result = await ctx.remote.speech.catalog()
@@ -55,7 +68,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const startPractice: StartPractice = (prompt) => {
     ctx.get('uiWorkspace')?.startSession(undefined, { agentPreset: 'interviewing', prompt, whenDraftExists: 'append' })
   }
-  const controller = new InterviewController(bridge, speech, startPractice)
+  const controller = new InterviewController(bridge, speech, startPractice, contextSource)
   ctx.effect(() => ctx.locale.register('employment.interview', { en, zh }), 'employment.interview: copy')
   ctx.effect(() => () => { controller.dispose() }, 'employment.interview: capture')
   const injectFace = () => ({ controller, hooks: { interview: controller.state } })
@@ -106,6 +119,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   selectStudio()
   return async () => {
     controller.dispose()
+    await disposeInterviewRemote()
     await disposeRemote()
   }
 }

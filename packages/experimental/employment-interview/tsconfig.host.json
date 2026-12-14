@@ -6,6 +6,7 @@
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
   "files": [
+    "src/episodes.ts",
     "src/index.ts",
     "src/practice.ts",
     "src/store/core.ts",
@@ -20,6 +21,9 @@
     { "path": "../../storage/storage-domain" },
     { "path": "../../util/brand" },
     { "path": "../../util/values" },
-    { "path": "../employment-memory" }
+    { "path": "../employment-memory" },
+    { "path": "../employment-apply/tsconfig.host.json" },
+    { "path": "../employment-outbound" },
+    { "path": "../../typert/protocol" }
   ]
 }

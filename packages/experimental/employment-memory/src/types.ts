@@ -306,7 +306,7 @@ export interface SelectedFact {
 }
 
 /** Source kinds Interview may import from main memory. */
-export type ImportSourceKind = 'fact' | 'role' | 'company'
+export type ImportSourceKind = 'fact' | 'role' | 'company' | 'resume' | 'correspondence'
 
 /** Immutable fact snapshot admitted to Interview. */
 export interface ImportedFact {
@@ -366,5 +366,63 @@ export interface ImportedCompany {
   readonly name: string
 }
 
+/** Immutable submitted-resume snapshot admitted to Interview. */
+export interface ImportedResume {
+  /** Snapshot discriminator. */
+  readonly kind: 'resume'
+  /** Resume artifact identity. */
+  readonly artifactId: ArtifactId
+  /** Snapshot revision. */
+  readonly revision: number
+  /** Exact role the resume was submitted for, when known. */
+  readonly roleId?: RoleId | undefined
+  /** Employer the resume was submitted to, when known. */
+  readonly companyId?: CompanyId | undefined
+  /** Hash of the submitted resume bytes. */
+  readonly sha256?: string | undefined
+  /** Source path or storage reference. */
+  readonly reference?: string | undefined
+  /** Human-readable label for the resume version. */
+  readonly label?: string | undefined
+  /** Candidate fact versions the resume relied on. */
+  readonly factRevisions: readonly { readonly factId: FactId; readonly version: number }[]
+  /** When the resume version was recorded. */
+  readonly createdAt: number
+}
+
+/** One selected sent message and its latest reply snapshot. */
+export interface ImportedCorrespondence {
+  /** Snapshot discriminator. */
+  readonly kind: 'correspondence'
+  /** Outbound message identity. */
+  readonly messageId: string
+  /** Snapshot revision. */
+  readonly revision: number
+  /** Thread identity when the message belongs to a thread. */
+  readonly threadId?: string | undefined
+  /** Recipient display name. */
+  readonly contactName: string
+  /** Recipient email address. */
+  readonly contactAddress: string
+  /** Employer scope, when the message names one. */
+  readonly companyId?: CompanyId | undefined
+  /** Exact role scope, when the message names one. */
+  readonly roleId?: RoleId | undefined
+  /** Message subject. */
+  readonly subject: string
+  /** Message body. */
+  readonly body: string
+  /** When the message was sent. */
+  readonly sentAt: number
+  /** Provider message identity, when available. */
+  readonly providerMessageId?: string | undefined
+  /** Provider thread identity, when available. */
+  readonly providerThreadId?: string | undefined
+  /** Latest provider reply text on the thread at import time. */
+  readonly replyText?: string | undefined
+  /** Latest provider reply time on the thread at import time. */
+  readonly replyAt?: number | undefined
+}
+
 /** Any source snapshot Interview may import. */
-export type ImportedContent = ImportedFact | ImportedRole | ImportedCompany
+export type ImportedContent = ImportedFact | ImportedRole | ImportedCompany | ImportedResume | ImportedCorrespondence

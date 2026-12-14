@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { InterviewController, InterviewState } from './controller.ts'
 import { useNoPartition } from './partition-fallback.ts'
+import { ContextDrawer } from './ContextDrawer.tsx'
 import { RecordingLibrary } from './RecordingLibrary.tsx'
 import { needsPreparation, speechLabel } from './readiness.ts'
 import css from './Interview.module.css'
@@ -37,6 +38,7 @@ export function PracticeSidebar({ controller, useInterview, useSessionPartition,
       ? <Button onClick={() => { void controller.prepareSpeech() }}>{t('prepare')}</Button>
       : null}
     <p className={css.practiceHint}>{t('recordStatus')}</p>
+    <ContextDrawer context={state.context} failed={state.contextFailure} t={t} />
     <RecordingLibrary recordings={state.recordings} controller={controller} t={t} transcribing={state.transcribing} />
     {state.failure === 'transcribe' ? <p role="alert">{t('transcriptFailed')}</p> : null}
   </div>

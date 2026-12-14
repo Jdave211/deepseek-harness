@@ -279,7 +279,7 @@ export class OutboundCore {
         .find(candidate => candidate.providerThreadId === providerThreadId)
       if (thread === undefined) return undefined
       const updated: OutboundThread = { ...thread, lastMessageAt: at, lastReplyAt: at,
-        ...text === undefined ? {} : { lastReplyText: text }, updatedAt: Date.now() }
+        ...text === undefined ? {} : { lastReplyText: text }, updatedAt: Math.max(Date.now(), thread.updatedAt + 1) }
       await this.domain.table('threads').put(thread.id, updated)
       return updated
     })

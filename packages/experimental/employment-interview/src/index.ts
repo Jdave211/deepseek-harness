@@ -70,7 +70,7 @@ const searchOperation = z.object({
 /** One immutable import request. */
 const importOperation = z.object({
   preparationId: z.string().min(1).optional(),
-  sourceKind: z.enum(['fact', 'role', 'company']),
+  sourceKind: z.enum(['fact', 'role', 'company', 'resume', 'correspondence']),
   sourceId: z.string().min(1),
   version: z.number().int().positive().optional(),
 }).strict()
@@ -177,7 +177,7 @@ export function apply(ctx: Context): void {
     name: INTERVIEW_TOOL_NAMES.search,
     environment: 'independent',
     timeoutMs: 15_000,
-    description: 'Search the active preparation scope in main memory for confirmed or unconfirmed candidate facts and role history. Only records inside the configured role, employer, category and time scope are returned; private facts and model-derived statements are not. Search does not import anything: call interview_import with the returned identity to keep a snapshot for this practice session.',
+    description: 'Search the active preparation scope in main memory for confirmed or unconfirmed candidate facts and role history, plus permitted episodic records: submitted resume versions and selected sent correspondence. Only records inside the configured role, employer, category and time scope are returned; private facts, model-derived statements, drafts and unrelated correspondence are not. Search does not import anything: call interview_import with the returned identity to keep a snapshot for this practice session.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -197,7 +197,13 @@ export function apply(ctx: Context): void {
         ...request.category === undefined ? {} : { category: request.category },
         ...request.limit === undefined ? {} : { limit: request.limit },
       })
-      return Promise.resolve({ result: json({ facts }) })
+      const episodes = request.category === undefined
+        ? store.core.searchEpisodes(scope, {
+          ...request.text === undefined ? {} : { text: request.text },
+          ...request.limit === undefined ? {} : { limit: request.limit },
+        })
+        : []
+      return Promise.resolve({ result: json({ facts, episodes }) })
     },
   }))
 
@@ -205,12 +211,12 @@ export function apply(ctx: Context): void {
     name: INTERVIEW_TOOL_NAMES.import,
     environment: 'independent',
     timeoutMs: 15_000,
-    description: 'Keep an immutable snapshot of one main-memory fact, role or company for this preparation. The snapshot records the source identity, version and content at import time. A later main-memory correction marks it stale without rewriting it; import again to take a new snapshot. Import cannot write back: practice answers, transcripts and hypothetical experience never become candidate facts through this tool.',
+    description: 'Keep an immutable snapshot of one main-memory fact, role or company, a submitted resume version, or one selected sent correspondence message for this preparation. The snapshot records the source identity, version and content at import time. A later main-memory correction or new correspondence reply marks it stale without rewriting it; import again to take a new snapshot. Import cannot write back: practice answers, transcripts and hypothetical experience never become candidate facts through this tool.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
           preparationId: { type: 'string', description: 'Preparation that owns the snapshot; omit for the active one.' },
-          sourceKind: { type: 'string', required: true, enum: ['fact', 'role', 'company'] },
+          sourceKind: { type: 'string', required: true, enum: ['fact', 'role', 'company', 'resume', 'correspondence'] },
           sourceId: { type: 'string', required: true, description: 'Identity returned by interview_search or a role/company record.' },
           version: { type: 'number', description: 'Exact current source version to snapshot; omit for the current one.' },
         } },

@@ -11,7 +11,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { MemoryCore } from '../core.ts'
 import { memoryDomain } from '../domain.ts'
-import { MemorySelector, type SelectorLimits } from '../selector.ts'
+import { MemorySelector, type EpisodicSource, type SelectorLimits } from '../selector.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -54,15 +54,18 @@ export class MemoryStore extends Service {
   /**
    * Build the read-only selector used by Interview preparation.
    * @param limits - import bounds chosen by the Interview consumer.
+   * @param episodic - optional episodic reader supplied by the Interview consumer.
    * @returns a selector over this store.
    */
-  selector(limits: SelectorLimits): MemorySelector {
-    return new MemorySelector(this.core, limits)
+  selector(limits: SelectorLimits, episodic?: EpisodicSource): MemorySelector {
+    return new MemorySelector(this.core, limits, episodic)
   }
 }
 
 export default MemoryStore
 export { MemoryCore } from '../core.ts'
 export { MemorySelector } from '../selector.ts'
-export type { SelectorLimits, SelectorQuery, SelectionResult } from '../selector.ts'
+export type {
+  EpisodeSummary, EpisodicKind, EpisodicSource, SelectorLimits, SelectorQuery, SelectionResult,
+} from '../selector.ts'
 export type * from '../types.ts'

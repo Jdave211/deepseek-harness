@@ -74,3 +74,29 @@ export interface InterviewPlayback {
 export interface InterviewDesktopBridge {
   user(request: InterviewUserRequest): Promise<InterviewLibrary | InterviewPlayback | InterviewBegin>
 }
+
+
+/** One immutable import summary shown in the Interview context drawer. */
+export interface InterviewContextImport {
+  readonly id: string
+  readonly kind: 'fact' | 'role' | 'company' | 'resume' | 'correspondence'
+  readonly sourceId: string
+  readonly version: number
+  readonly title: string
+  readonly summary: string
+  readonly importedAt: number
+  readonly stale: boolean
+  readonly inScope: boolean
+}
+
+/** Active preparation and its imported snapshots for the context drawer. */
+export interface InterviewContextView {
+  readonly preparation?: {
+    readonly id: string
+    readonly roleId?: string | undefined
+    readonly companyId?: string | undefined
+    readonly revision: number
+    readonly updatedAt: number
+  } | undefined
+  readonly imports: readonly InterviewContextImport[]
+}

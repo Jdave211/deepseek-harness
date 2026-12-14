@@ -13397,9 +13397,15 @@ importers:
       '@deepseek-ai/dsh-client-ui-workspace':
         specifier: workspace:*
         version: link:../../client/ui-workspace
+      '@deepseek-ai/dsh-employment-apply':
+        specifier: workspace:*
+        version: link:../employment-apply
       '@deepseek-ai/dsh-employment-memory':
         specifier: workspace:*
         version: link:../employment-memory
+      '@deepseek-ai/dsh-employment-outbound':
+        specifier: workspace:*
+        version: link:../employment-outbound
       '@deepseek-ai/dsh-experimental-api-speech-to-text':
         specifier: workspace:*
         version: link:../api-speech-to-text
@@ -13436,6 +13442,9 @@ importers:
       '@deepseek-ai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
       '@deepseek-ai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values

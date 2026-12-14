@@ -14,6 +14,7 @@ import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { USER_SOURCE } from '@deepseek-ai/dsh-employment-memory'
 import MemoryStore from '@deepseek-ai/dsh-employment-memory/store'
 import InterviewStore from '@deepseek-ai/dsh-employment-interview/store'
+import OutboundStore from '@deepseek-ai/dsh-employment-outbound/store'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { expect, it, onTestFinished } from 'vitest'
 import * as InterviewTools from '../src/index.ts'
@@ -33,6 +34,7 @@ async function harness() {
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
   await ctx.plugin(MemoryStore)
+  await ctx.plugin(OutboundStore)
   await ctx.plugin(InterviewStore, { maxJdChars: 60 })
   const agent = { session: { id: 'interview-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
@@ -245,4 +247,105 @@ it('persists practice answers, evidence-linked rubric results and progress by se
     op: 'answer', practiceId: practice.id, question: 'Later?', answer: 'No.',
   }, 'practice-late').catch((error: unknown) => error)
   expect(String(late)).toContain('completed')
+})
+
+
+it('selects and imports submitted resumes and correspondence inside the preparation scope', async () => {
+  const { ctx, agent } = await harness()
+  const memory = ctx.memoryStore.core
+  const role = await memory.saveRole({
+    company: 'Umbrella', title: 'Staff Platform Engineer', requisition: 'U-42',
+    url: 'https://umbrella.test/u-42', origin: 'https://umbrella.test',
+    jdText: 'Own the deployment platform.', source: 'portal',
+  })
+  const fact = await memory.recordFact({
+    category: 'experience', key: 'experience.umbrella', statement: 'Ran the deployment platform for 40 services.',
+    status: 'confirmed', source: USER_SOURCE, companyId: role.companyId, roleId: role.id,
+  })
+  const artifact = await memory.recordArtifact({
+    kind: 'resume', roleId: role.id, sha256: 'a'.repeat(64), reference: 'Platform resume',
+    factRevisions: [{ factId: fact.fact.id, version: fact.fact.version }],
+  })
+  const started = await call(ctx, agent, 'interview_prepare', {
+    op: 'start', roleId: role.id, companyId: role.companyId,
+  }, 'episode-prep')
+  const preparationId = (started.preparation as { id: string }).id
+
+  const outbound = ctx.outboundStore.core
+  const contact = await outbound.saveContact({
+    name: 'Recruiter Ada', address: 'ada@umbrella.test', source: 'company page',
+    companyId: role.companyId, roleId: role.id,
+  })
+  const thread = await outbound.linkThread({ contactId: contact.id, providerThreadId: 'provider-thread-1', subject: 'Platform role' })
+  const message = await outbound.draftMessage({
+    contactId: contact.id, threadId: thread.id, companyId: role.companyId, roleId: role.id,
+    subject: 'Platform role', body: 'Thanks for your time. I applied to the platform role.',
+  })
+  const sent = await outbound.markSent(message.id, {
+    providerMessageId: 'provider-message-1', providerThreadId: thread.providerThreadId, acceptedAt: Date.now(),
+  })
+  await outbound.recordReply(thread.providerThreadId, Date.now() + 1000, 'Can you interview Tuesday?')
+
+  const found = await call(ctx, agent, 'interview_search', { text: '' }, 'episode-search').catch((error: unknown) => error)
+  // Empty text is rejected by the tool schema, so search without text through a broad term.
+  expect(found).toBeInstanceOf(Error)
+  const broad = await call(ctx, agent, 'interview_search', { text: 'Platform' }, 'episode-search-broad')
+  const episodes = broad.episodes as { kind: string; sourceId: string; title: string; summary: string }[]
+  expect(episodes).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'resume', sourceId: artifact.id, title: 'Platform resume' }),
+    expect.objectContaining({ kind: 'correspondence', sourceId: sent.id, title: 'Platform role' }),
+  ]))
+
+  const importedResume = await call(ctx, agent, 'interview_import', {
+    sourceKind: 'resume', sourceId: artifact.id,
+  }, 'episode-import-resume')
+  expect(importedResume.import).toMatchObject({
+    content: { kind: 'resume', artifactId: artifact.id, roleId: role.id, companyId: role.companyId, label: 'Platform resume' },
+  })
+  const repeatedResume = await call(ctx, agent, 'interview_import', {
+    sourceKind: 'resume', sourceId: artifact.id,
+  }, 'episode-import-resume-again')
+  expect((repeatedResume.import as { id: string }).id).toBe((importedResume.import as { id: string }).id)
+
+  const importedMessage = await call(ctx, agent, 'interview_import', {
+    sourceKind: 'correspondence', sourceId: sent.id,
+  }, 'episode-import-message')
+  expect(importedMessage.import).toMatchObject({
+    content: {
+      kind: 'correspondence', messageId: sent.id, subject: 'Platform role',
+      contactAddress: 'ada@umbrella.test', replyText: 'Can you interview Tuesday?',
+    },
+  })
+
+  await outbound.recordReply(thread.providerThreadId, Date.now() + 2000, 'Looking forward to it.')
+  const afterReply = await call(ctx, agent, 'interview_context', {}, 'episode-context')
+  const views = afterReply.imports as { id: string; stale: boolean; inScope: boolean; content: { kind: string } }[]
+  const messageView = views.find(view => view.id === (importedMessage.import as { id: string }).id)
+  expect(messageView).toMatchObject({ stale: true, inScope: true })
+  expect(views.find(view => view.id === (importedResume.import as { id: string }).id)).toMatchObject({ stale: false, inScope: true })
+
+  const refreshed = await call(ctx, agent, 'interview_import', {
+    sourceKind: 'correspondence', sourceId: sent.id,
+  }, 'episode-import-message-refresh')
+  expect((refreshed.import as { content: { replyText: string } }).content.replyText).toBe('Looking forward to it.')
+  const drawer = await ctx.interviewStore.remoteContext()
+  expect(drawer.preparation?.id).toBe(preparationId)
+  expect(drawer.imports).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'resume', sourceId: artifact.id, title: 'Platform resume', stale: false, inScope: true }),
+    expect.objectContaining({ kind: 'correspondence', sourceId: sent.id, title: 'Platform role', stale: false, inScope: true }),
+  ]))
+
+  const otherRole = await memory.saveRole({
+    company: 'Initech', title: 'Engineer', requisition: 'I-1',
+    url: 'https://initech.test/i-1', origin: 'https://initech.test', source: 'portal',
+  })
+  await call(ctx, agent, 'interview_prepare', {
+    op: 'start', preparationId, roleId: otherRole.id, companyId: otherRole.companyId,
+  }, 'episode-scope-change')
+  const refused = await call(ctx, agent, 'interview_import', {
+    sourceKind: 'resume', sourceId: artifact.id,
+  }, 'episode-out-of-scope').catch((error: unknown) => error)
+  expect(String(refused)).toContain('outside the preparation scope')
+  const hidden = await call(ctx, agent, 'interview_search', { text: 'Platform' }, 'episode-search-hidden')
+  expect(hidden.episodes).toEqual([])
 })

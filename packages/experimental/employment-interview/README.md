@@ -51,7 +51,7 @@ Transcription reads the stored container back through Main, decodes it with `Aud
 
 The blank-home `conversation.hero.home` chain slot supplies the practice room, and the Session-scoped `useSessionPartition` hook keeps the dock and Session panel contributions to Interviewing. The room owns the preview stream, microphone and camera picks, interviewer selection and the picker modal; the shared capture controller owns recording, transcription and the library. The dock shows readiness and the recording count; the Session panel shows the library, transcription state and debrief action. The generic composer recorder hides for Interviewing so one capture control owns the practice surface.
 
-The Host package opens the `employment_interview` domain once for the process. A preparation names at most one exact role and employer, the admitted fact categories and an observation window. `interview_search` reads current standard-confidentiality records inside that scope through the main-memory selector. `interview_import` appends an immutable snapshot carrying the source identity, version and content; a later correction marks that snapshot stale without rewriting it, and a refresh appends a new snapshot. `interview_context` reports staleness and whether each import still falls inside the current scope. The Interviewing preset mounts only these tools and `ask_user_question`; its capability manifest denies main-memory writes, Apply tools, filesystem and shell access, connected services and delegated agents, including tools registered after composition.
+The Host package opens the `employment_interview` domain once for the process. A preparation names at most one exact role and employer, the admitted fact categories and an observation window. `interview_search` reads current standard-confidentiality facts inside that scope through the main-memory selector, plus permitted episodic records: submitted resume versions from memory artifacts and confirmed Apply submissions, and selected sent correspondence from Outbound with its latest thread reply. Drafts, suppressed contacts, credentials and unrelated messages stay hidden. `interview_import` appends an immutable snapshot for a fact, exact role, employer, submitted resume or selected correspondence message; a later source correction or correspondence reply marks that snapshot stale without rewriting it, and a refresh appends a new snapshot. `interview_context` reports staleness and whether each import still falls inside the current scope, and the context drawer renders the same imports through the Interview Remote. The Interviewing preset mounts only these tools and `ask_user_question`; its capability manifest denies main-memory writes, Apply tools, filesystem and shell access, connected services and delegated agents, including tools registered after composition.
 
 </details>
 
@@ -69,7 +69,7 @@ The Host package opens the `employment_interview` domain once for the process. A
 
 #### What the model sees
 
-`interview_prepare` returns the preparation scope. `interview_search` returns visible fact summaries with source and version. `interview_import` returns the immutable snapshot, including `content.kind`, source identity and version. `interview_context` returns the preparation plus each import's `stale` and `inScope` flags. `interview_practice` starts, answers, completes and inspects a practice session linked to the DSH Session/role; `interview_rubric` saves evidence-linked rubric results and reports progress by verdict. A refused import names its reason; a denied non-Interview tool returns `InterviewCapabilityDenied`.
+`interview_prepare` returns the preparation scope. `interview_search` returns visible fact summaries with source and version plus bounded episodes for submitted resumes and selected correspondence. `interview_import` returns the immutable snapshot, including `content.kind`, source identity and version. `interview_context` returns the preparation plus each import's `stale` and `inScope` flags. `interview_practice` starts, answers, completes and inspects a practice session linked to the DSH Session/role; `interview_rubric` saves evidence-linked rubric results and reports progress by verdict. A refused import names its reason; a denied non-Interview tool returns `InterviewCapabilityDenied`.
 
 #### Token effect
 
@@ -83,11 +83,8 @@ Tool definitions are stable. Imports append history and changed scope or source 
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Practice sessions, answers, evidence-linked rubric results and progress persist in the Interview domain and are linked to preparation, Session, role and employer. Episodic imports of submitted resumes and selected correspondence are not implemented yet.
-- The context drawer that displays imports is not part of this slice; `interview_context` returns the data it needs.
-- Imports cover main-memory facts, exact roles and companies. Episodic history selection arrives with the action record.
-- The selector reads lexical matches over current facts; no embedding index exists.
-- The Interviewing practice room still needs a direct list of imported snapshots in its UI.
+- Practice sessions, answers, evidence-linked rubric results and progress persist in the Interview domain and are linked to preparation, Session, role and employer.
+- The selector reads lexical matches over current facts, submitted resumes and sent correspondence; no embedding index exists. Resume episodes expose artifact metadata and bound fact versions, not the PDF bytes.
 - The interviewer and linked application are room context for the practice call; the conversation still runs through the Session model selected in the composer, and there is no live interviewer.
 - The picker mirrors the seeded Employment applications; it does not yet read a live application tracker.
 - Transcription needs the SenseVoice model download on first use and CPU inference near real time. There is no live transcription or live interviewer.

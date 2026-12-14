@@ -127,7 +127,9 @@ const contextOperation = z.object({
 
 export { MemoryCore, MODEL_SOURCE, USER_SOURCE, answerBankSource, sha256Text } from './core.ts'
 export { factCategories, factStatuses } from './domain.ts'
-export type { MemorySelector, SelectionResult, SelectorQuery } from './selector.ts'
+export type {
+  EpisodeSummary, EpisodicKind, EpisodicSource, MemorySelector, SelectionResult, SelectorQuery,
+} from './selector.ts'
 export type { ArtifactStaleness, ContextLimits, ContextRequest, FactWrite, RecordFactInput } from './core.ts'
 export type * from './types.ts'
 

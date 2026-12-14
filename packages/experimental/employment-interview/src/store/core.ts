@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
-import type { MemorySelector, SelectionResult, SelectorQuery } from '@deepseek-ai/dsh-employment-memory'
+import type { EpisodeSummary, MemorySelector, SelectionResult, SelectorQuery } from '@deepseek-ai/dsh-employment-memory'
 import type { CandidateId, ImportedContent, InterviewScope, SelectedFact, CompanyId, RoleId, FactCategory } from '@deepseek-ai/dsh-employment-memory/types'
 import { factCategories } from '@deepseek-ai/dsh-employment-memory'
 import type { ImportId, InterviewImport, InterviewImportView, InterviewPractice, InterviewPracticeAnswer,
@@ -191,10 +191,8 @@ export class InterviewCore {
    * @returns the stored import.
    */
   async recordImport(preparation: InterviewPreparation, content: ImportedContent): Promise<InterviewImport> {
-    const sourceVersion = content.kind === 'fact' ? content.version : content.revision
-    const sourceId = content.kind === 'fact'
-      ? content.factId
-      : content.kind === 'role' ? content.roleId : content.companyId
+    const sourceVersion = this.sourceVersionOf(content)
+    const sourceId = this.sourceIdOf(content)
     const existing = this.listImports(preparation.id).find(item =>
       item.content.kind === content.kind && this.sourceIdOf(item.content) === sourceId
       && this.sourceVersionOf(item.content) === sourceVersion)
@@ -211,12 +209,28 @@ export class InterviewCore {
 
   /** Identity of one imported source. */
   private sourceIdOf(content: ImportedContent): string {
-    return content.kind === 'fact' ? content.factId : content.kind === 'role' ? content.roleId : content.companyId
+    switch (content.kind) {
+      case 'fact': return content.factId
+      case 'role': return content.roleId
+      case 'company': return content.companyId
+      case 'resume': return content.artifactId
+      case 'correspondence': return content.messageId
+    }
   }
 
   /** Version of one imported source snapshot. */
   private sourceVersionOf(content: ImportedContent): number {
     return content.kind === 'fact' ? content.version : content.revision
+  }
+
+  /**
+   * Search permitted episodic records inside the preparation scope.
+   * @param preparation - preparation whose scope bounds the search.
+   * @param query - terms and result limit.
+   * @returns bounded summaries of submitted resumes and sent correspondence.
+   */
+  searchEpisodes(preparation: InterviewPreparation, query: SelectorQuery): EpisodeSummary[] {
+    return this.selector.searchEpisodes(this.scopeOf(preparation), query)
   }
 
   /**

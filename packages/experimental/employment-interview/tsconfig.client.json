@@ -52,6 +52,9 @@
     },
     {
       "path": "../api-speech-to-text"
+    },
+    {
+      "path": "../../typert/protocol"
     }
   ]
 }

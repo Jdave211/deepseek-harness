@@ -66,6 +66,11 @@ export const en = {
   recordingLive: 'Recording locally',
   chatRail: 'Conversation', chatEmpty: 'The coach’s questions and your feedback appear here.',
   chatHint: 'Use the composer below the studio to answer.',
+  contextTitle: 'Context drawer', contextLoading: 'Loading imported context…',
+  contextEmpty: 'No imported context yet.', contextFailed: 'Imported context could not be loaded.',
+  contextCurrent: 'Current', contextStale: 'Source changed', contextOutOfScope: 'Out of scope',
+  contextKindFact: 'Fact', contextKindRole: 'Role', contextKindCompany: 'Company',
+  contextKindResume: 'Resume', contextKindCorrespondence: 'Correspondence',
 } as const
 /** Chinese copy with the same keys as English. */
 export const zh: Record<keyof typeof en, string> = {
@@ -135,6 +140,11 @@ export const zh: Record<keyof typeof en, string> = {
   recordingLive: '正在本地录制',
   chatRail: '对话', chatEmpty: '教练的问题与你的反馈会显示在这里。',
   chatHint: '使用练习室下方的输入框作答。',
+  contextTitle: '上下文抽屉', contextLoading: '正在加载导入的上下文…',
+  contextEmpty: '尚未导入上下文。', contextFailed: '无法加载导入的上下文。',
+  contextCurrent: '当前', contextStale: '来源已变更', contextOutOfScope: '不在作用域内',
+  contextKindFact: '事实', contextKindRole: '职位', contextKindCompany: '公司',
+  contextKindResume: '简历', contextKindCorrespondence: '通信',
 }
 /** Locale namespace keys for this package. */
 export type InterviewLocaleKey = keyof typeof en

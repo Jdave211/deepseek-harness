@@ -24,6 +24,39 @@ export interface SelectorQuery {
   readonly limit?: number
 }
 
+/** Episodic source kinds Interview preparation may select. */
+export type EpisodicKind = 'resume' | 'correspondence'
+
+/** Bounded episode summary returned by preparation search. */
+export interface EpisodeSummary {
+  /** Episode kind. */
+  readonly kind: EpisodicKind
+  /** Source identity passed to import. */
+  readonly sourceId: string
+  /** Current source version. */
+  readonly version: number
+  /** Short display title. */
+  readonly title: string
+  /** Bounded content excerpt. */
+  readonly summary: string
+  /** Observation or send time. */
+  readonly observedAt: number
+  /** Exact role scope, when known. */
+  readonly roleId?: RoleId | undefined
+  /** Employer scope, when known. */
+  readonly companyId?: CompanyId | undefined
+}
+
+/** Read-only access to permitted episodic records outside main-memory facts. */
+export interface EpisodicSource {
+  /** Current version of one episodic source, or undefined when absent. */
+  currentVersion(kind: EpisodicKind, id: string): number | undefined
+  /** Select one source snapshot inside the preparation scope. */
+  select(scope: InterviewScope, kind: EpisodicKind, id: string, version?: number): SelectionResult
+  /** List bounded episode summaries inside the preparation scope. */
+  search(scope: InterviewScope, query: SelectorQuery): EpisodeSummary[]
+}
+
 /** Outcome of selecting one source for import. */
 export type SelectionResult =
   | { readonly ok: true; readonly content: ImportedContent }
@@ -40,8 +73,13 @@ export class MemorySelector {
   /**
    * @param core - shared main-memory operations.
    * @param limits - import bounds.
+   * @param episodic - optional read-only episodic source; absent when the composition has none.
    */
-  constructor(private readonly core: MemoryCore, private readonly limits: SelectorLimits) {}
+  constructor(
+    private readonly core: MemoryCore,
+    private readonly limits: SelectorLimits,
+    private readonly episodic?: EpisodicSource,
+  ) {}
 
   /**
    * Whether a current fact falls inside a preparation scope.
@@ -108,7 +146,18 @@ export class MemorySelector {
   currentVersion(kind: ImportedContent['kind'], id: string): number | undefined {
     if (kind === 'fact') return this.core.getFact(id as FactId)?.version
     if (kind === 'role') return this.core.getRole(id as RoleId)?.revision
-    return this.core.getCompany(id as CompanyId)?.revision
+    if (kind === 'company') return this.core.getCompany(id as CompanyId)?.revision
+    return this.episodic?.currentVersion(kind, id)
+  }
+
+  /**
+   * Search permitted episodic records inside the scope.
+   * @param scope - configured preparation scope.
+   * @param query - terms and bounds.
+   * @returns bounded summaries, newest first.
+   */
+  searchEpisodes(scope: InterviewScope, query: SelectorQuery): EpisodeSummary[] {
+    return this.episodic?.search(scope, query) ?? []
   }
 
   /**
@@ -169,6 +218,10 @@ export class MemorySelector {
         jdCapturedAt: role.jdCapturedAt,
       }
       return { ok: true, content }
+    }
+    if (kind === 'resume' || kind === 'correspondence') {
+      if (this.episodic === undefined) return { ok: false, reason: `${kind} history is unavailable in this composition` }
+      return this.episodic.select(scope, kind, id, version)
     }
     const company = this.core.getCompany(id as CompanyId)
     if (company === undefined) return { ok: false, reason: `company ${id} is absent` }

@@ -587,6 +587,18 @@ export class MemoryCore {
   }
 
   /**
+   * List recorded artifacts, newest first.
+   * @param kind - optional exact artifact kind filter.
+   * @returns matching artifacts.
+   */
+  listArtifacts(kind?: MemoryArtifact['kind']): MemoryArtifact[] {
+    return [...this.domain.table('artifacts').entries()]
+      .map(([, artifact]) => artifact)
+      .filter(artifact => kind === undefined || artifact.kind === kind)
+      .sort((left, right) => right.createdAt - left.createdAt || left.id.localeCompare(right.id))
+  }
+
+  /**
    * Compare an artifact's fact bindings with current facts.
    * @param artifact - artifact to check.
    * @returns whether later corrections made the artifact stale.

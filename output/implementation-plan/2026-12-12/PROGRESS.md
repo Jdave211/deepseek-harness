@@ -264,7 +264,14 @@ Not verified: a rendered context drawer, practice/rubric persistence, and episod
 - `interview_rubric` stores append-only evidence-linked results requiring an answer or literal evidence quote, and reports progress counts by verdict; main memory is never written.
 - Interviewing capability manifest admits `interview_practice` and `interview_rubric`.
 
-Still to do: episodic imports of submitted resumes and selected correspondence, and the client context drawer.
+### Phase 5 remainder — episodic selector and context drawer
+
+- The preparation selector now exposes scoped episodic records: submitted resume versions from memory artifacts and confirmed Apply submissions, and selected sent Outbound messages with the latest thread reply. Drafts, failed sends, suppressed contacts, credentials and unrelated messages stay hidden.
+- `ImportedContent` adds immutable `resume` and `correspondence` snapshots, validated by the Interview domain schema. Scope narrowing hides future retrieval, a later correspondence reply marks its snapshot stale, and refresh appends a new snapshot.
+- `interview_search` returns bounded episodes beside facts; `interview_import` imports resume and correspondence snapshots by source identity and version.
+- `InterviewStore` exposes the active preparation and import views through an Interview Remote; the Interviewing Session panel renders a context drawer with kind, title, summary, freshness and scope status.
+- Checks: `practice.spec.ts` covers resume/correspondence selection, import, reply staleness, refresh, drawer projection and out-of-scope refusal; `context.client.spec.tsx` covers drawer rendering, loading/empty/failure states and controller refresh failures.
+
 
 ## Verification run for this slice
 
@@ -287,6 +294,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-memory/tests/memory.spec.ts \
   packages/experimental/employment-memory/tests/tools.spec.ts \
   packages/experimental/employment-interview/tests/practice.spec.ts \
+  packages/experimental/employment-interview/tests/context.client.spec.tsx \
   packages/experimental/employment-policy/tests/policy.spec.ts \
   packages/bundle/employment/tests/composition.spec.ts \
   packages/bundle/employment/tests/preset-composition.spec.ts \
@@ -299,7 +307,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replays: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory`, `-t employment-apply` and `-t employment-outbound` (pinned scenarios with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 29 files, 279 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` now includes the Outbound Config section and is stale only for the concurrent uncommitted Interview/resume Config; those regenerated rows were left unstaged. The keyless `employment-memory`, `employment-apply` and `employment-outbound` replays pass. `pnpm run constraints` now includes the Outbound allowlist entry and still rejects only the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
+Result: 30 files, 283 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` now includes the Outbound Config section and is stale only for the concurrent uncommitted Interview/resume Config; those regenerated rows were left unstaged. The keyless `employment-memory`, `employment-apply` and `employment-outbound` replays pass. `pnpm run constraints` now includes the Outbound allowlist entry and still rejects only the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 

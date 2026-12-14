@@ -3,8 +3,8 @@ import type { SpeechCatalog, TranscriptionRequest } from '@deepseek-ai/dsh-exper
 import type { SpeechPreparationState, SpeechProviderId, Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  InterviewBegin, InterviewDesktopBridge, InterviewEntry, InterviewFormat, InterviewKind, InterviewLibrary, InterviewPlayback,
-  InterviewTranscript,
+  InterviewBegin, InterviewContextView, InterviewDesktopBridge, InterviewEntry, InterviewFormat, InterviewKind, InterviewLibrary,
+  InterviewPlayback, InterviewTranscript,
 } from '../types.ts'
 import { audioBase64, decodeToSpeechWave } from './audio.ts'
 
@@ -34,6 +34,15 @@ export interface InterviewState {
   readonly transcribing?: string
   /** Current speech provider readiness, absent before the first catalog read. */
   readonly speech?: InterviewSpeechState
+  /** Active preparation imports shown in the context drawer. */
+  readonly context?: InterviewContextView
+  /** Whether the last context-drawer read failed. */
+  readonly contextFailure?: boolean
+}
+
+/** Host context operation injected so tests can drive the drawer. */
+export interface InterviewContextSource {
+  context(): Promise<InterviewContextView>
 }
 
 /** Host speech operations this surface needs, injected so tests can drive them. */
@@ -185,6 +194,7 @@ export class InterviewController {
     private readonly bridge: InterviewDesktopBridge | undefined,
     private readonly speech: InterviewSpeech | undefined,
     private readonly startPractice: StartPractice | undefined,
+    private readonly contextSource?: InterviewContextSource,
   ) {}
 
   /** Live microphone and camera stream while capturing, for a local preview element. */
@@ -192,14 +202,26 @@ export class InterviewController {
     return this.stream
   }
 
-  /** Load the current library and provider readiness when a desktop bridge exists. */
+  /** Load the current library, provider readiness and context drawer when available. */
   async refresh(): Promise<void> {
+    await this.refreshContext()
     if (this.bridge === undefined) return
     try {
       const result = await this.bridge.user({ op: 'list' })
       if (isLibrary(result)) this.state.set({ ...this.state.getSnapshot(), recordings: result.recordings })
     } catch (_error) { this.state.set({ ...this.state.getSnapshot(), failure: 'save' }) }
     await this.refreshSpeech()
+  }
+
+  /** Read the active preparation's imported context for the drawer. */
+  async refreshContext(): Promise<void> {
+    if (this.contextSource === undefined) return
+    try {
+      const context = await this.contextSource.context()
+      this.state.set({ ...this.state.getSnapshot(), context, contextFailure: false })
+    } catch (_error) {
+      this.state.set({ ...this.state.getSnapshot(), contextFailure: true })
+    }
   }
 
   /**

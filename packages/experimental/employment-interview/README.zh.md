@@ -51,7 +51,7 @@ Interviewing 分区打开的是 Meet 风格的预览房间，而不是 Apply 首
 
 空白首页的 `conversation.hero.home` 链式插槽提供练习房间，会话作用域的 `useSessionPartition` 钩子让停靠区与会话面板的贡献只在 Interviewing 中出现。房间持有预览流、麦克风与摄像头选择、面试官选择与选择弹窗；共享的采集控制器持有录音、转写与录音库。停靠区显示就绪状态与录音数量；会话面板显示录音库、转录状态与复盘操作。通用输入框录音控件在 Interviewing 中隐藏，使练习界面只有一个录音控件。
 
-Host 包为整个进程打开一次 `employment_interview` 域。一次准备最多指定一个精确职位与雇主、允许的事实类别与观察时间窗。`interview_search` 通过主记忆选择器读取该作用域内当前且为标准保密级别的事实。`interview_import` 追加不可变快照，携带来源身份、版本与内容；后续更正会把该快照标记为过期而不重写它，刷新会追加新快照。`interview_context` 报告过期状态以及每个导入是否仍在当前作用域内。Interviewing preset 只挂载这些工具与 `ask_user_question`；其能力清单拒绝主记忆写入、Apply 工具、文件系统与 shell 访问、连接服务与委托智能体，包括组合完成后注册的工具。
+Host 包为整个进程打开一次 `employment_interview` 域。一次准备最多指定一个精确职位与雇主、允许的事实类别与观察时间窗。`interview_search` 通过主记忆选择器读取该作用域内当前且为标准保密级别的事实，同时返回允许的情景记录：来自记忆产物与已确认 Apply 提交的已提交简历版本，以及来自 Outbound 并带最新线程回复的选定已发送通信。草稿、被抑制的联系人、凭据与无关消息保持隐藏。`interview_import` 为事实、精确职位、雇主、已提交简历或选定通信消息追加不可变快照；后续来源更正或通信回复会把该快照标记为过期而不重写它，刷新会追加新快照。`interview_context` 报告过期状态以及每个导入是否仍在当前作用域内，上下文抽屉通过 Interview Remote 渲染相同导入。Interviewing preset 只挂载这些工具与 `ask_user_question`；其能力清单拒绝主记忆写入、Apply 工具、文件系统与 shell 访问、连接服务与委托智能体，包括组合完成后注册的工具。
 
 </details>
 
@@ -69,7 +69,7 @@ Host 包为整个进程打开一次 `employment_interview` 域。一次准备最
 
 #### 模型看到的内容
 
-`interview_prepare` 返回准备作用域。`interview_search` 返回可见事实摘要及其来源与版本。`interview_import` 返回不可变快照，包含 `content.kind`、来源身份与版本。`interview_context` 返回准备信息以及每个导入的 `stale` 与 `inScope` 标记。`interview_practice` 启动、回答、结束并读取关联 DSH Session 与角色的练习会话；`interview_rubric` 保存带证据的评分结果并按结论报告进度。被拒绝的导入会说明原因；被拒绝的非 Interview 工具返回 `InterviewCapabilityDenied`。
+`interview_prepare` 返回准备作用域。`interview_search` 返回可见事实摘要及其来源与版本，以及已提交简历与选定通信的有界情景摘要。`interview_import` 返回不可变快照，包含 `content.kind`、来源身份与版本。`interview_context` 返回准备信息以及每个导入的 `stale` 与 `inScope` 标记。`interview_practice` 启动、回答、结束并读取关联 DSH Session 与角色的练习会话；`interview_rubric` 保存带证据的评分结果并按结论报告进度。被拒绝的导入会说明原因；被拒绝的非 Interview 工具返回 `InterviewCapabilityDenied`。
 
 #### Token 影响
 
@@ -83,11 +83,8 @@ Interviewing preset 的六个工具定义固定。结果只携带所选作用域
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 练习会话、答案、带证据的评分结果与进度持久化在 Interview 领域中，并关联准备、Session、角色与雇主。已提交简历与选定通信的片段导入尚未实现。
-- 展示导入的上下文抽屉不属于本切片；`interview_context` 已返回其所需数据。
-- 导入覆盖主记忆事实、精确职位与公司。情景历史的选择将随动作记录一起到来。
-- 选择器对当前事实做词法匹配；没有嵌入索引。
-- Interviewing 练习室仍需要在界面中直接列出已导入的快照。
+- 练习会话、答案、带证据的评分结果与进度持久化在 Interview 领域中，并关联准备、Session、角色与雇主。
+- 选择器对当前事实、已提交简历与已发送通信做词法匹配；没有嵌入索引。简历情景只暴露产物元数据与绑定事实版本，不暴露 PDF 字节。
 - 面试官与关联申请只是练习通话的房间上下文；对话仍由输入框中选择的 Session 模型驱动，且没有实时面试官。
 - 选择器沿用 Employment 概览中预置的申请数据；尚未读取真实的申请跟踪器。
 - 首次转写需要下载 SenseVoice 模型，CPU 推理接近实时。没有实时转写或实时面试官。

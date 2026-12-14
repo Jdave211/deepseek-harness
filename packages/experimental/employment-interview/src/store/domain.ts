@@ -9,7 +9,9 @@
 
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import type { CandidateId, CompanyId, FactCategory, FactId, ImportedContent, RoleId } from '@deepseek-ai/dsh-employment-memory/types'
+import type {
+  ArtifactId, CandidateId, CompanyId, FactCategory, FactId, ImportedContent, RoleId,
+} from '@deepseek-ai/dsh-employment-memory/types'
 import { factCategories, factStatuses } from '@deepseek-ai/dsh-employment-memory'
 import z from 'zod'
 import type { InterviewImport, InterviewPractice, InterviewPracticeAnswer, InterviewPreparation, InterviewRubricResult,
@@ -24,6 +26,7 @@ const candidateId = z.string().min(1).transform(value => brandString<CandidateId
 const roleId = z.string().min(1).transform(value => brandString<RoleId>(value))
 const companyId = z.string().min(1).transform(value => brandString<CompanyId>(value))
 const factId = z.string().min(1).transform(value => brandString<FactId>(value))
+const artifactId = z.string().min(1).transform(value => brandString<ArtifactId>(value))
 
 const sourceSchema = z.object({
   kind: z.enum(['user', 'answer_bank', 'resume', 'artifact', 'portal', 'import', 'model']),
@@ -59,6 +62,35 @@ const importedContentSchema: z.ZodType<ImportedContent> = z.discriminatedUnion('
     companyId,
     revision: z.number().int().positive(),
     name: z.string().min(1),
+  }).strict(),
+  z.object({
+    kind: z.literal('resume'),
+    artifactId,
+    revision: z.number().int().positive(),
+    roleId: roleId.optional(),
+    companyId: companyId.optional(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+    reference: z.string().min(1).optional(),
+    label: z.string().min(1).optional(),
+    factRevisions: z.array(z.object({ factId, version: z.number().int().positive() }).strict()),
+    createdAt: z.number().int().nonnegative(),
+  }).strict(),
+  z.object({
+    kind: z.literal('correspondence'),
+    messageId: z.string().min(1),
+    revision: z.number().int().positive(),
+    threadId: z.string().min(1).optional(),
+    contactName: z.string().min(1),
+    contactAddress: z.string().min(1),
+    companyId: companyId.optional(),
+    roleId: roleId.optional(),
+    subject: z.string().min(1),
+    body: z.string().min(1),
+    sentAt: z.number().int().nonnegative(),
+    providerMessageId: z.string().min(1).optional(),
+    providerThreadId: z.string().min(1).optional(),
+    replyText: z.string().min(1).optional(),
+    replyAt: z.number().int().nonnegative().optional(),
   }).strict(),
 ])
 
