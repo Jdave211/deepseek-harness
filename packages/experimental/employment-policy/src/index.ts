@@ -46,7 +46,7 @@ const applyCapabilities: CapabilityManifest = {
     'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit', 'apply_account', 'apply_draft', 'apply_submit',
     'resume_inspect', 'resume_tailor', 'resume_verify', 'resume_preview',
     'memory_context', 'memory_fact', 'memory_role',
-    'web_fetch', 'web_search', 'ask_user_question', 'todo_write',
+    'web_fetch', 'web_search', 'ask_user_question', 'todo_write', 'get_goal', 'create_goal', 'update_goal',
   ],
   readOnlyConnectors: true,
   denial: {
@@ -66,7 +66,7 @@ const outboundCapabilities: CapabilityManifest = {
   allowedTools: [
     'memory_context', 'memory_fact', 'memory_role',
     'outbound_contact', 'outbound_message', 'outbound_thread', 'outbound_send',
-    'web_fetch', 'web_search', 'ask_user_question', 'todo_write', 'present',
+    'web_fetch', 'web_search', 'ask_user_question', 'todo_write', 'get_goal', 'create_goal', 'update_goal', 'present',
     'document_render', 'document_convert', 'document_recalculate',
   ],
   readOnlyConnectors: true,
