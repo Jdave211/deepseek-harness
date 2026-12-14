@@ -46,6 +46,7 @@ export class ApplyStore extends TypertRemoteService {
       factVersion: factId => this.ctx.get('memoryStore')?.core.getFact(brandString<FactId>(factId))?.version,
       hasRole: roleId => this.ctx.get('memoryStore')?.core.getRole(brandString<RoleId>(roleId)) !== undefined,
     })
+    await this.instance.reconcileDuplicates()
   }
 
   /** The caps in force for the next write, or undefined when no policy plugin is mounted. */

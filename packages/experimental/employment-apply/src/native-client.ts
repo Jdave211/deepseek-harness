@@ -29,7 +29,9 @@ export class ApplyNativeClient {
         if (value.success) pending.resolve(value.data)
         else pending.reject(new ApplyBrokerError('The desktop returned invalid Apply data.'))
       }
-      else pending.reject(new ApplyBrokerError('Apply operation stopped: ' + parsed.data.error + '. Check the saved permission; reconcile uncertain submissions before retrying.', parsed.data.error))
+      else if (parsed.data.error === 'APPLY_BROWSER_VERIFICATION_REQUIRED') {
+        pending.reject(new ApplyBrokerError('The site requires verification or recovery. Complete the visible step in the existing tab, then take a fresh snapshot. Reconcile pending submissions before retrying.', parsed.data.error))
+      } else pending.reject(new ApplyBrokerError('Apply operation stopped: ' + parsed.data.error + '. Check the saved permission; reconcile uncertain submissions before retrying.', parsed.data.error))
     }
     const disconnected = (): void => {
       for (const pending of this.pending.values()) pending.reject(new ApplyBrokerError('The desktop Apply broker disconnected. Reconcile pending submissions before retrying.'))

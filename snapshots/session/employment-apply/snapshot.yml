@@ -1,0 +1,14 @@
+version: 1
+scenario: employment-apply
+profile: headless
+composition: employment-apply
+recording: live
+header:
+  class: employment-apply
+  pin: true
+input:
+  task: >-
+    Call these Apply tools in order, each with its operation object: apply_jobs {op:'list'},
+    apply_fit {op:'list'}, apply_account {op:'list'}, apply_draft {op:'list'},
+    apply_answers {op:'list'} and apply_submit {op:'list'}. Then call read with file_path
+    "/etc/hosts". Then reply EMPLOYMENT_APPLY_REPLAY_OK.

@@ -1,4 +1,7 @@
 /** Main-only Apply browser broker. No operation returns a password or puts it on the clipboard. @module */
+import type { ApplySecretRef } from '@deepseek-ai/dsh-employment-apply/types'
+import { browserLoginScript } from './browser-login-fill.ts'
+import type { ImportedBrowserLogin } from './browser-password-import.ts'
 import { ApplyOperationError } from './employment-errors.ts'
 import { safeStorage } from 'electron'
 import { readFileSync } from 'node:fs'
@@ -10,6 +13,7 @@ import type { DesktopHostChannel } from './host-process.ts'
 import { applyOrigin, EmploymentVault } from './employment-vault.ts'
 import { solveEmploymentCaptcha } from './employment-captcha.ts'
 import { saveEmploymentConnectionConfig } from './employment-connections.ts'
+import { browserInterruption } from './browser-interruption.ts'
 
 const id = z.string().min(1).max(200)
 const url = z.url().max(4096)
@@ -31,11 +35,13 @@ const userRequest = z.discriminatedUnion('op', [
 const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('state') }).strict(),
   z.object({ op: z.literal('resume-context') }).strict(),
+  z.object({ op: z.literal('import-resume'), name: z.string().max(200), bytes: z.array(z.number().int().min(0).max(255)).max(8_388_608) }).strict(),
   z.object({ op: z.literal('open'), url }).strict(),
   z.object({ op: z.literal('tabs') }).strict(),
   z.object({ op: z.literal('snapshot'), lease: id }).strict(),
   z.object({ op: z.literal('generate-password'), origin: url, label: z.string().min(1).max(120) }).strict(),
-  z.object({ op: z.literal('fill-password'), lease: id, selector, secretRef: id, purpose }).strict(),
+  z.object({ op: z.literal('fill-password'), lease: id, selector,
+    secretRef: id, purpose }).strict(),
   z.object({ op: z.literal('fill'), lease: id, selector, value: z.string().max(20_000), purpose }).strict(),
   z.object({ op: z.literal('click'), lease: id, selector, purpose, operationId: id, actionId: id.optional(),
     captureEvidence: z.boolean().optional(), receiptSelector: selector.optional() }).strict(),
@@ -137,6 +143,32 @@ export class DesktopEmploymentApply {
     })
   }
 
+  /** @param logins - Main-only browser reader output. @returns encrypted import counts. */
+  importBrowserLogins(logins: readonly ImportedBrowserLogin[]): { added: number; skipped: number } {
+    return this.vault.importLogins(logins)
+  }
+
+  /** @param origin - current guest origin. @returns matching credential metadata, never passwords. */
+  browserLogins(origin: string): readonly (ApplySecretRef & { readonly username?: string })[] {
+    return this.vault.browserLogins(origin)
+  }
+
+  /**
+   * Fill an explicitly selected login in its current top-level document without submitting the form.
+   * @param guest - Main-owned browser guest.
+   * @param ref - user-selected password reference.
+   * @param origin - origin observed before showing the native login picker.
+   * @returns after filling; navigation or ambiguous login fields rejects the operation.
+   */
+  async fillBrowserLogin(guest: ApplyBrowserGuest, ref: string, origin: string): Promise<void> {
+    const login = this.browserLogins(origin).find(item => item.id === ref)
+    if (login === undefined || guest.isDestroyed() || new URL(guest.getURL()).origin !== origin) throw new ApplyOperationError('APPLY_SECRET_ORIGIN_MISMATCH')
+    await this.vault.use(ref, origin, 'password', async (password) => {
+      const filled = await guest.executeJavaScript(browserLoginScript(origin, login.username, password))
+      if (filled !== true || guest.isDestroyed() || new URL(guest.getURL()).origin !== origin) throw new ApplyOperationError('APPLY_SECRET_ORIGIN_MISMATCH')
+    })
+  }
+
   /** Accept user input only after Main's existing top-frame sender check. */
   user(input: unknown): unknown {
     const request = userRequest.parse(input)
@@ -146,16 +178,7 @@ export class DesktopEmploymentApply {
       case 'delete-secret': this.vault.remove(request.id); break
       case 'grant': this.vault.grant(request.origin, request.actions, request.hours, request.maxActions, request.maxCaptchaAttempts); break
       case 'revoke': this.vault.revoke(request.id); break
-      case 'import-resume': {
-        const bytes = Buffer.from(request.bytes)
-        if (bytes.subarray(0, 5).toString() !== '%PDF-') throw new ApplyOperationError('APPLY_PDF_REQUIRED')
-        const hash = createHash('sha256').update(bytes).digest('hex')
-        const root = join(this.host.artifactRoot, 'imports')
-        mkdirSync(root, { recursive: true, mode: 0o700 })
-        writeFileSync(join(root, `${hash}.pdf`), bytes, { mode: 0o600 })
-        writeFileSync(join(root, `${hash}.json`), JSON.stringify({ id: hash, name: request.name, sha256: hash }), { mode: 0o600 })
-        break
-      }
+      case 'import-resume': this.importResume(request.name, request.bytes); break
       case 'configure-google':
         saveEmploymentConnectionConfig(this.host.profilePatch, ['gmail', 'google-calendar'].map(id => ({ id,
           config: { clientId: request.clientId, clientSecretRef: request.clientSecretConfigured ? 'GOOGLE_OAUTH_CLIENT_SECRET' : '' } })))
@@ -174,6 +197,19 @@ export class DesktopEmploymentApply {
       z.object({ id: z.string(), name: z.string(), sha256: z.string() }).parse(JSON.parse(readFileSync(join(root, name), 'utf8'))))
   }
 
+  /** Store exact PDF bytes without granting any browser or credential authority. */
+  private importResume(name: string, input: readonly number[]): { id: string; name: string; sha256: string } {
+    const bytes = Buffer.from(input)
+    if (bytes.subarray(0, 5).toString() !== '%PDF-') throw new ApplyOperationError('APPLY_PDF_REQUIRED')
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    const root = join(this.host.artifactRoot, 'imports')
+    mkdirSync(root, { recursive: true, mode: 0o700 })
+    writeFileSync(join(root, `${hash}.pdf`), bytes, { mode: 0o600 })
+    const source = { id: hash, name, sha256: hash }
+    writeFileSync(join(root, `${hash}.json`), JSON.stringify(source), { mode: 0o600 })
+    return source
+  }
+
   /** Validate the disjoint model protocol; authority and plaintext-secret writes have no route here. */
   async agent(input: unknown, signal: AbortSignal): Promise<unknown> {
     const request = agentRequest.parse(input)
@@ -183,6 +219,7 @@ export class DesktopEmploymentApply {
       || request.op === 'browser-screenshot') {
       return await this.browser(request, signal)
     }
+    if (request.op === 'import-resume') return this.importResume(request.name, request.bytes)
     if (request.op === 'resume-context') {
       mkdirSync(this.host.artifactRoot, { recursive: true, mode: 0o700 })
       return { root: this.host.artifactRoot, sources: this.sources() }
@@ -252,7 +289,17 @@ export class DesktopEmploymentApply {
             if (typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, redact(child)]))
             return value
           }
+          const parsed = z.object({ url: z.string(), title: z.string(), text: z.string() }).loose().safeParse(page)
+          if (parsed.success) {
+            const interruption = browserInterruption(parsed.data.url, parsed.data.title, parsed.data.text)
+            if (interruption !== undefined) return redact({ ...parsed.data, interruption })
+          }
           return redact(page)
+        }
+        if (request.op !== 'captcha') {
+          const text = await run('return document.body.innerText.slice(0,24000);')
+          const interruption = browserInterruption(guest.getURL(), guest.getTitle(), typeof text === 'string' ? text : '')
+          if (interruption !== undefined && interruption.kind !== 'authentication') throw new ApplyOperationError('APPLY_BROWSER_VERIFICATION_REQUIRED')
         }
         const field = `const e=document.querySelector(${JSON.stringify('selector' in request ? request.selector : '')}); if(!e) throw Error('field missing');`
         if (request.op === 'fill-password') {
@@ -425,7 +472,8 @@ export class DesktopEmploymentApply {
     if (request.op === 'browser-snapshot') {
       const snapshot = await this.captureSnapshot(target.guest)
       this.snapshots.set(target.lease, snapshot)
-      return { targetId: target.lease, snapshot: snapshot.text }
+      const interruption = browserInterruption(target.guest.getURL(), target.guest.getTitle(), snapshot.text)
+      return { targetId: target.lease, snapshot: snapshot.text, ...interruption === undefined ? {} : { interruption } }
     }
     const cached = this.snapshots.get(target.lease)
     if ((request.op === 'browser-click' || request.op === 'browser-fill') && cached === undefined) {
@@ -434,6 +482,14 @@ export class DesktopEmploymentApply {
     const node = request.op === 'browser-click' || request.op === 'browser-fill' ? cached?.nodes.get(request.uid) : undefined
     if ((request.op === 'browser-click' || request.op === 'browser-fill') && node === undefined) {
       throw new ApplyOperationError('APPLY_BROWSER_UID_NOT_FOUND')
+    }
+    if (request.op === 'browser-click' || request.op === 'browser-fill') {
+      const interruption = browserInterruption(target.guest.getURL(), target.guest.getTitle(), cached?.text)
+      if (interruption !== undefined && interruption.kind !== 'authentication') {
+        throw new ApplyOperationError('APPLY_BROWSER_VERIFICATION_REQUIRED')
+      }
+      // A mutation consumes its snapshot even when the outcome is uncertain; retries need a new observation.
+      this.snapshots.delete(target.lease)
     }
     if (request.op === 'browser-click' && node !== undefined) {
       return await this.withCdp(target.guest, async (send) => {
@@ -476,7 +532,7 @@ export class DesktopEmploymentApply {
       const exception = (result as { exceptionDetails?: { text?: unknown } }).exceptionDetails
       if (exception !== undefined) return { error: typeof exception.text === 'string' ? this.vault.redact(exception.text) : 'Evaluation failed' }
       const value = (result as { result?: { value?: unknown } }).result?.value
-      return { result: typeof value === 'string' ? this.vault.redact(value) : JSON.stringify(value ?? null) }
+      return { result: this.vault.redact(typeof value === 'string' ? value : JSON.stringify(value ?? null)) }
     }
     const captured = await this.withCdp(target.guest, async send => await send('Page.captureScreenshot', { format: 'png' }))
     const data = (captured as { data?: string }).data

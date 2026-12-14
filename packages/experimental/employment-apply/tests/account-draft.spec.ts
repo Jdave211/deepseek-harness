@@ -1,7 +1,7 @@
 /** Portal account state and form drafts over the durable Apply domain. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import { DomainFacility, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { ApplyCore, type ApplyEvidence } from '../src/apply-core.ts'
 import { applyDomain } from '../src/domain.ts'
@@ -16,7 +16,7 @@ afterEach(async () => {
 async function open(pool = new MemoryMediaPool(), evidence: ApplyEvidence = {
   factVersion: factId => factId === 'fact-1' ? 1 : undefined,
   hasRole: roleId => roleId === 'role-1',
-}): Promise<{ core: ApplyCore; close: () => Promise<void> }> {
+}): Promise<{ core: ApplyCore; domain: Domain<typeof applyDomain>; close: () => Promise<void> }> {
   const ctx = new Context()
   const backend = new MemoryStorageBackend(pool)
   ctx.provide('storage', { backend: { get: () => backend } })
@@ -31,7 +31,7 @@ async function open(pool = new MemoryMediaPool(), evidence: ApplyEvidence = {
   if (domain.table('answers').get('answer-1') === undefined) {
     await core.putAnswer({ id: 'answer-1', question: 'Fixture question?', answer: 'Fixture answer.', scope: 'global' })
   }
-  return { core, close }
+  return { core, domain, close }
 }
 
 /** Open, run, and close against a medium shared with the next open. */
@@ -243,6 +243,23 @@ describe('form drafts', () => {
     expect(core.draftsFor(saved.posting.id)).toHaveLength(1)
     expect([first.formRevision, second.formRevision].sort((a, b) => a - b)).toEqual([1, 2])
     expect(core.getDraft(first.id)?.formRevision).toBe(2)
+  })
+
+  it('collapses legacy duplicate account and draft rows', async () => {
+    const { core, domain, close } = await open()
+    cleanups.push(close)
+    const account = await core.saveAccount({ origin: 'https://jobs.acme.test', state: 'existing', credentialRef: 'secret-1' })
+    await domain.table('accounts').put('legacy-account', { ...account, id: 'legacy-account', updatedAt: account.updatedAt - 1 })
+    const saved = await core.savePosting({ ...base, jd: { url: 'https://jobs.acme.test/jd/1', sha256: hash('a') } })
+    await core.saveDraft({ postingId: saved.posting.id, origin: base.origin, url: base.url, jdSha256: hash('a'), accountId: 'legacy-account' })
+    const draft = await core.saveDraft({ postingId: saved.posting.id, origin: base.origin, url: base.url, jdSha256: hash('a') })
+    await domain.table('drafts').put('legacy-draft', { ...draft, id: 'legacy-draft', formRevision: 1, updatedAt: draft.updatedAt - 1 })
+    expect(core.listAccounts()).toHaveLength(2)
+    expect(core.draftsFor(saved.posting.id)).toHaveLength(2)
+    expect(await core.reconcileDuplicates()).toBe(2)
+    expect(core.listAccounts()).toHaveLength(1)
+    expect(core.draftsFor(saved.posting.id)).toHaveLength(1)
+    expect(core.draftsFor(saved.posting.id)[0]?.formRevision).toBe(2)
   })
 
   it('enforces fact revisions inside the core when resuming', async () => {

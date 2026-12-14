@@ -834,6 +834,64 @@ export class ApplyCore {
   }
 
   /**
+   * Collapse legacy duplicate account and draft rows left before deterministic keys.
+   *
+   * Accounts keep the most recently updated row per tenant and repoint drafts.
+   * Drafts keep the highest form revision per posting and repoint submissions.
+   * @returns the number of duplicate rows removed.
+   */
+  async reconcileDuplicates(): Promise<number> {
+    return this.serialize(async () => {
+      let removed = 0
+      const accountGroups = new Map<string, [string, ApplyAccount][]>()
+      for (const entry of this.domain.table('accounts').entries()) {
+        const group = accountGroups.get(entry[1].origin) ?? []
+        group.push(entry)
+        accountGroups.set(entry[1].origin, group)
+      }
+      for (const group of accountGroups.values()) {
+        if (group.length < 2) continue
+        group.sort((left, right) => right[1].updatedAt - left[1].updatedAt)
+        const first = group[0]
+        if (first === undefined) continue
+        const kept = first[1]
+        for (const [key, account] of group.slice(1)) {
+          for (const [draftKey, draft] of this.domain.table('drafts').entries()) {
+            if (draft.accountId === account.id) {
+              await this.domain.table('drafts').put(draftKey, { ...draft, accountId: kept.id })
+            }
+          }
+          await this.domain.table('accounts').delete(key)
+          removed += 1
+        }
+      }
+      const draftGroups = new Map<string, [string, ApplyDraft][]>()
+      for (const entry of this.domain.table('drafts').entries()) {
+        const group = draftGroups.get(entry[1].postingId) ?? []
+        group.push(entry)
+        draftGroups.set(entry[1].postingId, group)
+      }
+      for (const group of draftGroups.values()) {
+        if (group.length < 2) continue
+        group.sort((left, right) => right[1].formRevision - left[1].formRevision || right[1].updatedAt - left[1].updatedAt)
+        const first = group[0]
+        if (first === undefined) continue
+        const kept = first[1]
+        for (const [key, draft] of group.slice(1)) {
+          for (const [submissionKey, submission] of this.domain.table('submissions').entries()) {
+            if (submission.draftId === draft.id) {
+              await this.domain.table('submissions').put(submissionKey, { ...submission, draftId: kept.id })
+            }
+          }
+          await this.domain.table('drafts').delete(key)
+          removed += 1
+        }
+      }
+      return removed
+    })
+  }
+
+  /**
    * Read the account record for one tenant.
    * @param origin - exact portal origin.
    * @returns the account, or undefined when never recorded.

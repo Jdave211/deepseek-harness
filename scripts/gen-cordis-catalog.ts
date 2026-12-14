@@ -217,6 +217,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   applyStore: 'experimental Employment store service — packages/experimental/employment-apply/README.md owns its domain and lifecycle',
   applyPipeline: 'client-side Employment pipeline source — packages/client/ui-employment/README.md owns the API',
   memoryStore: 'experimental Career Harness main-memory service — packages/experimental/employment-memory/README.md owns its domain and lifecycle',
+  outboundStore: 'experimental Career Harness outbound state service — packages/experimental/employment-outbound/README.md owns its domain and lifecycle',
   interviewStore: 'experimental Career Harness Interview preparation service — packages/experimental/employment-interview/README.md owns its domain and lifecycle',
   cuaInputPreference: 'profile setting internal to the native Computer Use bundle — packages/experimental/cua/README.md owns its storage and precedence',
   desktopFrameReceiver: 'internal Desktop receiver for the experimental frame-forwarding plugin — packages/experimental/frame-forwarding/README.md owns its availability and lifecycle',

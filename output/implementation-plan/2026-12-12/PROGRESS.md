@@ -10,7 +10,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
 | 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
 | 3 — one complete Apply workflow | Slices 3.1–3.4 implemented; keyless Apply recording deferred | None |
-| 4 — Outbound | Not started | — |
+| 4 — Outbound | Started: durable contacts, suppressions, drafts and threads | No live provider |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
 | 6 — realtime Interview | Not started | — |
 | 7 — evaluation and releases | Not started; baseline suites only | — |
@@ -43,6 +43,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-apply/tests/submission.spec.ts \
   packages/experimental/employment-resume/tests/worker.spec.ts \
   packages/experimental/employment-resume/tests/tool.spec.ts \
+  packages/experimental/employment-outbound/tests \
   packages/bundle/employment/tests/composition.spec.ts
 ```
 
@@ -190,7 +191,7 @@ Limitations of this slice:
 - Add answer-bank revisions (or an equivalent content hash) so an edited answer stales the draft instead of leaving identical answer IDs valid.
 - Constrain account transitions: probe before `created`, and require a credential reference or an explicit SSO note for `existing`.
 - Link a blocked draft to the employment-actions task/checkpoint so the runner, not only the draft table, sees it.
-- Record the Apply-preset keyless scenario with `DEEPSEEK_API_KEY` as the first 3.4 commit; until then the schema exception remains explicit.
+- Record the Apply-preset keyless scenario. Done: `snapshots/session/employment-apply/` records the Apply preset through the pi-ai `openai` route and replays with no provider key set. The replay harness layers a placeholder `OPENAI_API_KEY` beside the existing DeepSeek one so the recorded route can be prepared.
 - Reconcile or explicitly accept pre-fix duplicate account/draft rows before importing real data. The new keys update the first matching row but do not merge earlier duplicates; no production data exists yet.
 
 ### Phase 3 slice 3.4 — verified submission and receipt (partial)
@@ -201,6 +202,7 @@ Implemented in `employment-apply` and Electron Main:
 - `prepareSubmission` reuses `resumeDraft` for facts, role, blocked state, JD, form revision, answer revisions and resume hash, then requires the equal application, account, fit, posting JD, resume binding, answers and field hash, plus a portal upload record for the same posting, JD and artifact hash. A repeated idempotency key returns the existing manifest.
 - Drafts store answer revisions and go stale when an answer is edited. Accounts enforce legal transitions: `created` cannot follow `existing`/`created`, created accounts require a credential reference, and existing accounts require a password reference or an SSO note.
 - A draft carrying a task ID writes an employment-actions checkpoint: blocked for unanswered questions, active when cleared, completed when a submission confirms.
+- Startup reconciliation collapses legacy duplicate account rows (keeping the newest per tenant and repointing drafts) and draft rows (keeping the highest form revision and repointing submissions).
 - A submission manifest records the application, draft, fit, posting, account, JD, resume artifact and hash, fact revisions, answers, form revision, field hash and idempotency key.
 - `apply_submit` reserves and claims an Employment action, marks the submission dispatched with the Main action ID, and clicks the submit control carrying that action ID. The Main journal ID is recorded only after the click returns; it is never fabricated on the unknown path.
 - Main captures post-click evidence when requested: final URL, title, normalized visible text, text hash, receipt selector text and capture time.
@@ -209,11 +211,25 @@ Implemented in `employment-apply` and Electron Main:
 
 Checks: `packages/experimental/employment-apply/tests/submission.spec.ts` (manifest idempotency, verified-upload requirement, receipt-bound completion, altered evidence refusal, unknown outcome, stale fit), `account-draft.spec.ts` (answer revision staleness, account transitions), the tool suite (reconcile routing, task checkpoint), and the Main gate (click and standalone receipt evidence). Gate outcomes: one manifest per key; an unuploaded or unverified artifact is refused; confirmation without receipt text or with an altered text hash is refused; unknown leaves the application incomplete; a changed posting JD or edited answer refuses resume.
 
-Deferred release gate:
+Additional verification:
 
-- No recorded-session scenario mounts the Apply preset, so the Apply schemas still have no keyless fixture. Recording it with `DEEPSEEK_API_KEY` remains a release gate.
-- Pre-fix duplicate account/draft rows are updated in place but not merged; no production data exists yet.
+- `snapshots/session/employment-apply/` now mounts the Apply preset, records the Apply tool calls, and replays keylessly; it pins every `apply_*` model-visible schema and the protected-tool denial.
 - Live portal, account and receipt behavior are not exercised; the Main gate uses a loopback fake page.
+
+## Phase 4 — Outbound on shared memory (first slice)
+
+Implemented `packages/experimental/employment-outbound`:
+
+- Durable `employment_outbound` domain with contacts, suppressions, messages and threads.
+- Addresses normalize to lower case; one contact exists per address, preserving the first identity.
+- Suppressing an address blocks drafting and closes its open threads.
+- Message drafts bind a contact and optional role/company/thread, store a body hash and increment a revision on every edit. Sent messages remain immutable for a future provider adapter.
+- Provider threads link by provider identity; suppressed contacts cannot gain a new open thread.
+- `outbound_contact`, `outbound_message` and `outbound_thread` are mounted in the Outbound preset; the store is composition-level.
+
+Checks: `packages/experimental/employment-outbound/tests/outbound.spec.ts` (contact identity, suppression, revisions, restart) and `tests/tools.spec.ts` through the protected Outbound policy.
+
+Not implemented yet: provider send, delivery receipts, reply classification, follow-up cancellation, cross-campaign suppression, and calendar invitations. Those need provider credentials and live-account tests.
 
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
@@ -247,6 +263,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-apply/tests/submission.spec.ts \
   packages/experimental/employment-resume/tests/worker.spec.ts \
   packages/experimental/employment-resume/tests/tool.spec.ts \
+  packages/experimental/employment-outbound/tests \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
   packages/experimental/employment-automation/tests/runner.spec.ts \
   packages/experimental/employment-memory/tests/memory.spec.ts \
@@ -262,9 +279,9 @@ corepack pnpm exec vitest run \
   apps/desktop/tests/employment-phase2-gate.spec.ts
 ```
 
-Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
+Snapshot replays: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` and `-t employment-apply` (pinned scenarios with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 27 files, 266 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` is stale only for the concurrent uncommitted `employment-interview` Config; its regenerated diff was left unstaged. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
+Result: 29 files, 272 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` is stale only for the concurrent uncommitted `employment-interview` Config; its regenerated diff was left unstaged. The keyless `employment-memory` and `employment-apply` replays pass. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
@@ -272,7 +289,7 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 The working tree still carries the concurrent document/PDF, browser-login and interview-analysis workstream. Slice 3.3 was implemented in the main checkout from the pushed milestone with only its own files staged; keep the same staging discipline while that work remains uncommitted.
 
-Next actionable step: Phase 4 — Outbound on the shared memory and action stores — or record the Apply-preset keyless scenario first if `DEEPSEEK_API_KEY` becomes available. Slices 3.1–3.4 are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
+Next actionable step: continue Phase 4 with provider send/reconciliation adapters and live-account tests. Slices 3.1–3.4 are implemented and the Apply preset now has a keyless recorded scenario; Phase 4 has its durable state layer; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
 
 Known limitations recorded now:
 
@@ -284,7 +301,7 @@ Known limitations recorded now:
 - Identity, browser ownership and the native dispatch journal remain as the plan described. The action store owns reservations and leases, and the browser/Main action-ID join, automatic recovery and task-local blockers are implemented; per-account serialization beyond the single tab queue and DSH Schedule-delivered wakeups remain pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
 - One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.
-- No recorded-session scenario mounts the Apply preset, so `apply_jobs`, `apply_fit`, `apply_account`, `apply_draft`, `apply_submit` and `apply_browser` model-visible schemas have no keyless snapshot fixture. This is an explicit, tracked exception extended in the implementation plan: the schemas are covered by the protected-guard and Main broker tests, and recording a dedicated Apply-preset scenario with `DEEPSEEK_API_KEY` is a release gate before closing Phase 3.
+- The Apply preset now has a keyless recorded scenario (`snapshots/session/employment-apply/`): it mounts the real memory, action and Apply stores and policy, records reading Apply tools plus a denied `read`, and replays with no provider key set. The scenario was recorded through the pi-ai `openai` route because no DeepSeek key was available; replay substitutes the recorded stream.
 - No live provider, portal, connected mailbox, spend, or external action was exercised.
 
 ## Changed files

@@ -347,6 +347,7 @@
     { "path": "./packages/experimental/employment-resume" },
     { "path": "./packages/experimental/employment-apply-protected" },
     { "path": "./packages/experimental/employment-memory" },
+    { "path": "./packages/experimental/employment-outbound" },
     { "path": "./packages/experimental/employment-policy" },
     { "path": "./packages/experimental/employment-apply/tsconfig.host.json" },
     { "path": "./packages/experimental/employment-automation/tsconfig.host.json" },

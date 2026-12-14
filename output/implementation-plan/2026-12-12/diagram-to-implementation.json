@@ -84,8 +84,8 @@
         3,
         4
       ],
-      "status": "slice_3_4_implemented",
-      "evidence": "submission manifest, verified-upload check, action reservation, receipt-bound completion and reconcile cover the core path; keyless Apply recording remains a release gate"
+      "status": "slice_3_4_implemented_outbound_started",
+      "evidence": "submission manifest, verified-upload check, action reservation and receipt-bound completion cover Apply; employment-outbound/tests covers durable contacts, suppressions, drafts and threads; provider send remains pending"
     },
     {
       "component": "interview_context",
@@ -173,8 +173,8 @@
     }
   ],
   "baseline_checks": {
-    "test_files": 27,
-    "tests_passed": 266,
+    "test_files": 29,
+    "tests_passed": 272,
     "snapshot_replays": 1,
     "live_providers_tested": false,
     "build_run": false
