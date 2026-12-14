@@ -84,7 +84,7 @@ Tool definitions are stable. Imports append history and changed scope or source 
 <a id="known-limitations-and-deferred-work"></a>
 
 - Practice sessions, answers, evidence-linked rubric results and progress persist in the Interview domain and are linked to preparation, Session, role and employer.
-- The selector reads lexical matches over current facts, submitted resumes and sent correspondence; no embedding index exists. Resume episodes expose artifact metadata and bound fact versions, not the PDF bytes.
+- The selector reads lexical matches over current facts, submitted resumes and sent correspondence; no embedding index exists. Resume episodes expose artifact metadata and bound fact versions, not the PDF bytes. Unbound resumes and correspondence count as general, matching fact selection, so they remain visible inside a role or employer preparation. Suppression blocks future outreach only; sent correspondence stays importable after opt-out.
 - The interviewer and linked application are room context for the practice call; the conversation still runs through the Session model selected in the composer, and there is no live interviewer.
 - The picker mirrors the seeded Employment applications; it does not yet read a live application tracker.
 - Transcription needs the SenseVoice model download on first use and CPU inference near real time. There is no live transcription or live interviewer.

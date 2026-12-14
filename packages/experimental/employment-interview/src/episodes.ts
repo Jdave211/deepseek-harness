@@ -3,7 +3,9 @@
  *
  * The source exposes immutable submitted-resume metadata and selected sent
  * correspondence inside a preparation scope. It has no write route and never
- * exposes drafts, suppressed contacts, credentials or unrelated messages.
+ * exposes drafts, failed sends, credentials or unrelated messages. Suppression
+ * blocks future outreach only; sent history stays selectable after a contact
+ * opts out. Unbound records count as general, matching fact selection.
  * @module @deepseek-ai/dsh-employment-interview/episodes
  */
 
@@ -119,6 +121,7 @@ export class InterviewEpisodicSource implements EpisodicSource {
 
   /** Whether role/company/time scope admits one episode. */
   private visible(scope: InterviewScope, roleId: RoleId | undefined, companyId: CompanyId | undefined, at: number): boolean {
+    // An unbound record is general: visible under a role or company scope unless it names a different one.
     if (scope.roleId === undefined ? roleId !== undefined : roleId !== undefined && roleId !== scope.roleId) return false
     if (scope.companyId === undefined ? companyId !== undefined : companyId !== undefined && companyId !== scope.companyId) return false
     if (scope.from !== undefined && at < scope.from) return false

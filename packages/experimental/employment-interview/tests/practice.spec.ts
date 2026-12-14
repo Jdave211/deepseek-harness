@@ -349,3 +349,60 @@ it('selects and imports submitted resumes and correspondence inside the preparat
   const hidden = await call(ctx, agent, 'interview_search', { text: 'Platform' }, 'episode-search-hidden')
   expect(hidden.episodes).toEqual([])
 })
+
+
+it('keeps sent correspondence importable after suppression while hiding drafts', async () => {
+  const { ctx, agent } = await harness()
+  await call(ctx, agent, 'interview_prepare', { op: 'start' }, 'suppression-prep')
+  const outbound = ctx.outboundStore.core
+  const contact = await outbound.saveContact({ name: 'Ada', address: 'ada@example.test', source: 'company page' })
+  const draft = await outbound.draftMessage({
+    contactId: contact.id, subject: 'Draft opt out update', body: 'Draft opt out update body.',
+  })
+  const message = await outbound.draftMessage({
+    contactId: contact.id, subject: 'Sent opt out update', body: 'Sent opt out update body.',
+  })
+  const sent = await outbound.markSent(message.id, { providerMessageId: 'provider-opt-out', acceptedAt: Date.now() })
+  await outbound.suppress(contact.address, 'asked to stop outreach')
+
+  const found = await call(ctx, agent, 'interview_search', { text: 'opt out' }, 'suppression-search')
+  const episodes = found.episodes as { kind: string; sourceId: string }[]
+  expect(episodes).toHaveLength(1)
+  expect(episodes[0]).toMatchObject({ kind: 'correspondence', sourceId: sent.id })
+
+  const imported = await call(ctx, agent, 'interview_import', {
+    sourceKind: 'correspondence', sourceId: sent.id,
+  }, 'suppression-import-sent')
+  expect(imported.import).toMatchObject({
+    content: { kind: 'correspondence', messageId: sent.id, contactAddress: 'ada@example.test' },
+  })
+  const draftImport = await call(ctx, agent, 'interview_import', {
+    sourceKind: 'correspondence', sourceId: draft.id,
+  }, 'suppression-import-draft').catch((error: unknown) => error)
+  expect(String(draftImport)).toContain('not a sent outbound message')
+})
+
+it('treats unbound correspondence as general inside a role-scoped preparation', async () => {
+  const { ctx, agent } = await harness()
+  const memory = ctx.memoryStore.core
+  const role = await memory.saveRole({
+    company: 'Umbrella', title: 'Staff Platform Engineer', requisition: 'U-43',
+    url: 'https://umbrella.test/u-43', origin: 'https://umbrella.test', source: 'portal',
+  })
+  await call(ctx, agent, 'interview_prepare', {
+    op: 'start', roleId: role.id, companyId: role.companyId,
+  }, 'unbound-prep')
+  const outbound = ctx.outboundStore.core
+  const contact = await outbound.saveContact({ name: 'General Recruiter', address: 'general@example.test', source: 'referral' })
+  const message = await outbound.draftMessage({
+    contactId: contact.id, subject: 'General introduction', body: 'General introduction body.',
+  })
+  const sent = await outbound.markSent(message.id, { providerMessageId: 'provider-general', acceptedAt: Date.now() })
+
+  const found = await call(ctx, agent, 'interview_search', { text: 'General introduction' }, 'unbound-search')
+  expect(found.episodes).toEqual([expect.objectContaining({ kind: 'correspondence', sourceId: sent.id })])
+  const imported = await call(ctx, agent, 'interview_import', {
+    sourceKind: 'correspondence', sourceId: sent.id,
+  }, 'unbound-import')
+  expect(imported.import).toMatchObject({ content: { kind: 'correspondence', messageId: sent.id } })
+})

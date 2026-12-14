@@ -169,6 +169,10 @@ export class MemorySelector {
    * @returns the immutable snapshot or a model-facing refusal.
    */
   select(scope: InterviewScope, kind: ImportedContent['kind'], id: string, version?: number): SelectionResult {
+    if (kind === 'resume' || kind === 'correspondence') {
+      if (this.episodic === undefined) return { ok: false, reason: `${kind} history is unavailable in this composition` }
+      return this.episodic.select(scope, kind, id, version)
+    }
     const currentVersion = this.currentVersion(kind, id)
     if (currentVersion === undefined) return { ok: false, reason: `${kind} ${id} is not a current main-memory record` }
     if (version !== undefined && version !== currentVersion) {
@@ -218,10 +222,6 @@ export class MemorySelector {
         jdCapturedAt: role.jdCapturedAt,
       }
       return { ok: true, content }
-    }
-    if (kind === 'resume' || kind === 'correspondence') {
-      if (this.episodic === undefined) return { ok: false, reason: `${kind} history is unavailable in this composition` }
-      return this.episodic.select(scope, kind, id, version)
     }
     const company = this.core.getCompany(id as CompanyId)
     if (company === undefined) return { ok: false, reason: `company ${id} is absent` }
