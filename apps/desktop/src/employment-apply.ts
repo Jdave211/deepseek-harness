@@ -46,6 +46,7 @@ const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('captcha'), lease: id, kind: z.enum(['recaptcha-v2', 'turnstile']), siteKey: id,
     keyRef: id, operationId: id, actionId: id.optional() }).strict(),
   z.object({ op: z.literal('reconcile'), actionId: id }).strict(),
+  z.object({ op: z.literal('evidence'), lease: id, receiptSelector: selector }).strict(),
   z.object({ op: z.literal('browser-list') }).strict(),
   z.object({ op: z.literal('browser-navigate'), targetId: id.optional(), url }).strict(),
   z.object({ op: z.literal('browser-snapshot'), targetId: id.optional() }).strict(),
@@ -221,6 +222,23 @@ export class DesktopEmploymentApply {
           signal.addEventListener('abort', abort, { once: true })
           try { return await guest.executeJavaScript(`(() => { if (location.origin !== ${JSON.stringify(origin)}) throw Error('origin changed'); ${source} })()`) }
           finally { signal.removeEventListener('abort', abort) }
+        }
+        if (request.op === 'evidence') {
+          let receiptText: string | undefined
+          const deadline = Date.now() + 5_000
+          while (receiptText === undefined && Date.now() < deadline) {
+            const observed = await run(`/*submission-receipt*/ const e=document.querySelector(${JSON.stringify(request.receiptSelector)}); if(!e) return null;
+              const text=String(e.innerText||e.textContent||'').normalize('NFKC').replace(/\s+/gu,' ').trim(); return text ? {text} : null;`)
+            const value = z.object({ text: z.string().min(1) }).safeParse(observed)
+            if (value.success) receiptText = value.data.text.normalize('NFKC').replace(/\s+/gu, ' ').trim()
+            if (receiptText === undefined) await new Promise(resolve => setTimeout(resolve, 100))
+          }
+          const page = z.object({ url: z.string().min(1), title: z.string(), text: z.string() }).parse(
+            await run('return {url: location.href, title: document.title, text: document.body.innerText.slice(0,20000)};'))
+          const text = page.text.normalize('NFKC').replace(/\s+/gu, ' ').trim()
+          return { url: page.url, title: page.title, text,
+            textSha256: createHash('sha256').update(text).digest('hex'),
+            ...receiptText === undefined ? {} : { receiptText }, capturedAt: Date.now() }
         }
         if (request.op === 'snapshot') {
           const page = await run(`return {url: location.href, title: document.title,

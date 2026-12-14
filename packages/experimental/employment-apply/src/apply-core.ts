@@ -252,11 +252,13 @@ export class ApplyCore {
   async putAnswer(input: ApplyAnswerInput): Promise<ApplyAnswer> {
     validateScope(input)
     const id = input.id ?? `answer-${String(Date.now())}-${String(++this.sequence)}`
+    const previous = input.id === undefined ? undefined : this.domain.table('answers').get(input.id)
     const answer: ApplyAnswer = {
       id,
       question: input.question,
       answer: input.answer,
       scope: input.scope,
+      revision: (previous?.revision ?? 0) + 1,
       ...scopeFields(input.scope, input),
       updatedAt: Date.now(),
       ...input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt },
@@ -807,12 +809,22 @@ export class ApplyCore {
     const now = Date.now()
     const entry = [...this.domain.table('accounts').entries()].find(([, value]) => value.origin === origin)
     const existing = entry?.[1]
+    if (input.state === 'created' && (existing?.state === 'existing' || existing?.state === 'created')) {
+      throw new Error(`cannot change a ${existing.state} account to created`)
+    }
+    if (input.state === 'existing' && input.credentialRef === undefined && input.authKind !== 'sso') {
+      throw new Error('existing account requires a credential reference or an SSO note')
+    }
+    if (input.state === 'created' && input.credentialRef === undefined) {
+      throw new Error('created account requires the generated credential reference')
+    }
     const account: ApplyAccount = {
       id: existing?.id ?? `account-${String(now)}-${String(++this.sequence)}`,
       origin,
       state: input.state,
       ...input.credentialRef === undefined ? {} : { credentialRef: input.credentialRef },
       ...input.verificationRef === undefined ? {} : { verificationRef: input.verificationRef },
+      ...input.authKind === undefined ? {} : { authKind: input.authKind },
       ...input.reason === undefined ? {} : { reason: input.reason },
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -887,11 +899,20 @@ export class ApplyCore {
     }))
     if (fields.some(field => field.selector === '' || field.type === '')) throw new Error('draft fields require a selector and type')
     if (new Set(fields.map(field => field.selector)).size !== fields.length) throw new Error('draft fields repeat a selector')
+    const answerIds = [...new Set(input.answerIds ?? [])]
+    const answerRevisions = answerIds.map((answerId) => {
+      const answer = this.domain.table('answers').get(answerId)
+      if (answer === undefined) throw new Error(`unknown answer ${answerId}`)
+      return { answerId, revision: answer.revision }
+    })
     const unanswered = [...new Set((input.unanswered ?? []).map(question => question.trim()).filter(question => question !== ''))]
     if (unanswered.length === 0 && input.blocker !== undefined) throw new Error('a blocker requires at least one unanswered question')
     const now = Date.now()
     const entry = [...this.domain.table('drafts').entries()].find(([, value]) => value.postingId === input.postingId)
     const existing = entry?.[1]
+    if (existing?.taskId !== undefined && input.taskId !== undefined && existing.taskId !== input.taskId) {
+      throw new Error('draft cannot move to another task')
+    }
     const fieldsSha256 = createHash('sha256').update(JSON.stringify([...fields]
       .sort((left, right) => left.selector.localeCompare(right.selector)))).digest('hex')
     const draft: ApplyDraft = {
@@ -899,13 +920,15 @@ export class ApplyCore {
       postingId: input.postingId,
       ...input.roleId === undefined ? {} : { roleId: input.roleId },
       ...input.accountId === undefined ? {} : { accountId: input.accountId },
+      ...input.taskId === undefined ? {} : { taskId: input.taskId },
       origin: posting.origin,
       url: input.url,
       jdSha256: input.jdSha256,
       ...input.resumeArtifactId === undefined ? {} : { resumeArtifactId: input.resumeArtifactId },
       ...input.resumeSha256 === undefined ? {} : { resumeSha256: input.resumeSha256 },
       factRevisions,
-      answerIds: [...new Set(input.answerIds ?? [])],
+      answerIds,
+      answerRevisions,
       fields,
       fieldsSha256,
       formRevision: (existing?.formRevision ?? 0) + 1,
@@ -964,6 +987,13 @@ export class ApplyCore {
     if (draft.roleId !== undefined && this.evidence?.hasRole(draft.roleId) !== true) {
       throw new Error(`draft is stale: role ${draft.roleId} is missing`)
     }
+    for (const binding of draft.answerRevisions) {
+      const answer = this.domain.table('answers').get(binding.answerId)
+      if (answer === undefined) throw new Error(`draft is stale: answer ${binding.answerId} is missing`)
+      if (answer.revision !== binding.revision) {
+        throw new Error(`draft is stale: answer ${binding.answerId} moved from revision ${String(binding.revision)} to ${String(answer.revision)}`)
+      }
+    }
     if (draft.status === 'blocked') throw new Error(draft.blocker ?? `draft is blocked by ${String(draft.unanswered.length)} unanswered question(s)`)
     const posting = this.domain.table('postings').get(draft.postingId)
     const currentJd = posting?.jdSnapshots.at(-1)?.sha256
@@ -1018,6 +1048,13 @@ export class ApplyCore {
     if (application.status !== 'draft' && application.status !== 'paused') throw new Error('submission requires a draft or paused application')
     const draft = this.getDraft(input.draftId)
     if (draft === undefined) throw new Error(`unknown draft ${input.draftId}`)
+    for (const binding of draft.answerRevisions) {
+      const answer = this.domain.table('answers').get(binding.answerId)
+      if (answer === undefined) throw new Error(`draft is stale: answer ${binding.answerId} is missing`)
+      if (answer.revision !== binding.revision) {
+        throw new Error(`draft is stale: answer ${binding.answerId} moved from revision ${String(binding.revision)} to ${String(answer.revision)}`)
+      }
+    }
     if (draft.status === 'blocked') throw new Error(draft.blocker ?? `draft is blocked by ${String(draft.unanswered.length)} unanswered question(s)`)
     if (draft.formRevision !== input.formRevision) throw new Error('submission form revision does not match the draft')
     if (draft.fieldsSha256 !== input.fieldsSha256) throw new Error('submission field inventory does not match the draft')
@@ -1025,6 +1062,9 @@ export class ApplyCore {
     if (draft.resumeArtifactId !== input.resumeArtifactId || draft.resumeSha256 !== input.resumeSha256) {
       throw new Error('submission resume binding does not match the draft')
     }
+    const upload = this.listUploads(input.postingId).find(candidate => candidate.jdSha256 === input.jdSha256
+      && candidate.artifactSha256 === input.resumeSha256 && candidate.roleId === input.roleId)
+    if (upload === undefined) throw new Error('submission resume artifact has no verified portal upload for this posting and JD')
     if (JSON.stringify([...draft.answerIds].sort()) !== JSON.stringify([...input.answerIds].sort())) {
       throw new Error('submission answers do not match the draft')
     }
@@ -1052,6 +1092,7 @@ export class ApplyCore {
       postingId: input.postingId,
       ...input.roleId === undefined ? {} : { roleId: input.roleId },
       accountId: input.accountId,
+      ...input.taskId === undefined ? {} : { taskId: input.taskId },
       jdSha256: input.jdSha256,
       resumeArtifactId: input.resumeArtifactId,
       resumeSha256: input.resumeSha256,
@@ -1075,11 +1116,15 @@ export class ApplyCore {
    * @param journalId - Main journal identity.
    * @returns the updated submission.
    */
-  async markSubmissionDispatched(id: string, actionId: string, journalId: string): Promise<ApplySubmission> {
+  async markSubmissionDispatched(id: string, actionId: string, journalId?: string): Promise<ApplySubmission> {
     return this.serialize(async () => {
       const submission = this.getSubmission(id)
       if (submission === undefined) throw new Error(`unknown submission ${id}`)
-      const updated: ApplySubmission = { ...submission, state: 'dispatched', actionId, journalId, updatedAt: Date.now() }
+      const updated: ApplySubmission = {
+        ...submission, state: 'dispatched', actionId,
+        ...journalId === undefined ? {} : { journalId },
+        updatedAt: Date.now(),
+      }
       await this.domain.table('submissions').put(id, updated)
       return updated
     })

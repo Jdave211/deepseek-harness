@@ -36,6 +36,7 @@ async function harness() {
   await ctx.plugin(MemoryStore)
   await ctx.plugin(EmploymentActions)
   await ctx.plugin(ApplyStore)
+  await ctx.applyStore.core.putAnswer({ id: 'answer-1', question: 'Fixture question?', answer: 'Fixture answer.', scope: 'global' })
   const agent = { session: { id: 'apply-tool-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
     const scoped = createScope(inner, agent).ctx
@@ -271,7 +272,7 @@ it('keys accounts by tenant and refuses drafts bound to missing facts, roles or 
   }, 'bound-account')
   const accountId = (first.account as { id: string }).id
   const foreign = await call(ctx, agent, 'apply_account', {
-    op: 'save', origin: 'https://other.test', state: 'created',
+    op: 'save', origin: 'https://other.test', state: 'created', credentialRef: 'foreign-secret',
   }, 'bound-foreign-account')
 
   const canonical = await call(ctx, agent, 'apply_account', {
@@ -327,9 +328,12 @@ it('keys accounts by tenant and refuses drafts bound to missing facts, roles or 
 
   const blocked = await call(ctx, agent, 'apply_draft', {
     op: 'save', postingId, origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', jdSha256,
-    unanswered: ['What is your salary expectation?'], blocker: 'missing answer', unblockCondition: 'save the salary answer',
+    taskId: 'task-1', unanswered: ['What is your salary expectation?'], blocker: 'missing answer', unblockCondition: 'save the salary answer',
   }, 'bound-draft-blocked')
   expect(blocked.draft).toMatchObject({ status: 'blocked', formRevision: 2 })
+  expect(ctx.employmentActions.core.getCheckpoint('task-1')).toMatchObject({
+    phase: 'apply', state: 'blocked', blockedReason: 'missing answer', unblockCondition: 'save the salary answer',
+  })
   const refused = await call(ctx, agent, 'apply_draft', {
     op: 'resume', id: draftId, formRevision: 2, jdSha256,
   }, 'bound-draft-blocked-resume').catch((error: unknown) => error)
@@ -341,4 +345,13 @@ it('keys accounts by tenant and refuses drafts bound to missing facts, roles or 
   const absentDraft = await call(ctx, agent, 'apply_draft', { op: 'get', id: 'draft-missing' }, 'bound-draft-absent')
     .catch((error: unknown) => error)
   expect(String(absentDraft)).toContain('unknown draft')
+})
+
+
+it('routes submission reconciliation before any dispatch', async () => {
+  const { ctx, agent } = await harness()
+  const missing = await call(ctx, agent, 'apply_submit', {
+    op: 'reconcile', id: 'submission-missing', lease: 'tab-1', receiptSelector: '#receipt',
+  }, 'submit-reconcile-missing').catch((error: unknown) => error)
+  expect(String(missing)).toContain('unknown submission')
 })

@@ -4,6 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Group from '@deepseek-ai/cordis-plugin-group'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
+import EmploymentActions from '@deepseek-ai/dsh-employment-actions'
 import ApplyStore from '@deepseek-ai/dsh-employment-apply/store'
 import InterviewStore from '@deepseek-ai/dsh-employment-interview/store'
 import MemoryStore from '@deepseek-ai/dsh-employment-memory/store'
@@ -66,6 +67,7 @@ async function boot(presetId: 'apply' | 'interviewing') {
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
+  await ctx.plugin(EmploymentActions)
   await ctx.plugin(ApplyStore)
   await ctx.plugin(MemoryStore)
   await ctx.plugin(InterviewStore, { maxJdChars: 4000 })

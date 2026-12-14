@@ -62,6 +62,8 @@ export type ApplyAnswer = {
   readonly question: string
   readonly answer: string
   readonly scope: ApplyAnswerScope
+  /** Monotonic version; editing an answer increments it. */
+  readonly revision: number
   readonly company?: string | undefined
   readonly role?: string | undefined
   readonly origin?: string | undefined
@@ -210,6 +212,12 @@ export type ApplyDiscovery = {
 }
 
 
+/** One saved-answer version cited by a draft. */
+export type ApplyAnswerRevision = {
+  readonly answerId: string
+  readonly revision: number
+}
+
 /** One candidate-fact version cited by a fit or resume binding. */
 export type ApplyFactRevision = {
   readonly factId: string
@@ -278,6 +286,7 @@ export type ApplySubmission = {
   readonly postingId: string
   readonly roleId?: string | undefined
   readonly accountId: string
+  readonly taskId?: string | undefined
   readonly jdSha256: string
   readonly resumeArtifactId: string
   readonly resumeSha256: string
@@ -304,6 +313,7 @@ export interface ApplySubmissionInput {
   readonly postingId: string
   readonly roleId?: string
   readonly accountId: string
+  readonly taskId?: string
   readonly jdSha256: string
   readonly resumeArtifactId: string
   readonly resumeSha256: string
@@ -333,6 +343,8 @@ export type ApplyAccount = {
   readonly credentialRef?: string | undefined
   /** Read-only verification message or sender reference used to correlate recovery. */
   readonly verificationRef?: string | undefined
+  /** How the account authenticates; `sso` explains an absent password reference. */
+  readonly authKind?: 'password' | 'sso' | undefined
   /** Reason the account needs a user action. */
   readonly reason?: string | undefined
   readonly createdAt: number
@@ -345,6 +357,7 @@ export interface ApplyAccountInput {
   readonly state: ApplyAccountState
   readonly credentialRef?: string
   readonly verificationRef?: string
+  readonly authKind?: 'password' | 'sso'
   readonly reason?: string
 }
 
@@ -366,6 +379,8 @@ export type ApplyDraft = {
   readonly postingId: string
   readonly roleId?: string | undefined
   readonly accountId?: string | undefined
+  /** Owning employment-actions task, when the draft belongs to one. */
+  readonly taskId?: string | undefined
   readonly origin: string
   readonly url: string
   readonly jdSha256: string
@@ -373,6 +388,7 @@ export type ApplyDraft = {
   readonly resumeSha256?: string | undefined
   readonly factRevisions: readonly ApplyFactRevision[]
   readonly answerIds: readonly string[]
+  readonly answerRevisions: readonly ApplyAnswerRevision[]
   readonly fields: readonly ApplyDraftField[]
   readonly fieldsSha256: string
   readonly formRevision: number
@@ -389,6 +405,7 @@ export interface ApplyDraftInput {
   readonly postingId: string
   readonly roleId?: string
   readonly accountId?: string
+  readonly taskId?: string
   readonly origin: string
   readonly url: string
   readonly jdSha256: string

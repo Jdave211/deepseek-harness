@@ -11,14 +11,14 @@
 
 import z from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import type { ApplyAccount, ApplyAnswer, ApplyApplication, ApplyDiscovery, ApplyDraft, ApplyDraftField, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyJdSnapshot, ApplyPosting, ApplyReceipt, ApplySubmission, ApplySubmissionEvidence, ApplyUpload } from './types.ts'
+import type { ApplyAccount, ApplyAnswer, ApplyAnswerRevision, ApplyApplication, ApplyDiscovery, ApplyDraft, ApplyDraftField, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyJdSnapshot, ApplyPosting, ApplyReceipt, ApplySubmission, ApplySubmissionEvidence, ApplyUpload } from './types.ts'
 
 export type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyAnswerScope, ApplyApplication, ApplyApplicationInput,
   ApplyApplicationPatch, ApplyApplicationStatus, ApplyCoverage, ApplyCoverageOutcome, ApplyDiscovery,
   ApplyDiscoveryInput, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyFitInput, ApplyFitStaleness,
   ApplyFitVerdict, ApplyJdInput, ApplyJdSnapshot, ApplyPosting, ApplyPostingInput, ApplyPostingPatch,
-  ApplyAccount, ApplyAccountInput, ApplyAccountState, ApplyDraft, ApplyDraftField, ApplyDraftInput,
+  ApplyAccount, ApplyAccountInput, ApplyAccountState, ApplyAnswerRevision, ApplyDraft, ApplyDraftField, ApplyDraftInput,
   ApplyDraftResumeRequest, ApplyDraftStatus, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
   ApplySubmission, ApplySubmissionEvidence, ApplySubmissionInput, ApplySubmissionOutcome, ApplySubmissionState,
   ApplyUpload, ApplyUploadInput,
@@ -35,6 +35,7 @@ const answerSchema: z.ZodType<ApplyAnswer> = z.object({
   question: z.string().min(1),
   answer: z.string().min(1),
   scope: z.enum(['global', 'company', 'role', 'site']),
+  revision: z.number().int().positive().default(1),
   company: z.string().min(1).optional(),
   role: z.string().min(1).optional(),
   origin: z.string().min(1).optional(),
@@ -142,6 +143,7 @@ const submissionSchema: z.ZodType<ApplySubmission> = z.object({
   postingId: z.string().min(1),
   roleId: z.string().min(1).optional(),
   accountId: z.string().min(1),
+  taskId: z.string().min(1).optional(),
   jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   resumeArtifactId: z.string().min(1),
   resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -166,9 +168,15 @@ const accountSchema: z.ZodType<ApplyAccount> = z.object({
   state: z.enum(['unknown', 'existing', 'created', 'needs_user']),
   credentialRef: z.string().min(1).optional(),
   verificationRef: z.string().min(1).optional(),
+  authKind: z.enum(['password', 'sso']).optional(),
   reason: z.string().min(1).optional(),
   createdAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
+}).strict()
+
+const answerRevisionSchema: z.ZodType<ApplyAnswerRevision> = z.object({
+  answerId: z.string().min(1),
+  revision: z.number().int().positive(),
 }).strict()
 
 const draftFieldSchema: z.ZodType<ApplyDraftField> = z.object({
@@ -183,6 +191,7 @@ const draftSchema: z.ZodType<ApplyDraft> = z.object({
   postingId: z.string().min(1),
   roleId: z.string().min(1).optional(),
   accountId: z.string().min(1).optional(),
+  taskId: z.string().min(1).optional(),
   origin: z.string().min(1),
   url: z.string().min(1),
   jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -190,6 +199,7 @@ const draftSchema: z.ZodType<ApplyDraft> = z.object({
   resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
   factRevisions: z.array(factRevisionSchema),
   answerIds: z.array(z.string().min(1)),
+  answerRevisions: z.array(answerRevisionSchema).default([]),
   fields: z.array(draftFieldSchema),
   fieldsSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   formRevision: z.number().int().positive(),

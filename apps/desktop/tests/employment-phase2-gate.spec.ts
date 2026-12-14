@@ -259,6 +259,8 @@ it('captures the final page and receipt text after a submission click', async ()
   expect(result.state).toBe('dispatched')
   expect(result.evidence).toMatchObject({ receiptText: 'Application submitted', text: 'Thank you. Your application was submitted.' })
   expect(result.evidence.textSha256).toBe(createHash('sha256').update(result.evidence.text).digest('hex'))
+  const observed = await f.call({ op: 'evidence', lease: 'tab-1', receiptSelector: '#receipt' }) as { receiptText?: string }
+  expect(observed.receiptText).toBe('Application submitted')
 
   f.effects.receiptText = ''
   const pending = await f.call({

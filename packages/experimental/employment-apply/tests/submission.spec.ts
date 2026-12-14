@@ -30,7 +30,11 @@ async function open(): Promise<{ core: ApplyCore; close: () => Promise<void> }> 
     await ctx.fiber.dispose()
   }
   const evidence: ApplyEvidence = { factVersion: factId => factId === 'fact-1' ? 1 : undefined, hasRole: () => true }
-  return { core: new ApplyCore(domain, undefined, evidence), close }
+  const core = new ApplyCore(domain, undefined, evidence)
+  if (domain.table('answers').get('answer-1') === undefined) {
+    await core.putAnswer({ id: 'answer-1', question: 'Fixture question?', answer: 'Fixture answer.', scope: 'global' })
+  }
+  return { core, close }
 }
 
 /** Build the posting, account, fit, draft and application a submission needs. */
@@ -53,6 +57,10 @@ async function fixture(core: ApplyCore) {
   })
   const application = await core.createApplication({
     company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', url: 'https://jobs.acme.test/1', requisition: 'R-1',
+  })
+  await core.recordUpload({
+    postingId: posting.posting.id, jdSha256: hash('a'), artifactSha256: hash('b'),
+    parsedFields: 'Jordan Example jordan@example.test', factRevisions: [{ factId: 'fact-1', version: 1 }],
   })
   return { posting: posting.posting, account, fit, draft, application }
 }
@@ -88,6 +96,22 @@ describe('submission manifests', () => {
     })
   })
 
+  it('refuses a draft whose resume has no verified portal upload', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const parts = await fixture(core)
+    const unverified = await core.saveDraft({
+      postingId: parts.posting.id, accountId: parts.account.id, origin: 'https://jobs.acme.test',
+      url: 'https://jobs.acme.test/1', jdSha256: hash('a'), resumeArtifactId: 'missing-artifact', resumeSha256: hash('e'),
+      factRevisions: [{ factId: 'fact-1', version: 1 }], answerIds: ['answer-1'],
+      fields: [{ selector: '#name', name: 'name', type: 'text', valueSha256: hash('c') }],
+    })
+    await expect(core.prepareSubmission({
+      ...manifest(parts), draftId: unverified.id, resumeArtifactId: 'missing-artifact', resumeSha256: hash('e'),
+      formRevision: unverified.formRevision, fieldsSha256: unverified.fieldsSha256, idempotencyKey: 'no-upload',
+    })).rejects.toThrow('no verified portal upload')
+  })
+
   it('refuses confirmation without receipt text or with altered evidence', async () => {
     const { core, close } = await open()
     cleanups.push(close)
@@ -110,6 +134,8 @@ describe('submission manifests', () => {
     cleanups.push(close)
     const parts = await fixture(core)
     const submission = await core.prepareSubmission(manifest(parts))
+    const dispatched = await core.markSubmissionDispatched(submission.id, 'action-1')
+    expect(dispatched.journalId).toBeUndefined()
     const unknown = await core.settleSubmission(submission.id, { state: 'unknown', error: 'reply lost' })
     expect(unknown.state).toBe('unknown')
     expect(core.getApplication(parts.application.id)?.status).toBe('draft')

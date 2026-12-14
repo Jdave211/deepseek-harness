@@ -84,8 +84,8 @@
         3,
         4
       ],
-      "status": "slice_3_4_partial",
-      "evidence": "submission manifest, action reservation and receipt-bound completion cover the core path; artifact-manifest verification, answer revisions, account transitions, task linkage, snapshot and unknown reconciliation remain"
+      "status": "slice_3_4_implemented",
+      "evidence": "submission manifest, verified-upload check, action reservation, receipt-bound completion and reconcile cover the core path; keyless Apply recording remains a release gate"
     },
     {
       "component": "interview_context",
@@ -174,7 +174,7 @@
   ],
   "baseline_checks": {
     "test_files": 27,
-    "tests_passed": 263,
+    "tests_passed": 266,
     "snapshot_replays": 1,
     "live_providers_tested": false,
     "build_run": false

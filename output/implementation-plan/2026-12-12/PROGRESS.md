@@ -9,7 +9,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
 | 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
-| 3 — one complete Apply workflow | Slices 3.1–3.3 implemented; 3.4 partial | None |
+| 3 — one complete Apply workflow | Slices 3.1–3.4 implemented; keyless Apply recording deferred | None |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
 | 6 — realtime Interview | Not started | — |
@@ -198,23 +198,22 @@ Limitations of this slice:
 Implemented in `employment-apply` and Electron Main:
 
 - The `employment_apply` domain moved to version 6 (compatible with 1–5) with a `submissions` table.
-- `prepareSubmission` reuses `resumeDraft` for facts, role, blocked state, JD, form revision and resume hash, then requires the equal application, account, fit, posting JD, resume binding, answers and field hash. A repeated idempotency key returns the existing manifest.
+- `prepareSubmission` reuses `resumeDraft` for facts, role, blocked state, JD, form revision, answer revisions and resume hash, then requires the equal application, account, fit, posting JD, resume binding, answers and field hash, plus a portal upload record for the same posting, JD and artifact hash. A repeated idempotency key returns the existing manifest.
+- Drafts store answer revisions and go stale when an answer is edited. Accounts enforce legal transitions: `created` cannot follow `existing`/`created`, created accounts require a credential reference, and existing accounts require a password reference or an SSO note.
+- A draft carrying a task ID writes an employment-actions checkpoint: blocked for unanswered questions, active when cleared, completed when a submission confirms.
 - A submission manifest records the application, draft, fit, posting, account, JD, resume artifact and hash, fact revisions, answers, form revision, field hash and idempotency key.
-- `apply_submit` reserves and claims an Employment action, marks the submission dispatched with the Main action and journal IDs, and clicks the submit control carrying that action ID.
+- `apply_submit` reserves and claims an Employment action, marks the submission dispatched with the Main action ID, and clicks the submit control carrying that action ID. The Main journal ID is recorded only after the click returns; it is never fabricated on the unknown path.
 - Main captures post-click evidence when requested: final URL, title, normalized visible text, text hash, receipt selector text and capture time.
-- Only portal receipt text confirms the submission. Confirmation settles the action and marks the application `submitted` with the receipt and resume binding; a missing receipt leaves the submission dispatched, and a thrown dispatch leaves it unknown with the application still a draft.
+- Only portal receipt text confirms the submission. Confirmation settles the action and marks the application `submitted` with the receipt evidence and resume binding; the portal receipt text, not the internal journal ID, is the receipt evidence.
+- `reconcile` reads the current page through the Main evidence operation. With receipt text it confirms the unknown action and application; without it the submission stays unknown with the new evidence. A missing receipt after a click leaves the submission dispatched, and a thrown dispatch leaves it unknown with the application still a draft.
 
-Checks: `packages/experimental/employment-apply/tests/submission.spec.ts` (manifest idempotency, receipt-bound completion, altered evidence refusal, unknown outcome, stale fit) and the Main gate's receipt-evidence test. Gate outcomes: one manifest per key; confirmation without receipt text or with an altered text hash is refused; unknown leaves the application incomplete; a changed posting JD refuses a new manifest.
+Checks: `packages/experimental/employment-apply/tests/submission.spec.ts` (manifest idempotency, verified-upload requirement, receipt-bound completion, altered evidence refusal, unknown outcome, stale fit), `account-draft.spec.ts` (answer revision staleness, account transitions), the tool suite (reconcile routing, task checkpoint), and the Main gate (click and standalone receipt evidence). Gate outcomes: one manifest per key; an unuploaded or unverified artifact is refused; confirmation without receipt text or with an altered text hash is refused; unknown leaves the application incomplete; a changed posting JD or edited answer refuses resume.
 
-Still required before calling 3.4 complete:
+Deferred release gate:
 
-- Verify the draft's resume artifact against the worker manifest rather than trusting the caller-supplied id and hash (3.4 entry condition 1).
-- Add answer-bank revisions or an equivalent content hash so an edited answer stales the draft (entry condition 2).
-- Constrain account transitions and `existing` credential requirements (entry condition 3).
-- Link a blocked draft and its submission to the employment-actions task/checkpoint (entry condition 4).
-- Record the Apply-preset keyless scenario with `DEEPSEEK_API_KEY` (entry condition 5).
-- Reconcile or explicitly accept pre-fix duplicate rows (entry condition 6).
-- Reconcile an unknown submission through the Main journal and portal evidence; no retry path returns a confirmed application without receipt text.
+- No recorded-session scenario mounts the Apply preset, so the Apply schemas still have no keyless fixture. Recording it with `DEEPSEEK_API_KEY` remains a release gate.
+- Pre-fix duplicate account/draft rows are updated in place but not merged; no production data exists yet.
+- Live portal, account and receipt behavior are not exercised; the Main gate uses a loopback fake page.
 
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
@@ -265,7 +264,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 27 files, 263 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` is stale only for the concurrent uncommitted `employment-interview` Config; its regenerated diff was left unstaged. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
+Result: 27 files, 266 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` is stale only for the concurrent uncommitted `employment-interview` Config; its regenerated diff was left unstaged. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
@@ -273,7 +272,7 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 The working tree still carries the concurrent document/PDF, browser-login and interview-analysis workstream. Slice 3.3 was implemented in the main checkout from the pushed milestone with only its own files staged; keep the same staging discipline while that work remains uncommitted.
 
-Next actionable step: finish the remaining 3.4 entry conditions, starting with the Apply-preset keyless scenario (requires `DEEPSEEK_API_KEY`) or an explicit release-gate deferral. Slices 3.1–3.3 are implemented and 3.4 has a working manifest/receipt path; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
+Next actionable step: Phase 4 — Outbound on the shared memory and action stores — or record the Apply-preset keyless scenario first if `DEEPSEEK_API_KEY` becomes available. Slices 3.1–3.4 are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
 
 Known limitations recorded now:
 
@@ -285,7 +284,7 @@ Known limitations recorded now:
 - Identity, browser ownership and the native dispatch journal remain as the plan described. The action store owns reservations and leases, and the browser/Main action-ID join, automatic recovery and task-local blockers are implemented; per-account serialization beyond the single tab queue and DSH Schedule-delivered wakeups remain pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
 - One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.
-- No recorded-session scenario mounts the Apply preset, so `apply_jobs`, `apply_fit`, `apply_account`, `apply_draft`, `apply_submit` and `apply_browser` model-visible schemas have no keyless snapshot fixture. This is an explicit, tracked exception extended in the implementation plan: the schemas are covered by the protected-guard and Main broker tests, and recording a dedicated Apply-preset scenario with `DEEPSEEK_API_KEY` is the first verification task of slice 3.4.
+- No recorded-session scenario mounts the Apply preset, so `apply_jobs`, `apply_fit`, `apply_account`, `apply_draft`, `apply_submit` and `apply_browser` model-visible schemas have no keyless snapshot fixture. This is an explicit, tracked exception extended in the implementation plan: the schemas are covered by the protected-guard and Main broker tests, and recording a dedicated Apply-preset scenario with `DEEPSEEK_API_KEY` is a release gate before closing Phase 3.
 - No live provider, portal, connected mailbox, spend, or external action was exercised.
 
 ## Changed files

@@ -27,7 +27,11 @@ async function open(pool = new MemoryMediaPool(), evidence: ApplyEvidence = {
     await facility.closeAll()
     await ctx.fiber.dispose()
   }
-  return { core: new ApplyCore(domain, undefined, evidence), close }
+  const core = new ApplyCore(domain, undefined, evidence)
+  if (domain.table('answers').get('answer-1') === undefined) {
+    await core.putAnswer({ id: 'answer-1', question: 'Fixture question?', answer: 'Fixture answer.', scope: 'global' })
+  }
+  return { core, close }
 }
 
 /** Open, run, and close against a medium shared with the next open. */
@@ -48,7 +52,7 @@ describe('portal accounts', () => {
     const { core, close } = await open()
     cleanups.push(close)
     const first = await core.saveAccount({ origin: 'https://jobs.acme.test', state: 'existing', credentialRef: 'secret-1' })
-    const other = await core.saveAccount({ origin: 'https://other.test', state: 'created' })
+    const other = await core.saveAccount({ origin: 'https://other.test', state: 'created', credentialRef: 'secret-2' })
     await expect(core.saveAccount({ origin: 'https://jobs.acme.test', state: 'needs_user' })).rejects.toThrow('requires a reason')
     const updated = await core.saveAccount({
       origin: 'https://jobs.acme.test', state: 'needs_user', reason: 'email verification required', verificationRef: 'message-1',
@@ -60,6 +64,11 @@ describe('portal accounts', () => {
     })
     expect(core.listAccounts()).toHaveLength(2)
     expect(other.id).not.toBe(first.id)
+    await expect(core.saveAccount({ origin: 'https://other.test', state: 'created', credentialRef: 'secret-3' }))
+      .rejects.toThrow('cannot change a created account to created')
+    await expect(core.saveAccount({ origin: 'https://sso.test', state: 'existing' }))
+      .rejects.toThrow('credential reference or an SSO note')
+    expect((await core.saveAccount({ origin: 'https://sso.test', state: 'existing', authKind: 'sso' })).authKind).toBe('sso')
   })
 })
 
@@ -253,6 +262,20 @@ describe('form drafts', () => {
     versions.set('fact-1', 2)
     expect(() => opened.core.resumeDraft(draft.id, { formRevision: 1, jdSha256: hash('a') }))
       .toThrow('draft is stale: fact fact-1 moved from version 1 to 2')
+  })
+
+  it('stales a draft after its saved answer is edited', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const saved = await core.savePosting({
+      ...base, jd: { url: 'https://jobs.acme.test/jd/1', sha256: hash('a') },
+    })
+    const draft = await core.saveDraft({
+      postingId: saved.posting.id, origin: base.origin, url: base.url, jdSha256: hash('a'), answerIds: ['answer-1'],
+    })
+    await core.putAnswer({ id: 'answer-1', question: 'Fixture question?', answer: 'Edited answer.', scope: 'global' })
+    expect(() => core.resumeDraft(draft.id, { formRevision: 1, jdSha256: hash('a') }))
+      .toThrow('draft is stale: answer answer-1 moved from revision 1 to 2')
   })
 
   it('refuses a resume request after the posting JD changes', async () => {

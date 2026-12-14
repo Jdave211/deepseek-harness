@@ -183,6 +183,7 @@ const accountOperation = z.object({
   state: z.enum(['unknown', 'existing', 'created', 'needs_user']).optional(),
   credentialRef: z.string().min(1).optional(),
   verificationRef: z.string().min(1).optional(),
+  authKind: z.enum(['password', 'sso']).optional(),
   reason: z.string().min(1).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.op === 'save' && (value.origin === undefined || value.state === undefined)) {
@@ -193,7 +194,7 @@ const accountOperation = z.object({
 
 /** Submission operations. */
 const submissionOperation = z.object({
-  op: z.enum(['submit', 'get', 'list']),
+  op: z.enum(['submit', 'reconcile', 'get', 'list']),
   id: z.string().min(1).optional(),
   lease: z.string().min(1).optional(),
   selector: z.string().min(1).optional(),
@@ -209,6 +210,9 @@ const submissionOperation = z.object({
     if (required) ctx.addIssue({ code: 'custom', message: 'submit requires lease, selector, receiptSelector, operationId, draftId, fitId and applicationId' })
   }
   if (value.op === 'get' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'get requires id' })
+  if (value.op === 'reconcile' && (value.id === undefined || value.lease === undefined || value.receiptSelector === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'reconcile requires id, lease and receiptSelector' })
+  }
 })
 
 /** Saved form-draft operations. */
@@ -218,6 +222,7 @@ const draftOperation = z.object({
   postingId: z.string().min(1).optional(),
   roleId: z.string().min(1).optional(),
   accountId: z.string().min(1).optional(),
+  taskId: z.string().min(1).optional(),
   origin: z.string().min(1).optional(),
   url: z.string().min(1).optional(),
   jdSha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
@@ -299,6 +304,7 @@ export function apply(ctx: Context): void {
       state: request.state ?? 'unknown',
       ...request.credentialRef === undefined ? {} : { credentialRef: request.credentialRef },
       ...request.verificationRef === undefined ? {} : { verificationRef: request.verificationRef },
+      ...request.authKind === undefined ? {} : { authKind: request.authKind },
       ...request.reason === undefined ? {} : { reason: request.reason },
     })
     return { result: json({ account }) }
@@ -308,6 +314,7 @@ export function apply(ctx: Context): void {
       postingId: request.postingId ?? '',
       ...request.roleId === undefined ? {} : { roleId: request.roleId },
       ...request.accountId === undefined ? {} : { accountId: request.accountId },
+      ...request.taskId === undefined ? {} : { taskId: request.taskId },
       origin: request.origin ?? '',
       url: request.url ?? '',
       jdSha256: request.jdSha256 ?? '',
@@ -325,6 +332,14 @@ export function apply(ctx: Context): void {
       ...request.blocker === undefined ? {} : { blocker: request.blocker },
       ...request.unblockCondition === undefined ? {} : { unblockCondition: request.unblockCondition },
     })
+    if (draft.taskId !== undefined) {
+      const actions = ctx.employmentActions.core
+      await actions.saveCheckpoint(draft.status === 'blocked'
+        ? { taskId: draft.taskId, phase: 'apply', state: 'blocked',
+          blockedReason: draft.blocker ?? draft.unanswered[0] ?? 'draft is blocked',
+          ...draft.unblockCondition === undefined ? {} : { unblockCondition: draft.unblockCondition } }
+        : { taskId: draft.taskId, phase: 'apply', state: 'active' })
+    }
     return { result: json({ draft, ...draftStatus(draft) }) }
   }
   ctx.tools.register(defineTool({
@@ -670,6 +685,7 @@ export function apply(ctx: Context): void {
           state: { type: 'string', enum: ['unknown', 'existing', 'created', 'needs_user'], description: 'save: current account state.' },
           credentialRef: { type: 'string', description: 'save: saved Main credential reference, never a password.' },
           verificationRef: { type: 'string', description: 'save: read-only verification message reference.' },
+          authKind: { type: 'string', enum: ['password', 'sso'], description: 'save: how an existing account authenticates.' },
           reason: { type: 'string', description: 'save: why the account needs a user action.' },
         } },
     },
@@ -700,6 +716,7 @@ export function apply(ctx: Context): void {
           postingId: { type: 'string', description: 'save/list: sourced posting identity; list filters when supplied.' },
           roleId: { type: 'string', description: 'save: exact main-memory role identity.' },
           accountId: { type: 'string', description: 'save: account record used for this tenant.' },
+          taskId: { type: 'string', description: 'save: employment task that owns this draft.' },
           origin: { type: 'string', description: 'save: exact portal origin.' },
           url: { type: 'string', description: 'save: form page URL.' },
           jdSha256: { type: 'string', description: 'save/resume: JD capture hash the draft was filled against.' },
@@ -753,7 +770,7 @@ export function apply(ctx: Context): void {
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
-          op: { type: 'string', required: true, enum: ['submit', 'get', 'list'] },
+          op: { type: 'string', required: true, enum: ['submit', 'reconcile', 'get', 'list'] },
           id: { type: 'string', description: 'get: submission identity.' },
           lease: { type: 'string', description: 'submit: browser tab from tabs.' },
           selector: { type: 'string', description: 'submit: submit control selector.' },
@@ -774,6 +791,30 @@ export function apply(ctx: Context): void {
         return { result: json({ submission }) }
       }
       if (request.op === 'list') return { result: json({ submissions: core.submissions() }) }
+      if (request.op === 'reconcile') {
+        const submission = core.getSubmission(request.id ?? '')
+        if (submission === undefined) throw new Error(`unknown submission ${request.id ?? ''}`)
+        if (submission.state !== 'unknown') throw new Error(`submission is ${submission.state}, not unknown`)
+        if (submission.actionId === undefined) throw new Error('submission has no action identity to reconcile')
+        const evidence = z.object({
+          url: z.string().min(1), title: z.string(), text: z.string().min(1), textSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+          receiptText: z.string().min(1).optional(), capturedAt: z.number().int().nonnegative(),
+        }).strict().parse(await native.request({
+          op: 'evidence', lease: request.lease, receiptSelector: request.receiptSelector,
+        }, exec.signal))
+        const actions = ctx.employmentActions.core
+        if (evidence.receiptText === undefined) {
+          const pending = await core.settleSubmission(submission.id, { state: 'unknown', actionId: submission.actionId, evidence })
+          return { result: json({ submission: pending }) }
+        }
+        await actions.reconcile({ actionId: brandString<ActionId>(submission.actionId), outcome: 'confirmed',
+          providerId: submission.actionId, receipt: evidence.receiptText })
+        const confirmed = await core.settleSubmission(submission.id, {
+          state: 'confirmed', actionId: submission.actionId,
+          receipt: { kind: 'portal', evidence: evidence.receiptText, at: evidence.capturedAt }, evidence,
+        })
+        return { result: json({ submission: confirmed, application: core.getApplication(submission.applicationId) }) }
+      }
       const draft = core.getDraft(request.draftId ?? '')
       if (draft === undefined) throw new Error(`unknown draft ${request.draftId ?? ''}`)
       if (draft.accountId === undefined) throw new Error('submission requires a draft account binding')
@@ -785,6 +826,7 @@ export function apply(ctx: Context): void {
         postingId: draft.postingId,
         ...draft.roleId === undefined ? {} : { roleId: draft.roleId },
         accountId: draft.accountId,
+        ...draft.taskId === undefined ? {} : { taskId: draft.taskId },
         jdSha256: draft.jdSha256,
         resumeArtifactId: draft.resumeArtifactId,
         resumeSha256: draft.resumeSha256,
@@ -810,6 +852,7 @@ export function apply(ctx: Context): void {
         budgetId: 'apply-submissions',
         payloadSha256: submission.fieldsSha256,
         attachmentSha256s: [submission.resumeSha256],
+        ...submission.taskId === undefined ? {} : { taskId: submission.taskId },
       })
       if (reserved.kind === 'cap-reached') throw new Error('submission budget is exhausted')
       if (reserved.kind === 'conflict') throw new Error('submission action conflicts with an existing reservation')
@@ -822,7 +865,7 @@ export function apply(ctx: Context): void {
         throw new Error('submission action is already in doubt; reconcile before retrying')
       }
       const claim = await actions.claim({ actionId: intent.id, owner: 'apply-submit', leaseMs: 60_000 })
-      await core.markSubmissionDispatched(submission.id, intent.id, submission.id)
+      await core.markSubmissionDispatched(submission.id, intent.id)
       try {
         const result = z.object({
           journalId: z.string().min(1),
@@ -843,12 +886,15 @@ export function apply(ctx: Context): void {
           })
           return { result: json({ submission: pending }) }
         }
-        const receipt = { kind: 'portal' as const, reference: result.journalId, evidence: result.evidence.receiptText, at: result.evidence.capturedAt }
+        const receipt = { kind: 'portal' as const, evidence: result.evidence.receiptText, at: result.evidence.capturedAt }
         await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
           fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: result.journalId, receipt: result.evidence.receiptText })
         const confirmed = await core.settleSubmission(submission.id, {
           state: 'confirmed', actionId: intent.id, journalId: result.journalId, receipt, evidence: result.evidence,
         })
+        if (submission.taskId !== undefined) {
+          await actions.saveCheckpoint({ taskId: submission.taskId, phase: 'apply', state: 'completed' })
+        }
         return { result: json({ submission: confirmed, application: core.getApplication(submission.applicationId) }) }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'submission dispatch failed'
