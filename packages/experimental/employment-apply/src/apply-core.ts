@@ -309,7 +309,12 @@ export class ApplyCore {
    * @returns the durable record.
    * @throws {ApplyLimitError} when a cap is already reached.
    */
-  async createApplication(input: ApplyApplicationInput, sessionId?: string): Promise<ApplyApplication> {
+  createApplication(input: ApplyApplicationInput, sessionId?: string): Promise<ApplyApplication> {
+    return this.serialize(() => this.createApplicationNow(input, sessionId))
+  }
+
+  /** Create one application while the write chain holds. */
+  private async createApplicationNow(input: ApplyApplicationInput, sessionId?: string): Promise<ApplyApplication> {
     const canonical = canonicalPostingUrl(input.url)
     const tenant = originOf(input.origin)
     if (originOf(canonical) !== tenant) {
@@ -447,7 +452,12 @@ export class ApplyCore {
    * @param input - employer, role, URL, origin, optional aliases and JD capture.
    * @returns the durable posting, whether it was created, and JD invalidation.
    */
-  async savePosting(input: ApplyPostingInput): Promise<ApplyPostingSave> {
+  savePosting(input: ApplyPostingInput): Promise<ApplyPostingSave> {
+    return this.serialize(() => this.savePostingNow(input))
+  }
+
+  /** Save one posting while the write chain holds. */
+  private async savePostingNow(input: ApplyPostingInput): Promise<ApplyPostingSave> {
     const now = Date.now()
     const canonical = canonicalPostingUrl(input.url)
     const tenant = originOf(input.origin)

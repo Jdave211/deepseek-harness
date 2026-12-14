@@ -109,6 +109,26 @@ describe('posting identity', () => {
     })
   })
 
+  it('serializes concurrent posting and application saves for one requisition', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const base = { company: 'Acme', role: 'Engineer', origin: 'https://jobs.acme.test', requisition: 'R-1' }
+    const [left, right] = await Promise.all([
+      core.savePosting({ ...base, url: 'https://jobs.acme.test/1' }),
+      core.savePosting({ ...base, url: 'https://jobs.acme.test/2' }),
+    ])
+    expect(left.posting.id).toBe(right.posting.id)
+    expect(core.listPostings()).toHaveLength(1)
+
+    const created = await Promise.allSettled([
+      core.createApplication({ ...base, url: 'https://jobs.acme.test/1' }),
+      core.createApplication({ ...base, url: 'https://jobs.acme.test/2' }),
+    ])
+    expect(created.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(created.filter(result => result.status === 'rejected')).toHaveLength(1)
+    expect(core.listApplications()).toHaveLength(1)
+  })
+
   it('merges aliases without a requisition and fills a later requisition', async () => {
     const { core, close } = await open()
     cleanups.push(close)
