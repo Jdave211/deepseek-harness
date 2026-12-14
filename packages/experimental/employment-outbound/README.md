@@ -25,7 +25,7 @@ Own the durable outbound state shared by Outbound tasks: contacts with observed 
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the store once at composition level and the tools inside the Outbound preset. Contacts, suppressions, messages and threads survive restarts.
+Mount the store once at composition level and the tools inside the Outbound preset. The package builds both the tool plugin and the `./store` entry used by the composition. Contacts, suppressions, messages and threads survive restarts.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -33,7 +33,7 @@ Mount the store once at composition level and the tools inside the Outbound pres
 <details>
 <summary>Implementation internals</summary>
 
-Addresses are normalized to lower case and one contact exists per address. Suppressing an address blocks drafting and closes its open threads. A draft is bound to a contact and optional role/company/thread, carries a body hash and increments its revision on every edit. `outbound_send` delegates to the optional `outboundProvider` adapter behind the action ledger and records provider identities on acceptance. Reconciliation by provider message identity records acceptance and replies; a sent message is immutable.
+Addresses are normalized to lower case and one contact exists per address. Suppressing an address blocks drafting and closes its open threads. A draft is bound to a contact and optional role/company/thread, carries a body hash and increments its revision on every edit. `outbound_send` delegates to the optional `outboundProvider` adapter behind the action ledger and records provider identities on acceptance. Reconciliation by local message and provider identity verifies the recipient/body binding, settles the action confirmed or failed, and records replies. `recoverOutbound` runs at startup and on the configured interval to settle terminal messages and ask the adapter for acceptance when a receipt was lost; a sent message is immutable.
 
 </details>
 

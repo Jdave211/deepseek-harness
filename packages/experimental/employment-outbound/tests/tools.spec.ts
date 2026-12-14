@@ -16,6 +16,7 @@ import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import EmploymentActions from '@deepseek-ai/dsh-employment-actions'
 import OutboundStore from '@deepseek-ai/dsh-employment-outbound/store'
 import * as OutboundTools from '@deepseek-ai/dsh-employment-outbound'
+import { recoverOutbound } from '@deepseek-ai/dsh-employment-outbound'
 import * as Policy from '@deepseek-ai/dsh-employment-policy'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { createHash } from 'node:crypto'
@@ -40,7 +41,7 @@ async function harness() {
   const agent = { session: { id: 'outbound-tool-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
     const scoped = createScope(inner, agent).ctx
-    await scoped.plugin(OutboundTools)
+    await scoped.plugin(OutboundTools, { recoveryIntervalMs: 0 })
     await scoped.plugin(Policy, { preset: 'outbound' })
   } })
   return { ctx, agent }
@@ -167,8 +168,8 @@ it('reconciles a lost receipt and releases or fails the action by provider evide
   expect(ctx.employmentActions.core.getOutbox(brandString<ActionId>((unknown.message as { actionId: string }).actionId))).toBeUndefined()
   const twice = await call(ctx, agent, 'outbound_send', {
     op: 'reconcile', id: messageId, providerMessageId: 'provider-lost',
-  }, 'reconcile-twice').catch((error: unknown) => error)
-  expect(String(twice)).toContain('not unknown')
+  }, 'reconcile-twice')
+  expect(twice.message).toMatchObject({ status: 'sent', providerMessageId: 'provider-lost' })
 
   const secondDraft = await call(ctx, agent, 'outbound_message', {
     op: 'draft', contactId: contact.id, subject: 'Role', body: 'Hello',
@@ -181,5 +182,34 @@ it('reconciles a lost receipt and releases or fails the action by provider evide
     op: 'reconcile', id: secondId, providerMessageId: 'provider-lost',
   }, 'reconcile-rejected')
   expect(rejected.message).toMatchObject({ status: 'failed' })
+  expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 0, confirmed: 1 })
+})
+
+
+it('recovers a provider acceptance whose settlement was lost', async () => {
+  const { ctx, agent } = await harness()
+  const provider = {
+    async send() { throw new Error('connection reset after send') },
+    async lookup() { throw new Error('not used') },
+    async lookupAction() {
+      return { accepted: true, providerMessageId: 'provider-recovered', recipient: 'ada@example.test',
+        bodySha256: createHash('sha256').update('Hello').digest('hex') }
+    },
+  }
+  ctx.provide('outboundProvider', provider)
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'recover-contact')
+  const contact = saved.contact as { id: string }
+  const draft = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, subject: 'Role', body: 'Hello',
+  }, 'recover-draft')
+  const messageId = (draft.message as { id: string }).id
+  await call(ctx, agent, 'outbound_send', { op: 'send', id: messageId, accountId: 'mail-account' },
+    'recover-send').catch(() => undefined)
+  expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 1, confirmed: 0 })
+  expect(await recoverOutbound(ctx)).toBe(1)
+  const message = await call(ctx, agent, 'outbound_message', { op: 'get', id: messageId }, 'recover-get')
+  expect(message.message).toMatchObject({ status: 'sent', providerMessageId: 'provider-recovered' })
   expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 0, confirmed: 1 })
 })

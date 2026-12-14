@@ -1,5 +1,6 @@
 /** Model-facing Outbound tools: contacts, suppressions, drafts and thread links. @module */
 import type { Context } from '@deepseek-ai/cordis'
+import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
@@ -12,6 +13,17 @@ export const name = 'employment-outbound'
 
 /** The store owns durability; sending remains a separate action seam. */
 export const inject = ['tools', 'outboundStore', 'employmentActions']
+
+/** Recovery bounds for in-doubt outbound sends. */
+export interface Config {
+  /** Interval for scanning in-doubt outbound actions; 0 disables the timer. */
+  recoveryIntervalMs: number
+}
+
+/** Loader validation for the recovery interval. */
+export const Config: Schema<Partial<Config>, Config> = Schema.object({
+  recoveryIntervalMs: Schema.number().min(0).max(3_600_000).default(60_000),
+})
 
 /** @param value - tool result. @returns its JSON projection. */
 function json(value: unknown): JsonValue {
@@ -90,10 +102,77 @@ const sendOperation = z.object({
 })
 
 /**
+ * Reconcile messages whose local state and Employment action diverged.
+ *
+ * A terminal message settles a dispatched or unknown action without provider
+ * access. A queued or unknown message asks the provider adapter for acceptance
+ * by action binding, then writes the terminal message state.
+ * @param ctx - Host services carrying the outbound store, actions and optional provider.
+ * @returns the number of messages repaired.
+ */
+export async function recoverOutbound(ctx: Context): Promise<number> {
+  const provider: OutboundProvider | undefined = ctx.get('outboundProvider')
+  const core = ctx.outboundStore.core
+  const actions = ctx.employmentActions.core
+  let repaired = 0
+  for (const message of core.listMessages()) {
+    if (message.actionId === undefined) continue
+    if (message.status === 'draft' || message.status === 'suppressed') continue
+    const actionId = brandString<ActionId>(message.actionId)
+    const intent = actions.getIntent(actionId)
+    if (intent === undefined) continue
+    const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
+    if (contact === undefined) continue
+    const settle = async (outcome: 'confirmed' | 'failed', providerId?: string): Promise<void> => {
+      if (intent.state === 'unknown') {
+        await actions.reconcile({ actionId, outcome, ...providerId === undefined ? {} : { providerId } })
+      } else if (intent.state === 'dispatched' && intent.leaseOwner !== undefined) {
+        await actions.settle({ actionId, owner: intent.leaseOwner, fencingToken: intent.fencingToken, outcome,
+          ...providerId === undefined ? {} : { providerId } })
+      }
+    }
+    if (message.status === 'sent' || message.status === 'failed') {
+      if (intent.state === 'unknown' || intent.state === 'dispatched') {
+        await settle(message.status === 'sent' ? 'confirmed' : 'failed', message.providerMessageId)
+        repaired += 1
+      }
+      continue
+    }
+    if (intent.state === 'confirmed') {
+      if (intent.providerId === undefined) continue
+      await core.markSent(message.id, { providerMessageId: intent.providerId, acceptedAt: Date.now() })
+      repaired += 1
+      continue
+    }
+    if (intent.state === 'failed') {
+      await core.markFailed(message.id, intent.error ?? 'outbound action failed')
+      repaired += 1
+      continue
+    }
+    if (provider?.lookupAction === undefined) continue
+    const lookup = await provider.lookupAction({ actionId, recipient: contact.address,
+      subject: message.subject, bodySha256: message.bodySha256 })
+    if (lookup === undefined) continue
+    if (lookup.recipient !== contact.address || lookup.bodySha256 !== message.bodySha256) continue
+    if (lookup.accepted) {
+      await settle('confirmed', lookup.providerMessageId)
+      await core.markSent(message.id, { providerMessageId: lookup.providerMessageId,
+        ...lookup.providerThreadId === undefined ? {} : { providerThreadId: lookup.providerThreadId }, acceptedAt: Date.now() })
+    } else {
+      await settle('failed')
+      await core.markFailed(message.id, 'provider did not accept the message')
+    }
+    repaired += 1
+  }
+  return repaired
+}
+
+/**
  * Register outbound contact, draft and thread tools.
  * @param ctx - preset scope with tools and the shared store.
+ * @param config - recovery interval bounds.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config: Config): void {
   const core = ctx.outboundStore.core
   ctx.tools.register(defineTool({
     name: 'outbound_contact', environment: 'independent', timeoutMs: 15_000,
@@ -235,7 +314,7 @@ export function apply(ctx: Context): void {
       if (request.op === 'reconcile') {
         const message = core.getMessage(request.id ?? '')
         if (message === undefined) throw new Error(`unknown message ${request.id ?? ''}`)
-        if (message.status !== 'unknown') throw new Error(`message ${message.id} is ${message.status}, not unknown`)
+        if (message.status === 'draft') throw new Error(`message ${message.id} was never dispatched`)
         if (message.actionId === undefined) throw new Error(`message ${message.id} has no action identity to reconcile`)
         const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
         if (contact === undefined) throw new Error(`unknown contact ${message.contactId}`)
@@ -245,25 +324,33 @@ export function apply(ctx: Context): void {
           throw new Error('provider lookup does not match this message, recipient and body hash')
         }
         const actions = ctx.employmentActions.core
-        if (!lookup.accepted) {
-          const failed = await core.markFailed(message.id, 'provider did not accept the message')
-          await actions.reconcile({ actionId: brandString<ActionId>(message.actionId), outcome: 'failed',
-            error: 'provider did not accept the message' })
-          return { result: json({ message: failed, lookup }) }
+        const actionId = brandString<ActionId>(message.actionId)
+        const intent = actions.getIntent(actionId)
+        if (intent === undefined) throw new Error(`unknown action ${message.actionId}`)
+        const outcome = lookup.accepted ? 'confirmed' : 'failed'
+        if (intent.state === 'unknown') {
+          await actions.reconcile({ actionId, outcome,
+            ...lookup.accepted ? { providerId: lookup.providerMessageId } : { error: 'provider did not accept the message' } })
+        } else if (intent.state === 'dispatched') {
+          if (intent.leaseOwner === undefined) throw new Error(`action ${message.actionId} has no owner to settle`)
+          await actions.settle({ actionId, owner: intent.leaseOwner, fencingToken: intent.fencingToken, outcome,
+            ...lookup.accepted ? { providerId: lookup.providerMessageId } : { error: 'provider did not accept the message' } })
+        } else if (intent.state !== outcome) {
+          throw new Error(`action ${message.actionId} is ${intent.state}, not ${outcome}`)
         }
-        const sent = await core.markSent(message.id, {
-          providerMessageId: lookup.providerMessageId,
-          ...lookup.providerThreadId === undefined ? {} : { providerThreadId: lookup.providerThreadId },
-          acceptedAt: Date.now(),
-        })
-        await actions.reconcile({ actionId: brandString<ActionId>(message.actionId), outcome: 'confirmed',
-          providerId: lookup.providerMessageId })
-        if (lookup.providerThreadId !== undefined) {
+        const terminal = lookup.accepted
+          ? await core.markSent(message.id, {
+            providerMessageId: lookup.providerMessageId,
+            ...lookup.providerThreadId === undefined ? {} : { providerThreadId: lookup.providerThreadId },
+            acceptedAt: Date.now(),
+          })
+          : await core.markFailed(message.id, 'provider did not accept the message')
+        if (lookup.accepted && lookup.providerThreadId !== undefined) {
           const existing = core.listThreads().find(thread => thread.providerThreadId === lookup.providerThreadId)
-          if (existing === undefined) await core.linkThread({ contactId: sent.contactId, providerThreadId: lookup.providerThreadId })
+          if (existing === undefined) await core.linkThread({ contactId: terminal.contactId, providerThreadId: lookup.providerThreadId })
           if (lookup.replyAt !== undefined) await core.recordReply(lookup.providerThreadId, lookup.replyAt, lookup.replyText)
         }
-        return { result: json({ message: sent, lookup }) }
+        return { result: json({ message: terminal, lookup }) }
       }
       const message = core.getMessage(request.id ?? '')
       if (message === undefined) throw new Error(`unknown message ${request.id ?? ''}`)
@@ -304,4 +391,13 @@ export function apply(ctx: Context): void {
       }
     },
   }))
+
+  void recoverOutbound(ctx)
+  if (config.recoveryIntervalMs > 0) {
+    ctx.effect(() => {
+      const timer = setInterval(() => { void recoverOutbound(ctx) }, config.recoveryIntervalMs)
+      return () => { clearInterval(timer) }
+    }, 'employment-outbound: recovery')
+  }
+
 }

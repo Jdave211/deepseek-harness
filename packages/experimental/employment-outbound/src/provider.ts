@@ -35,6 +35,17 @@ export interface OutboundProvider {
   send(request: OutboundSendRequest): Promise<OutboundSendReceipt>
   /** @param providerMessageId - provider identity. @returns current acceptance and optional reply. */
   lookup(providerMessageId: string): Promise<OutboundProviderLookup>
+  /**
+   * Find a previously sent message when its provider identity was lost.
+   * @param request - local action, recipient and body binding.
+   * @returns acceptance evidence, or undefined when the provider has no match.
+   */
+  lookupAction?(request: {
+    readonly actionId: string
+    readonly recipient: string
+    readonly subject: string
+    readonly bodySha256: string
+  }): Promise<OutboundProviderLookup | undefined>
 }
 
 declare module '@deepseek-ai/cordis' {
