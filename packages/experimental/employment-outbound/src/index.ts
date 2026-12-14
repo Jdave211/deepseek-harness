@@ -84,8 +84,8 @@ const sendOperation = z.object({
   if (value.op === 'send' && (value.id === undefined || value.accountId === undefined)) {
     ctx.addIssue({ code: 'custom', message: 'send requires id and accountId' })
   }
-  if (value.op === 'reconcile' && value.providerMessageId === undefined) {
-    ctx.addIssue({ code: 'custom', message: 'reconcile requires providerMessageId' })
+  if (value.op === 'reconcile' && (value.id === undefined || value.providerMessageId === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'reconcile requires id and providerMessageId' })
   }
 })
 
@@ -233,19 +233,35 @@ export function apply(ctx: Context): void {
       const provider: OutboundProvider | undefined = ctx.get('outboundProvider')
       if (provider === undefined) throw new Error('no outbound provider adapter is mounted')
       if (request.op === 'reconcile') {
+        const message = core.getMessage(request.id ?? '')
+        if (message === undefined) throw new Error(`unknown message ${request.id ?? ''}`)
+        if (message.status !== 'unknown') throw new Error(`message ${message.id} is ${message.status}, not unknown`)
+        if (message.actionId === undefined) throw new Error(`message ${message.id} has no action identity to reconcile`)
+        const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
+        if (contact === undefined) throw new Error(`unknown contact ${message.contactId}`)
         const lookup = await provider.lookup(request.providerMessageId ?? '')
-        const message = core.messageForProvider(request.providerMessageId ?? '')
-        if (message === undefined) throw new Error(`unknown provider message ${request.providerMessageId ?? ''}`)
-        if (!lookup.accepted) return { result: json({ message, lookup }) }
-        const sent = message.status === 'sent' ? message : await core.markSent(message.id, {
+        if (lookup.providerMessageId !== request.providerMessageId
+          || lookup.recipient !== contact.address || lookup.bodySha256 !== message.bodySha256) {
+          throw new Error('provider lookup does not match this message, recipient and body hash')
+        }
+        const actions = ctx.employmentActions.core
+        if (!lookup.accepted) {
+          const failed = await core.markFailed(message.id, 'provider did not accept the message')
+          await actions.reconcile({ actionId: brandString<ActionId>(message.actionId), outcome: 'failed',
+            error: 'provider did not accept the message' })
+          return { result: json({ message: failed, lookup }) }
+        }
+        const sent = await core.markSent(message.id, {
           providerMessageId: lookup.providerMessageId,
           ...lookup.providerThreadId === undefined ? {} : { providerThreadId: lookup.providerThreadId },
           acceptedAt: Date.now(),
         })
+        await actions.reconcile({ actionId: brandString<ActionId>(message.actionId), outcome: 'confirmed',
+          providerId: lookup.providerMessageId })
         if (lookup.providerThreadId !== undefined) {
           const existing = core.listThreads().find(thread => thread.providerThreadId === lookup.providerThreadId)
           if (existing === undefined) await core.linkThread({ contactId: sent.contactId, providerThreadId: lookup.providerThreadId })
-          if (lookup.replyAt !== undefined) await core.recordReply(lookup.providerThreadId, lookup.replyAt)
+          if (lookup.replyAt !== undefined) await core.recordReply(lookup.providerThreadId, lookup.replyAt, lookup.replyText)
         }
         return { result: json({ message: sent, lookup }) }
       }
@@ -269,6 +285,7 @@ export function apply(ctx: Context): void {
         throw new Error('outbound send is already in doubt; reconcile before retrying')
       }
       const claim = await actions.claim({ actionId: reserved.intent.id, owner: 'outbound-send', leaseMs: 60_000 })
+      await core.markQueued(message.id, reserved.intent.id)
       try {
         const receipt = await provider.send({
           actionId: reserved.intent.id, messageId: message.id, address: contact.address,

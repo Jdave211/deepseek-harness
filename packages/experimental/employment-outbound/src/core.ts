@@ -209,17 +209,27 @@ export class OutboundCore {
     return this.serialize(async () => {
       const message = this.getMessage(id)
       if (message === undefined) throw new Error(`unknown message ${id}`)
-      if (message.status !== 'draft' && message.status !== 'queued') throw new Error(`message ${id} is ${message.status}, not sendable`)
-      const contact = [...this.domain.table('contacts').entries()].map(([, value]) => value)
-        .find(candidate => candidate.id === message.contactId)
-      if (contact === undefined || contact.suppressed || this.isSuppressed(contact.address)) {
-        throw new Error(`contact ${contact?.address ?? message.contactId} is suppressed`)
-      }
       const updated: OutboundMessage = {
         ...message, status: 'sent', providerMessageId: receipt.providerMessageId,
         ...receipt.providerThreadId === undefined ? {} : { providerThreadId: receipt.providerThreadId },
         sentAt: receipt.acceptedAt, updatedAt: Date.now(),
       }
+      await this.domain.table('messages').put(id, updated)
+      return updated
+    })
+  }
+
+  /**
+   * Record the action identity and queued state before provider dispatch.
+   * @param id - message identity.
+   * @param actionId - Employment action identity.
+   * @returns the durable queued message.
+   */
+  markQueued(id: string, actionId: string): Promise<OutboundMessage> {
+    return this.serialize(async () => {
+      const message = this.getMessage(id)
+      if (message === undefined) throw new Error(`unknown message ${id}`)
+      const updated: OutboundMessage = { ...message, status: 'queued', actionId, updatedAt: Date.now() }
       await this.domain.table('messages').put(id, updated)
       return updated
     })
@@ -241,17 +251,35 @@ export class OutboundCore {
   }
 
   /**
+   * Mark a hand-accepted send failed after provider reconciliation.
+   * @param id - message identity.
+   * @param error - why the provider did not accept it.
+   * @returns the durable failed message.
+   */
+  markFailed(id: string, error: string): Promise<OutboundMessage> {
+    return this.serialize(async () => {
+      const message = this.getMessage(id)
+      if (message === undefined) throw new Error(`unknown message ${id}`)
+      const updated: OutboundMessage = { ...message, status: 'failed', error, updatedAt: Date.now() }
+      await this.domain.table('messages').put(id, updated)
+      return updated
+    })
+  }
+
+  /**
    * Record a provider reply on the linked thread.
    * @param providerThreadId - provider thread identity.
    * @param at - reply time.
+   * @param text - optional reply text.
    * @returns the updated thread, or undefined when unknown.
    */
-  async recordReply(providerThreadId: string, at: number): Promise<OutboundThread | undefined> {
+  async recordReply(providerThreadId: string, at: number, text?: string): Promise<OutboundThread | undefined> {
     return this.serialize(async () => {
       const thread = [...this.domain.table('threads').entries()].map(([, value]) => value)
         .find(candidate => candidate.providerThreadId === providerThreadId)
       if (thread === undefined) return undefined
-      const updated: OutboundThread = { ...thread, lastMessageAt: at, updatedAt: Date.now() }
+      const updated: OutboundThread = { ...thread, lastMessageAt: at, lastReplyAt: at,
+        ...text === undefined ? {} : { lastReplyText: text }, updatedAt: Date.now() }
       await this.domain.table('threads').put(thread.id, updated)
       return updated
     })

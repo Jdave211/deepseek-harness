@@ -1,5 +1,7 @@
 /** The real Outbound tools through the protected Outbound policy. */
 import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope } from '@deepseek-ai/dsh-scope'
@@ -16,6 +18,7 @@ import OutboundStore from '@deepseek-ai/dsh-employment-outbound/store'
 import * as OutboundTools from '@deepseek-ai/dsh-employment-outbound'
 import * as Policy from '@deepseek-ai/dsh-employment-policy'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { createHash } from 'node:crypto'
 import { expect, it, onTestFinished } from 'vitest'
 
 /** Boot the real Outbound store, tools and policy over an in-memory medium. */
@@ -89,7 +92,10 @@ it('sends behind the action ledger and refuses a suppressed address at dispatch'
       sent.push({ address: request.address })
       return { providerMessageId: 'provider-1', providerThreadId: 'thread-1', acceptedAt: Date.now() }
     },
-    async lookup() { return { accepted: true, providerMessageId: 'provider-1', providerThreadId: 'thread-1', replyAt: Date.now() } },
+    async lookup() {
+      return { accepted: true, providerMessageId: 'provider-1', recipient: 'ada@example.test',
+        bodySha256: createHash('sha256').update('Hello').digest('hex'), providerThreadId: 'thread-1', replyAt: Date.now() }
+    },
   }
   ctx.provide('outboundProvider', provider)
   const saved = await call(ctx, agent, 'outbound_contact', {
@@ -105,10 +111,6 @@ it('sends behind the action ledger and refuses a suppressed address at dispatch'
   }, 'send-message')
   expect(delivered.message).toMatchObject({ status: 'sent', providerMessageId: 'provider-1', providerThreadId: 'thread-1' })
   expect(sent).toHaveLength(1)
-  const reconciled = await call(ctx, agent, 'outbound_send', {
-    op: 'reconcile', providerMessageId: 'provider-1',
-  }, 'send-reconcile')
-  expect(reconciled.lookup).toMatchObject({ accepted: true })
 
   const other = await call(ctx, agent, 'outbound_contact', {
     op: 'save', name: 'Grace', address: 'grace@example.test', source: 'referral',
@@ -125,4 +127,59 @@ it('sends behind the action ledger and refuses a suppressed address at dispatch'
   }, 'send-refused').catch((error: unknown) => error)
   expect(String(refused)).toContain('suppressed')
   expect(sent).toHaveLength(1)
+})
+
+
+it('reconciles a lost receipt and releases or fails the action by provider evidence', async () => {
+  const { ctx, agent } = await harness()
+  let accepted = true
+  const provider = {
+    async send() { throw new Error('provider timeout') },
+    async lookup() {
+      return { accepted, providerMessageId: 'provider-lost', recipient: 'ada@example.test',
+        bodySha256: createHash('sha256').update('Hello').digest('hex') }
+    },
+  }
+  ctx.provide('outboundProvider', provider)
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'reconcile-contact')
+  const contact = saved.contact as { id: string }
+  const draft = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, subject: 'Role', body: 'Hello',
+  }, 'reconcile-draft')
+  const messageId = (draft.message as { id: string }).id
+  const failedSend = await call(ctx, agent, 'outbound_send', {
+    op: 'send', id: messageId, accountId: 'mail-account',
+  }, 'reconcile-send-unknown').catch((error: unknown) => error)
+  expect(String(failedSend)).toContain('provider timeout')
+  const unknown = await call(ctx, agent, 'outbound_message', { op: 'get', id: messageId }, 'reconcile-get-unknown')
+  expect(unknown.message).toMatchObject({ status: 'unknown' })
+  expect((unknown.message as { actionId?: string }).actionId).toBeDefined()
+  expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 1, confirmed: 0 })
+  expect(ctx.employmentActions.core.getOutbox(brandString<ActionId>((unknown.message as { actionId: string }).actionId))).toBeDefined()
+
+  const reconciled = await call(ctx, agent, 'outbound_send', {
+    op: 'reconcile', id: messageId, providerMessageId: 'provider-lost',
+  }, 'reconcile-accepted')
+  expect(reconciled.message).toMatchObject({ status: 'sent', providerMessageId: 'provider-lost' })
+  expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 0, confirmed: 1 })
+  expect(ctx.employmentActions.core.getOutbox(brandString<ActionId>((unknown.message as { actionId: string }).actionId))).toBeUndefined()
+  const twice = await call(ctx, agent, 'outbound_send', {
+    op: 'reconcile', id: messageId, providerMessageId: 'provider-lost',
+  }, 'reconcile-twice').catch((error: unknown) => error)
+  expect(String(twice)).toContain('not unknown')
+
+  const secondDraft = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, subject: 'Role', body: 'Hello',
+  }, 'reconcile-second-draft')
+  const secondId = (secondDraft.message as { id: string }).id
+  await call(ctx, agent, 'outbound_send', { op: 'send', id: secondId, accountId: 'mail-account' },
+    'reconcile-second-send').catch(() => undefined)
+  accepted = false
+  const rejected = await call(ctx, agent, 'outbound_send', {
+    op: 'reconcile', id: secondId, providerMessageId: 'provider-lost',
+  }, 'reconcile-rejected')
+  expect(rejected.message).toMatchObject({ status: 'failed' })
+  expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 0, confirmed: 1 })
 })

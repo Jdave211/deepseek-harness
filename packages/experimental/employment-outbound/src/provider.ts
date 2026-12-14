@@ -20,6 +20,10 @@ export interface OutboundSendReceipt {
 export interface OutboundProviderLookup {
   readonly accepted: boolean
   readonly providerMessageId: string
+  /** Recipient the provider matched, used to verify the local message. */
+  readonly recipient: string
+  /** Body hash the provider matched, used to verify the local message. */
+  readonly bodySha256: string
   readonly providerThreadId?: string
   readonly replyAt?: number
   readonly replyText?: string

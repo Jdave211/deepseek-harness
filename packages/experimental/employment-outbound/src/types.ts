@@ -42,9 +42,12 @@ export type OutboundMessage = {
   readonly bodySha256: string
   readonly revision: number
   readonly status: OutboundMessageStatus
+  /** Employment action identity while dispatch is in doubt. */
+  readonly actionId?: string | undefined
   readonly providerMessageId?: string | undefined
   readonly providerThreadId?: string | undefined
   readonly sentAt?: number | undefined
+  readonly error?: string | undefined
   readonly createdAt: number
   readonly updatedAt: number
 }
@@ -66,6 +69,8 @@ export type OutboundThread = {
   readonly providerThreadId: string
   readonly subject?: string | undefined
   readonly lastMessageAt: number
+  readonly lastReplyAt?: number | undefined
+  readonly lastReplyText?: string | undefined
   readonly status: 'open' | 'closed' | 'suppressed'
   readonly createdAt: number
   readonly updatedAt: number
