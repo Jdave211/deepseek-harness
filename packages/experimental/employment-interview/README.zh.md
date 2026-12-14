@@ -69,11 +69,11 @@ Host 包为整个进程打开一次 `employment_interview` 域。一次准备最
 
 #### 模型看到的内容
 
-`interview_prepare` 返回准备作用域。`interview_search` 返回可见事实摘要及其来源与版本。`interview_import` 返回不可变快照，包含 `content.kind`、来源身份与版本。`interview_context` 返回准备信息以及每个导入的 `stale` 与 `inScope` 标记。被拒绝的导入会说明原因；被拒绝的非 Interview 工具返回 `InterviewCapabilityDenied`。
+`interview_prepare` 返回准备作用域。`interview_search` 返回可见事实摘要及其来源与版本。`interview_import` 返回不可变快照，包含 `content.kind`、来源身份与版本。`interview_context` 返回准备信息以及每个导入的 `stale` 与 `inScope` 标记。`interview_practice` 启动、回答、结束并读取关联 DSH Session 与角色的练习会话；`interview_rubric` 保存带证据的评分结果并按结论报告进度。被拒绝的导入会说明原因；被拒绝的非 Interview 工具返回 `InterviewCapabilityDenied`。
 
 #### Token 影响
 
-Interviewing preset 的四个工具定义固定。结果只携带所选作用域、匹配事实与导入快照；选择器的结果上限与配置的职位描述预算限制其大小。
+Interviewing preset 的六个工具定义固定。结果只携带所选作用域、匹配事实与导入快照；选择器的结果上限与配置的职位描述预算限制其大小。
 
 #### KV 缓存影响
 
@@ -83,7 +83,7 @@ Interviewing preset 的四个工具定义固定。结果只携带所选作用域
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 练习会话、逐题评分与进度仍保留在现有对话与录音库中；本切片只持久化准备与导入。
+- 练习会话、答案、带证据的评分结果与进度持久化在 Interview 领域中，并关联准备、Session、角色与雇主。已提交简历与选定通信的片段导入尚未实现。
 - 展示导入的上下文抽屉不属于本切片；`interview_context` 已返回其所需数据。
 - 导入覆盖主记忆事实、精确职位与公司。情景历史的选择将随动作记录一起到来。
 - 选择器对当前事实做词法匹配；没有嵌入索引。

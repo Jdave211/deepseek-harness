@@ -12,10 +12,14 @@ import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type { CandidateId, CompanyId, FactCategory, FactId, ImportedContent, RoleId } from '@deepseek-ai/dsh-employment-memory/types'
 import { factCategories, factStatuses } from '@deepseek-ai/dsh-employment-memory'
 import z from 'zod'
-import type { InterviewImport, InterviewPreparation, PreparationId, ImportId } from '../practice.ts'
+import type { InterviewImport, InterviewPractice, InterviewPracticeAnswer, InterviewPreparation, InterviewRubricResult,
+  PreparationId, ImportId, PracticeId, PracticeAnswerId, RubricResultId } from '../practice.ts'
 
 const preparationId = z.string().min(1).transform(value => brandString<PreparationId>(value))
 const importId = z.string().min(1).transform(value => brandString<ImportId>(value))
+const practiceId = z.string().min(1).transform(value => brandString<PracticeId>(value))
+const practiceAnswerId = z.string().min(1).transform(value => brandString<PracticeAnswerId>(value))
+const rubricResultId = z.string().min(1).transform(value => brandString<RubricResultId>(value))
 const candidateId = z.string().min(1).transform(value => brandString<CandidateId>(value))
 const roleId = z.string().min(1).transform(value => brandString<RoleId>(value))
 const companyId = z.string().min(1).transform(value => brandString<CompanyId>(value))
@@ -79,13 +83,53 @@ const importSchema: z.ZodType<InterviewImport> = z.object({
   importedAt: z.number().int().nonnegative(),
 }).strict()
 
+const practiceSchema: z.ZodType<InterviewPractice> = z.object({
+  id: practiceId,
+  preparationId,
+  sessionId: z.string().min(1).optional(),
+  roleId: roleId.optional(),
+  companyId: companyId.optional(),
+  rubricVersion: z.number().int().positive(),
+  status: z.enum(['active', 'completed']),
+  startedAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
+const practiceAnswerSchema: z.ZodType<InterviewPracticeAnswer> = z.object({
+  id: practiceAnswerId,
+  practiceId,
+  question: z.string().min(1).max(4_000),
+  answer: z.string().min(1).max(40_000),
+  transcriptRef: z.string().min(1).optional(),
+  recordingId: z.string().min(1).optional(),
+  revision: z.number().int().positive(),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
+const rubricResultSchema: z.ZodType<InterviewRubricResult> = z.object({
+  id: rubricResultId,
+  practiceId,
+  answerId: practiceAnswerId.optional(),
+  rubricVersion: z.number().int().positive(),
+  criterion: z.string().min(1).max(1_000),
+  verdict: z.enum(['strong', 'adequate', 'missing', 'unknown']),
+  evidenceQuote: z.string().min(1).max(4_000).optional(),
+  feedback: z.string().min(1).max(4_000),
+  createdAt: z.number().int().nonnegative(),
+}).strict()
+
 /** Interview-owned preparation and import domain. */
 export const interviewDomain = defineDomain({
   name: 'employment_interview',
-  version: 1,
+  version: 2,
+  compatibleVersions: [1],
   tables: {
     preparations: domainTable<string, InterviewPreparation>(preparationSchema),
     imports: domainTable<string, InterviewImport>(importSchema),
+    practices: domainTable<string, InterviewPractice>(practiceSchema),
+    practice_answers: domainTable<string, InterviewPracticeAnswer>(practiceAnswerSchema),
+    rubric_results: domainTable<string, InterviewRubricResult>(rubricResultSchema),
   },
 })
 

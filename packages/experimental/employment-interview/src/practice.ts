@@ -64,3 +64,65 @@ export interface InterviewImportView extends InterviewImport {
   /** Whether the source still falls inside the active preparation scope. */
   readonly inScope: boolean
 }
+
+
+/** Practice session identity. */
+export type PracticeId = Branded<'InterviewPracticeId'>
+
+/** Practice answer identity. */
+export type PracticeAnswerId = Branded<'InterviewPracticeAnswerId'>
+
+/** Rubric result identity. */
+export type RubricResultId = Branded<'InterviewRubricResultId'>
+
+/** One practice session linked to a preparation and optionally a DSH Session, role and employer. */
+export interface InterviewPractice {
+  readonly id: PracticeId
+  readonly preparationId: PreparationId
+  readonly sessionId?: string | undefined
+  readonly roleId?: RoleId | undefined
+  readonly companyId?: CompanyId | undefined
+  readonly rubricVersion: number
+  readonly status: 'active' | 'completed'
+  readonly startedAt: number
+  readonly updatedAt: number
+}
+
+/** One answer supplied during a practice session. */
+export interface InterviewPracticeAnswer {
+  readonly id: PracticeAnswerId
+  readonly practiceId: PracticeId
+  readonly question: string
+  readonly answer: string
+  readonly transcriptRef?: string | undefined
+  readonly recordingId?: string | undefined
+  readonly revision: number
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+/** Verdict of one rubric criterion. */
+export type InterviewRubricVerdict = 'strong' | 'adequate' | 'missing' | 'unknown'
+
+/** One evidence-linked rubric result for a practice session. */
+export interface InterviewRubricResult {
+  readonly id: RubricResultId
+  readonly practiceId: PracticeId
+  readonly answerId?: PracticeAnswerId | undefined
+  readonly rubricVersion: number
+  readonly criterion: string
+  readonly verdict: InterviewRubricVerdict
+  readonly evidenceQuote?: string | undefined
+  readonly feedback: string
+  readonly createdAt: number
+}
+
+/** Aggregated progress for one practice session. */
+export interface InterviewProgress {
+  readonly practiceId: PracticeId
+  readonly rubricVersion: number
+  readonly answers: number
+  readonly results: number
+  readonly byVerdict: Readonly<Record<InterviewRubricVerdict, number>>
+  readonly status: 'active' | 'completed'
+}

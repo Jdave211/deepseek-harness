@@ -34,7 +34,7 @@ async function harness() {
   ctx.provide('storageDomain', facility)
   await ctx.plugin(MemoryStore)
   await ctx.plugin(InterviewStore, { maxJdChars: 60 })
-  const agent = {} as Agent
+  const agent = { session: { id: 'interview-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
     const scoped = createScope(inner, agent).ctx
     await scoped.plugin(InterviewTools)
@@ -112,9 +112,10 @@ it('imports a scoped fact, reports a later correction as stale and never writes 
   })
 
   const afterCorrection = await call(ctx, agent, 'interview_context', {}, 'context')
-  expect(afterCorrection.imports).toEqual([
-    expect.objectContaining({ id: snapshot.id, stale: true, inScope: true, content: expect.objectContaining({ version: 1 }) }),
-  ])
+  expect(afterCorrection.imports).toHaveLength(1)
+  const correctedImport = (afterCorrection.imports as { id: string; stale: boolean; inScope: boolean; content: { version: number } }[])[0]
+  expect(correctedImport).toMatchObject({ id: snapshot.id, stale: true, inScope: true })
+  expect(correctedImport?.content.version).toBe(1)
 
   const refreshed = await call(ctx, agent, 'interview_import', {
     sourceKind: 'fact', sourceId: fact.fact.id,
@@ -148,9 +149,10 @@ it('stops retrieval when the preparation scope changes but keeps imported histor
   const search = await call(ctx, agent, 'interview_search', { text: 'migration' }, 'search-after')
   expect(search.facts).toEqual([])
   const context = await call(ctx, agent, 'interview_context', {}, 'context-after')
-  expect(context.imports).toEqual([
-    expect.objectContaining({ inScope: false, content: expect.objectContaining({ statement: 'Wrote the migration plan.' }) }),
-  ])
+  expect(context.imports).toHaveLength(1)
+  const narrowedImport = (context.imports as { inScope: boolean; content: { statement: string } }[])[0]
+  expect(narrowedImport).toMatchObject({ inScope: false })
+  expect(narrowedImport?.content.statement).toBe('Wrote the migration plan.')
 })
 
 it('refuses an import outside the preparation scope', async () => {
@@ -177,4 +179,70 @@ it('refuses an import outside the preparation scope', async () => {
     agent,
   })
   expect(result).toMatchObject({ isError: true })
+})
+
+
+it('loads the application UI entry without exposing Interview tools at root', async () => {
+  const { ctx } = await harness()
+  await ctx.plugin(InterviewTools, { toolsEnabled: false })
+  expect(ctx.tools.getAll().filter(tool => tool.name.startsWith('interview_'))).toEqual([])
+})
+
+
+it('persists practice answers, evidence-linked rubric results and progress by session/role', async () => {
+  const { ctx, agent } = await harness()
+  const memory = ctx.memoryStore.core
+  const role = await memory.saveRole({
+    company: 'Umbrella', title: 'Staff Platform Engineer', requisition: 'U-42',
+    url: 'https://umbrella.test/u-42', origin: 'https://umbrella.test',
+    jdText: 'Own the deployment platform.', source: 'portal',
+  })
+  await call(ctx, agent, 'interview_prepare', {
+    op: 'start', roleId: role.id, companyId: role.companyId,
+  }, 'practice-prep')
+  const started = await call(ctx, agent, 'interview_practice', { op: 'start', rubricVersion: 2 }, 'practice-start')
+  const practice = started.practice as { id: string; sessionId: string; roleId: string; rubricVersion: number }
+  expect(practice).toMatchObject({ sessionId: 'interview-session', roleId: role.id, rubricVersion: 2 })
+
+  const answered = await call(ctx, agent, 'interview_practice', {
+    op: 'answer', practiceId: practice.id, question: 'Tell me about a platform migration.',
+    answer: 'I moved forty services with staged rollouts.',
+    transcriptRef: 'transcript-1', recordingId: 'recording-1',
+  }, 'practice-answer')
+  const answer = answered.answer as { id: string; revision: number }
+  expect(answer.revision).toBe(1)
+  const revised = await call(ctx, agent, 'interview_practice', {
+    op: 'answer', practiceId: practice.id, answerId: answer.id,
+    question: 'Tell me about a platform migration.',
+    answer: 'I moved forty services with staged rollouts and rollback checks.',
+  }, 'practice-revise')
+  expect((revised.answer as { revision: number }).revision).toBe(2)
+
+  const missingEvidence = await call(ctx, agent, 'interview_rubric', {
+    op: 'save', practiceId: practice.id, criterion: 'Specific evidence', verdict: 'strong', feedback: 'Clear outcome.',
+  }, 'rubric-no-evidence').catch((error: unknown) => error)
+  expect(String(missingEvidence)).toContain('answer or evidence quote')
+  await call(ctx, agent, 'interview_rubric', {
+    op: 'save', practiceId: practice.id, answerId: answer.id, criterion: 'Specific evidence',
+    verdict: 'strong', evidenceQuote: 'staged rollouts', feedback: 'Name the rollback check earlier.',
+  }, 'rubric-save')
+  await call(ctx, agent, 'interview_rubric', {
+    op: 'save', practiceId: practice.id, criterion: 'Quantified impact', verdict: 'adequate',
+    evidenceQuote: 'forty services', feedback: 'Add the measured reliability result.',
+  }, 'rubric-second')
+
+  const results = await call(ctx, agent, 'interview_rubric', { op: 'list', practiceId: practice.id }, 'rubric-list')
+  expect(results.results).toHaveLength(2)
+  const progress = await call(ctx, agent, 'interview_rubric', { op: 'progress', practiceId: practice.id }, 'rubric-progress')
+  expect(progress.progress).toMatchObject({
+    practiceId: practice.id, rubricVersion: 2, answers: 1, results: 2,
+    byVerdict: { strong: 1, adequate: 1, missing: 0, unknown: 0 }, status: 'active',
+  })
+  await call(ctx, agent, 'interview_practice', { op: 'complete', practiceId: practice.id }, 'practice-complete')
+  const after = await call(ctx, agent, 'interview_practice', { op: 'progress', practiceId: practice.id }, 'practice-progress')
+  expect(after.progress).toMatchObject({ status: 'completed' })
+  const late = await call(ctx, agent, 'interview_practice', {
+    op: 'answer', practiceId: practice.id, question: 'Later?', answer: 'No.',
+  }, 'practice-late').catch((error: unknown) => error)
+  expect(String(late)).toContain('completed')
 })

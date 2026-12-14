@@ -85,8 +85,8 @@ const outboundCapabilities: CapabilityManifest = {
 const interviewingCapabilities: CapabilityManifest = {
   label: 'Interviewing',
   allowedTools: [
-    'interview_prepare', 'interview_search', 'interview_import', 'interview_context',
-    'ask_user_question',
+    'interview_analyze', 'interview_prepare', 'interview_search', 'interview_import', 'interview_context',
+    'interview_practice', 'interview_rubric', 'ask_user_question',
   ],
   readOnlyConnectors: false,
   denial: {

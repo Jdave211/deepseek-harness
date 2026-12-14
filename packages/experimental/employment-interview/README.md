@@ -69,11 +69,11 @@ The Host package opens the `employment_interview` domain once for the process. A
 
 #### What the model sees
 
-`interview_prepare` returns the preparation scope. `interview_search` returns visible fact summaries with source and version. `interview_import` returns the immutable snapshot, including `content.kind`, source identity and version. `interview_context` returns the preparation plus each import's `stale` and `inScope` flags. A refused import names its reason; a denied non-Interview tool returns `InterviewCapabilityDenied`.
+`interview_prepare` returns the preparation scope. `interview_search` returns visible fact summaries with source and version. `interview_import` returns the immutable snapshot, including `content.kind`, source identity and version. `interview_context` returns the preparation plus each import's `stale` and `inScope` flags. `interview_practice` starts, answers, completes and inspects a practice session linked to the DSH Session/role; `interview_rubric` saves evidence-linked rubric results and reports progress by verdict. A refused import names its reason; a denied non-Interview tool returns `InterviewCapabilityDenied`.
 
 #### Token effect
 
-The four tool definitions are fixed for the Interviewing preset. Results carry only the selected scope, matching facts and imported snapshots; the selector's result bound and the configured job-description budget cap their size.
+The six tool definitions are fixed for the Interviewing preset. Results carry only the selected scope, matching facts and imported snapshots; the selector's result bound and the configured job-description budget cap their size.
 
 #### KV Cache effect
 
@@ -83,7 +83,7 @@ Tool definitions are stable. Imports append history and changed scope or source 
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Practice sessions, per-answer rubric results and progress stay in the existing conversation and recording library; this slice persists preparation and imports only.
+- Practice sessions, answers, evidence-linked rubric results and progress persist in the Interview domain and are linked to preparation, Session, role and employer. Episodic imports of submitted resumes and selected correspondence are not implemented yet.
 - The context drawer that displays imports is not part of this slice; `interview_context` returns the data it needs.
 - Imports cover main-memory facts, exact roles and companies. Episodic history selection arrives with the action record.
 - The selector reads lexical matches over current facts; no embedding index exists.

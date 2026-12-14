@@ -17,7 +17,7 @@ import { isJsonValue } from '@deepseek-ai/dsh-util-values'
 import type { CompanyId, RoleId } from '@deepseek-ai/dsh-employment-memory/types'
 import { factCategories } from '@deepseek-ai/dsh-employment-memory'
 import z from 'zod'
-import type { PreparationId } from './practice.ts'
+import type { PracticeAnswerId, PracticeId, PreparationId } from './practice.ts'
 import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import type {} from './store/index.ts'
 
@@ -32,6 +32,8 @@ export const INTERVIEW_TOOL_NAMES = {
   search: 'interview_search',
   import: 'interview_import',
   context: 'interview_context',
+  practice: 'interview_practice',
+  rubric: 'interview_rubric',
 } as const
 
 /** Narrow the shared JSON test to a type guard for tool results. */
@@ -77,6 +79,46 @@ const importOperation = z.object({
 const contextOperation = z.object({
   preparationId: z.string().min(1).optional(),
 }).strict()
+
+/** Practice session operations. */
+const practiceOperation = z.object({
+  op: z.enum(['start', 'get', 'list', 'answer', 'complete', 'progress']),
+  practiceId: z.string().min(1).optional(),
+  preparationId: z.string().min(1).optional(),
+  rubricVersion: z.number().int().positive().optional(),
+  answerId: z.string().min(1).optional(),
+  question: z.string().min(1).max(4_000).optional(),
+  answer: z.string().min(1).max(40_000).optional(),
+  transcriptRef: z.string().min(1).optional(),
+  recordingId: z.string().min(1).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'answer' && (value.practiceId === undefined || value.question === undefined || value.answer === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'answer requires practiceId, question and answer' })
+  }
+  if ((value.op === 'get' || value.op === 'complete' || value.op === 'progress') && value.practiceId === undefined) {
+    ctx.addIssue({ code: 'custom', message: `${value.op} requires practiceId` })
+  }
+})
+
+/** Rubric result operations. */
+const rubricOperation = z.object({
+  op: z.enum(['save', 'list', 'progress']),
+  practiceId: z.string().min(1).optional(),
+  answerId: z.string().min(1).optional(),
+  rubricVersion: z.number().int().positive().optional(),
+  criterion: z.string().min(1).max(1_000).optional(),
+  verdict: z.enum(['strong', 'adequate', 'missing', 'unknown']).optional(),
+  evidenceQuote: z.string().min(1).max(4_000).optional(),
+  feedback: z.string().min(1).max(4_000).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'save' && (value.practiceId === undefined || value.criterion === undefined
+    || value.verdict === undefined || value.feedback === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'save requires practiceId, criterion, verdict and feedback' })
+  }
+  if ((value.op === 'list' || value.op === 'progress') && value.practiceId === undefined) {
+    ctx.addIssue({ code: 'custom', message: `${value.op} requires practiceId` })
+  }
+})
 
 /**
  * Register the Interview practice tools.
@@ -204,4 +246,97 @@ export function apply(ctx: Context): void {
       return Promise.resolve({ result: json({ preparation: scope, imports: store.core.importViews(scope) }) })
     },
   }))
+  ctx.tools.register(defineTool({
+    name: INTERVIEW_TOOL_NAMES.practice, environment: 'independent', timeoutMs: 15_000,
+    description: 'Start, answer, complete or inspect an interview practice session linked to the active preparation, DSH Session, role and employer. Answers persist inside the Interview domain with optional transcript and recording references; nothing is written to main memory.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['start', 'get', 'list', 'answer', 'complete', 'progress'] },
+          practiceId: { type: 'string', description: 'get/answer/complete/progress: practice identity.' },
+          preparationId: { type: 'string', description: 'start/list: preparation scope; omit for the active one.' },
+          rubricVersion: { type: 'number', description: 'start: positive rubric version.' },
+          answerId: { type: 'string', description: 'answer: revise this answer.' },
+          question: { type: 'string', description: 'answer: interviewer question.' },
+          answer: { type: 'string', description: 'answer: candidate response.' },
+          transcriptRef: { type: 'string', description: 'answer: transcript reference.' },
+          recordingId: { type: 'string', description: 'answer: local recording identity.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args, exec) {
+      const { operation: request } = z.object({ operation: practiceOperation }).parse(args)
+      switch (request.op) {
+        case 'start': {
+          const scope = preparation(request.preparationId)
+          const practice = await store.core.startPractice(scope, exec.agent?.session.id, request.rubricVersion ?? 1)
+          return { result: json({ practice }) }
+        }
+        case 'get': {
+          const practice = store.core.getPractice(brandString<PracticeId>(request.practiceId ?? ''))
+          if (practice === undefined) throw new Error(`unknown practice ${request.practiceId ?? ''}`)
+          return { result: json({ practice, answers: store.core.listAnswers(practice.id) }) }
+        }
+        case 'list': {
+          const scope = request.preparationId === undefined ? undefined : preparation(request.preparationId)
+          return { result: json({ practices: store.core.listPractices(scope?.id) }) }
+        }
+        case 'answer': {
+          const answer = await store.core.recordAnswer(brandString<PracticeId>(request.practiceId ?? ''), {
+            question: request.question ?? '', answer: request.answer ?? '',
+            ...request.answerId === undefined ? {} : { id: brandString<PracticeAnswerId>(request.answerId) },
+            ...request.transcriptRef === undefined ? {} : { transcriptRef: request.transcriptRef },
+            ...request.recordingId === undefined ? {} : { recordingId: request.recordingId },
+          })
+          return { result: json({ answer }) }
+        }
+        case 'complete': {
+          const practice = await store.core.completePractice(brandString<PracticeId>(request.practiceId ?? ''))
+          if (practice === undefined) throw new Error(`unknown practice ${request.practiceId ?? ''}`)
+          return { result: json({ practice }) }
+        }
+        case 'progress': {
+          const progress = store.core.practiceProgress(brandString<PracticeId>(request.practiceId ?? ''))
+          return { result: json({ progress }) }
+        }
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: INTERVIEW_TOOL_NAMES.rubric, environment: 'independent', timeoutMs: 15_000,
+    description: 'Save evidence-linked rubric results for one practice session or read progress by verdict. A result names a criterion, verdict and feedback, and must cite an answer or a literal evidence quote. Results are append-only in the Interview domain and never alter main-memory facts.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['save', 'list', 'progress'] },
+          practiceId: { type: 'string', description: 'Practice session identity.' },
+          answerId: { type: 'string', description: 'save: answer supporting the result.' },
+          rubricVersion: { type: 'number', description: 'save: override the practice rubric version.' },
+          criterion: { type: 'string', description: 'save: rubric criterion.' },
+          verdict: { type: 'string', enum: ['strong', 'adequate', 'missing', 'unknown'], description: 'save: criterion verdict.' },
+          evidenceQuote: { type: 'string', description: 'save: literal answer or transcript evidence.' },
+          feedback: { type: 'string', description: 'save: actionable feedback.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args) {
+      const { operation: request } = z.object({ operation: rubricOperation }).parse(args)
+      if (request.op === 'save') {
+        const result = await store.core.saveRubricResult(brandString<PracticeId>(request.practiceId ?? ''), {
+          criterion: request.criterion ?? '', verdict: request.verdict ?? 'unknown', feedback: request.feedback ?? '',
+          ...request.answerId === undefined ? {} : { answerId: brandString<PracticeAnswerId>(request.answerId) },
+          ...request.evidenceQuote === undefined ? {} : { evidenceQuote: request.evidenceQuote },
+          ...request.rubricVersion === undefined ? {} : { rubricVersion: request.rubricVersion },
+        })
+        return { result: json({ result }) }
+      }
+      const practiceId = brandString<PracticeId>(request.practiceId ?? '')
+      if (request.op === 'list') return { result: json({ results: store.core.listRubricResults(practiceId) }) }
+      return { result: json({ progress: store.core.practiceProgress(practiceId) }) }
+    },
+  }))
+
 }
