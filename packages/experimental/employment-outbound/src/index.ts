@@ -116,53 +116,57 @@ export async function recoverOutbound(ctx: Context): Promise<number> {
   const actions = ctx.employmentActions.core
   let repaired = 0
   for (const message of core.listMessages()) {
-    if (message.actionId === undefined) continue
-    if (message.status === 'draft' || message.status === 'suppressed') continue
-    const actionId = brandString<ActionId>(message.actionId)
-    const intent = actions.getIntent(actionId)
-    if (intent === undefined) continue
-    const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
-    if (contact === undefined) continue
-    const settle = async (outcome: 'confirmed' | 'failed', providerId?: string): Promise<void> => {
-      if (intent.state === 'unknown') {
-        await actions.reconcile({ actionId, outcome, ...providerId === undefined ? {} : { providerId } })
-      } else if (intent.state === 'dispatched' && intent.leaseOwner !== undefined) {
-        await actions.settle({ actionId, owner: intent.leaseOwner, fencingToken: intent.fencingToken, outcome,
-          ...providerId === undefined ? {} : { providerId } })
+    try {
+      if (message.actionId === undefined) continue
+      if (message.status === 'draft' || message.status === 'suppressed') continue
+      const actionId = brandString<ActionId>(message.actionId)
+      const intent = actions.getIntent(actionId)
+      if (intent === undefined) continue
+      const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
+      if (contact === undefined) continue
+      const settle = async (outcome: 'confirmed' | 'failed', providerId?: string): Promise<void> => {
+        if (intent.state === 'unknown') {
+          await actions.reconcile({ actionId, outcome, ...providerId === undefined ? {} : { providerId } })
+        } else if (intent.state === 'dispatched' && intent.leaseOwner !== undefined) {
+          await actions.settle({ actionId, owner: intent.leaseOwner, fencingToken: intent.fencingToken, outcome,
+            ...providerId === undefined ? {} : { providerId } })
+        }
       }
-    }
-    if (message.status === 'sent' || message.status === 'failed') {
-      if (intent.state === 'unknown' || intent.state === 'dispatched') {
-        await settle(message.status === 'sent' ? 'confirmed' : 'failed', message.providerMessageId)
+      if (message.status === 'sent' || message.status === 'failed') {
+        if (intent.state === 'unknown' || intent.state === 'dispatched') {
+          await settle(message.status === 'sent' ? 'confirmed' : 'failed', message.providerMessageId)
+          repaired += 1
+        }
+        continue
+      }
+      if (intent.state === 'confirmed') {
+        if (intent.providerId === undefined) continue
+        await core.markSent(message.id, { providerMessageId: intent.providerId, acceptedAt: Date.now() })
         repaired += 1
+        continue
       }
-      continue
-    }
-    if (intent.state === 'confirmed') {
-      if (intent.providerId === undefined) continue
-      await core.markSent(message.id, { providerMessageId: intent.providerId, acceptedAt: Date.now() })
+      if (intent.state === 'failed') {
+        await core.markFailed(message.id, intent.error ?? 'outbound action failed')
+        repaired += 1
+        continue
+      }
+      if (provider?.lookupAction === undefined) continue
+      const lookup = await provider.lookupAction({ actionId, recipient: contact.address,
+        subject: message.subject, bodySha256: message.bodySha256 })
+      if (lookup === undefined) continue
+      if (lookup.recipient !== contact.address || lookup.bodySha256 !== message.bodySha256) continue
+      if (lookup.accepted) {
+        await settle('confirmed', lookup.providerMessageId)
+        await core.markSent(message.id, { providerMessageId: lookup.providerMessageId,
+          ...lookup.providerThreadId === undefined ? {} : { providerThreadId: lookup.providerThreadId }, acceptedAt: Date.now() })
+      } else {
+        await settle('failed')
+        await core.markFailed(message.id, 'provider did not accept the message')
+      }
       repaired += 1
-      continue
+    } catch (error) {
+      ctx.logger.warn(`employment-outbound: recovery for message ${message.id} failed: ${error instanceof Error ? error.message : String(error)}`)
     }
-    if (intent.state === 'failed') {
-      await core.markFailed(message.id, intent.error ?? 'outbound action failed')
-      repaired += 1
-      continue
-    }
-    if (provider?.lookupAction === undefined) continue
-    const lookup = await provider.lookupAction({ actionId, recipient: contact.address,
-      subject: message.subject, bodySha256: message.bodySha256 })
-    if (lookup === undefined) continue
-    if (lookup.recipient !== contact.address || lookup.bodySha256 !== message.bodySha256) continue
-    if (lookup.accepted) {
-      await settle('confirmed', lookup.providerMessageId)
-      await core.markSent(message.id, { providerMessageId: lookup.providerMessageId,
-        ...lookup.providerThreadId === undefined ? {} : { providerThreadId: lookup.providerThreadId }, acceptedAt: Date.now() })
-    } else {
-      await settle('failed')
-      await core.markFailed(message.id, 'provider did not accept the message')
-    }
-    repaired += 1
   }
   return repaired
 }
@@ -392,10 +396,23 @@ export function apply(ctx: Context, config: Config): void {
     },
   }))
 
-  void recoverOutbound(ctx)
+  let recovering = false
+  const runRecovery = async (): Promise<void> => {
+    if (recovering) return
+    recovering = true
+    try {
+      await recoverOutbound(ctx)
+    } catch (error) {
+      ctx.logger.warn(`employment-outbound: recovery failed: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      recovering = false
+    }
+  }
+  void runRecovery()
   if (config.recoveryIntervalMs > 0) {
     ctx.effect(() => {
-      const timer = setInterval(() => { void recoverOutbound(ctx) }, config.recoveryIntervalMs)
+      const timer = setInterval(() => { void runRecovery() }, config.recoveryIntervalMs)
+      timer.unref()
       return () => { clearInterval(timer) }
     }, 'employment-outbound: recovery')
   }

@@ -213,3 +213,24 @@ it('recovers a provider acceptance whose settlement was lost', async () => {
   expect(message.message).toMatchObject({ status: 'sent', providerMessageId: 'provider-recovered' })
   expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 0, confirmed: 1 })
 })
+
+
+it('contains a recovery lookup failure without aborting the pass', async () => {
+  const { ctx, agent } = await harness()
+  const provider = {
+    async send() { throw new Error('provider timeout') },
+    async lookup() { return { accepted: false, providerMessageId: 'none', recipient: 'ada@example.test', bodySha256: 'a'.repeat(64) } },
+    async lookupAction() { throw new Error('provider lookup unavailable') },
+  }
+  ctx.provide('outboundProvider', provider)
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'contain-contact')
+  const draft = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: (saved.contact as { id: string }).id, subject: 'Role', body: 'Hello',
+  }, 'contain-draft')
+  await call(ctx, agent, 'outbound_send', {
+    op: 'send', id: (draft.message as { id: string }).id, accountId: 'mail-account',
+  }, 'contain-send').catch(() => undefined)
+  await expect(recoverOutbound(ctx)).resolves.toBe(0)
+})

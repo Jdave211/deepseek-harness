@@ -1379,6 +1379,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-memory -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-outbound -->
+<a id="deepseek-aidsh-employment-outbound"></a>
+
+## `@deepseek-ai/dsh-employment-outbound`
+
+- `inject`: `tools` · `outboundStore` · `employmentActions`
+- `source`: [`packages/experimental/employment-outbound/src/index.ts:18`](../packages/experimental/employment-outbound/src/index.ts)
+
+```ts config-catalog
+/** Recovery bounds for in-doubt outbound sends. */
+export interface Config {
+  /** Interval for scanning in-doubt outbound actions; 0 disables the timer. */
+  recoveryIntervalMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-outbound -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-policy -->
 <a id="deepseek-aidsh-employment-policy"></a>
 
