@@ -65,7 +65,8 @@ Stable definitions reuse the request prefix; results append history.
 
 - No provider send, delivery receipt, reply classification or follow-up scheduling exists yet. This package owns local outbound state only.
 - Contact remit and relationship are observed values supplied by the caller, not independently verified.
-- Suppression is local to this domain; provider-side blocks and cross-campaign suppression are not synchronized.
+- Suppression is local to this domain; provider-side blocks and cross-campaign suppression are not synchronized. It is checked when drafting, not yet immediately before provider dispatch.
+- Address normalization is lowercase and trim only; Gmail dots and plus-tags remain distinct identities. Provider-specific canonicalization is deferred.
 
 <a id="dev-note"></a>
 ### Dev Note

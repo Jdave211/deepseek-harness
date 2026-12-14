@@ -8,6 +8,7 @@ import EmploymentActions from '@deepseek-ai/dsh-employment-actions'
 import ApplyStore from '@deepseek-ai/dsh-employment-apply/store'
 import InterviewStore from '@deepseek-ai/dsh-employment-interview/store'
 import MemoryStore from '@deepseek-ai/dsh-employment-memory/store'
+import OutboundStore from '@deepseek-ai/dsh-employment-outbound/store'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -49,7 +50,7 @@ function presetPlugins(id: string): EntryOptions[] {
 }
 
 /** Boot the real preset rows through Loader with the Host services they consume. */
-async function boot(presetId: 'apply' | 'interviewing') {
+async function boot(presetId: 'apply' | 'outbound' | 'interviewing') {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   ctx.baseUrl = new URL('../', import.meta.url).href
@@ -70,8 +71,10 @@ async function boot(presetId: 'apply' | 'interviewing') {
   await ctx.plugin(EmploymentActions)
   await ctx.plugin(ApplyStore)
   await ctx.plugin(MemoryStore)
+  await ctx.plugin(OutboundStore)
   await ctx.plugin(InterviewStore, { maxJdChars: 4000 })
-  await ctx.loader.root.update(presetPlugins(presetId === 'apply' ? 'preset-apply' : 'preset-interviewing'))
+  const preset = presetId === 'apply' ? 'preset-apply' : presetId === 'outbound' ? 'preset-outbound' : 'preset-interviewing'
+  await ctx.loader.root.update(presetPlugins(preset))
   await ctx.loader.await()
   return { ctx, agent: {} as Agent }
 }
@@ -123,4 +126,23 @@ it('mounts the shipped Interviewing preset rows without main-memory writers or A
       error: { info: { code: 'INTERVIEW_CAPABILITY_DENIED' } },
     })
   }
+})
+
+
+it('mounts the shipped Outbound preset rows with outbound state tools and denies a late tool', async () => {
+  const { ctx, agent } = await boot('outbound')
+  expect(ctx.tools.get('outbound_contact', agent)).toBeDefined()
+  expect(ctx.tools.get('outbound_message', agent)).toBeDefined()
+  expect(ctx.tools.get('apply_record', agent)).toBeUndefined()
+  const saved = await dispatch(ctx, agent, 'outbound_contact', {
+    operation: { op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page' },
+  })
+  expect(saved).toMatchObject({ isError: false })
+  const listed = await dispatch(ctx, agent, 'outbound_contact', { operation: { op: 'list' } })
+  expect(listed).toMatchObject({ isError: false })
+  registerLateTool(ctx, 'read_file')
+  expect(await dispatch(ctx, agent, 'read_file')).toMatchObject({
+    isError: true,
+    error: { info: { code: 'OUTBOUND_CAPABILITY_DENIED' } },
+  })
 })
