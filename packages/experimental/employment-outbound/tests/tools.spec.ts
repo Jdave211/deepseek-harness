@@ -11,6 +11,7 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
 import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import EmploymentActions from '@deepseek-ai/dsh-employment-actions'
 import OutboundStore from '@deepseek-ai/dsh-employment-outbound/store'
 import * as OutboundTools from '@deepseek-ai/dsh-employment-outbound'
 import * as Policy from '@deepseek-ai/dsh-employment-policy'
@@ -31,6 +32,7 @@ async function harness() {
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
+  await ctx.plugin(EmploymentActions)
   await ctx.plugin(OutboundStore)
   const agent = { session: { id: 'outbound-tool-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
@@ -76,4 +78,51 @@ it('drafts for an unsuppressed contact and refuses after suppression', async () 
   expect(String(refused)).toContain('suppressed')
   const suppressed = await call(ctx, agent, 'outbound_thread', { op: 'get', id: (thread.thread as { id: string }).id }, 'thread-get')
   expect(suppressed.thread).toMatchObject({ status: 'suppressed' })
+})
+
+
+it('sends behind the action ledger and refuses a suppressed address at dispatch', async () => {
+  const { ctx, agent } = await harness()
+  const sent: { address?: string }[] = []
+  const provider = {
+    async send(request: { address: string }) {
+      sent.push({ address: request.address })
+      return { providerMessageId: 'provider-1', providerThreadId: 'thread-1', acceptedAt: Date.now() }
+    },
+    async lookup() { return { accepted: true, providerMessageId: 'provider-1', providerThreadId: 'thread-1', replyAt: Date.now() } },
+  }
+  ctx.provide('outboundProvider', provider)
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'send-contact')
+  const contact = saved.contact as { id: string }
+  const draft = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, subject: 'Role', body: 'Hello',
+  }, 'send-draft')
+  const messageId = (draft.message as { id: string }).id
+  const delivered = await call(ctx, agent, 'outbound_send', {
+    op: 'send', id: messageId, accountId: 'mail-account',
+  }, 'send-message')
+  expect(delivered.message).toMatchObject({ status: 'sent', providerMessageId: 'provider-1', providerThreadId: 'thread-1' })
+  expect(sent).toHaveLength(1)
+  const reconciled = await call(ctx, agent, 'outbound_send', {
+    op: 'reconcile', providerMessageId: 'provider-1',
+  }, 'send-reconcile')
+  expect(reconciled.lookup).toMatchObject({ accepted: true })
+
+  const other = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Grace', address: 'grace@example.test', source: 'referral',
+  }, 'send-other')
+  const otherContact = other.contact as { id: string }
+  const otherDraft = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: otherContact.id, subject: 'Role', body: 'Hello',
+  }, 'send-other-draft')
+  await call(ctx, agent, 'outbound_contact', {
+    op: 'suppress', address: 'grace@example.test', reason: 'opted out',
+  }, 'send-suppress')
+  const refused = await call(ctx, agent, 'outbound_send', {
+    op: 'send', id: (otherDraft.message as { id: string }).id, accountId: 'mail-account',
+  }, 'send-refused').catch((error: unknown) => error)
+  expect(String(refused)).toContain('suppressed')
+  expect(sent).toHaveLength(1)
 })

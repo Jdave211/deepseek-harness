@@ -5,6 +5,7 @@ import type {
   OutboundContact, OutboundContactInput, OutboundMessage, OutboundMessageInput, OutboundSuppression,
   OutboundThread, OutboundThreadInput,
 } from './domain.ts'
+import type { OutboundSendReceipt } from './provider.ts'
 import { outboundDomain } from './domain.ts'
 
 export type {
@@ -183,6 +184,75 @@ export class OutboundCore {
         revision: previous.revision + 1, updatedAt: Date.now(),
       }
       await this.domain.table('messages').put(id, updated)
+      return updated
+    })
+  }
+
+  /**
+   * Find a message by provider identity.
+   * @param providerMessageId - provider message identity.
+   * @returns the matching message, or undefined.
+   */
+  messageForProvider(providerMessageId: string): OutboundMessage | undefined {
+    return [...this.domain.table('messages').entries()].map(([, message]) => message)
+      .find(message => message.providerMessageId === providerMessageId)
+  }
+
+  /**
+   * Mark a draft sent with provider acceptance evidence.
+   * @param id - message identity.
+   * @param receipt - provider message and optional thread identities.
+   * @returns the durable sent message.
+   * @throws when the message is missing or not a draft.
+   */
+  markSent(id: string, receipt: OutboundSendReceipt): Promise<OutboundMessage> {
+    return this.serialize(async () => {
+      const message = this.getMessage(id)
+      if (message === undefined) throw new Error(`unknown message ${id}`)
+      if (message.status !== 'draft' && message.status !== 'queued') throw new Error(`message ${id} is ${message.status}, not sendable`)
+      const contact = [...this.domain.table('contacts').entries()].map(([, value]) => value)
+        .find(candidate => candidate.id === message.contactId)
+      if (contact === undefined || contact.suppressed || this.isSuppressed(contact.address)) {
+        throw new Error(`contact ${contact?.address ?? message.contactId} is suppressed`)
+      }
+      const updated: OutboundMessage = {
+        ...message, status: 'sent', providerMessageId: receipt.providerMessageId,
+        ...receipt.providerThreadId === undefined ? {} : { providerThreadId: receipt.providerThreadId },
+        sentAt: receipt.acceptedAt, updatedAt: Date.now(),
+      }
+      await this.domain.table('messages').put(id, updated)
+      return updated
+    })
+  }
+
+  /**
+   * Mark an uncertain send without provider acceptance.
+   * @param id - message identity.
+   * @returns the durable message.
+   */
+  markSendUnknown(id: string): Promise<OutboundMessage> {
+    return this.serialize(async () => {
+      const message = this.getMessage(id)
+      if (message === undefined) throw new Error(`unknown message ${id}`)
+      const updated: OutboundMessage = { ...message, status: 'unknown', updatedAt: Date.now() }
+      await this.domain.table('messages').put(id, updated)
+      return updated
+    })
+  }
+
+  /**
+   * Record a provider reply on the linked thread.
+   * @param providerThreadId - provider thread identity.
+   * @param at - reply time.
+   * @returns the updated thread, or undefined when unknown.
+   */
+  async recordReply(providerThreadId: string, at: number): Promise<OutboundThread | undefined> {
+    return this.serialize(async () => {
+      const thread = [...this.domain.table('threads').entries()].map(([, value]) => value)
+        .find(candidate => candidate.providerThreadId === providerThreadId)
+      if (thread === undefined) return undefined
+      const updated: OutboundThread = { ...thread, lastMessageAt: at, updatedAt: Date.now() }
+      await this.domain.table('threads').put(thread.id, updated)
       return updated
     })
   }

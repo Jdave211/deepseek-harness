@@ -9,6 +9,8 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../storage/storage-domain" },
     { "path": "../../core/tools" },
-    { "path": "../../util/values" }
+    { "path": "../../util/brand" },
+    { "path": "../../util/values" },
+    { "path": "../employment-actions" }
   ]
 }

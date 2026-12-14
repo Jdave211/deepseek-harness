@@ -13510,6 +13510,12 @@ importers:
       '@deepseek-ai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@deepseek-ai/dsh-employment-actions':
+        specifier: workspace:*
+        version: link:../employment-actions
       '@deepseek-ai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm

@@ -125,7 +125,7 @@ it('denies connector mutations and shell in Outbound while admitting outreach an
     'spreadsheet_read', 'spreadsheet_edit', 'document_ocr', 'presentation_read', 'presentation_create', 'report_write',
     'pdf_read', 'document_read', 'document_edit', 'document_render', 'document_convert',
     'mcp__firecrawl__jobs_search', 'mcp__firecrawl__people_company_search', 'mcp__firecrawl__firecrawl_scrape',
-    'memory_context', 'memory_fact', 'memory_role', 'outbound_contact', 'outbound_message', 'web_fetch', 'web_search',
+    'memory_context', 'memory_fact', 'memory_role', 'outbound_contact', 'outbound_message', 'outbound_thread', 'outbound_send', 'web_fetch', 'web_search',
     'present', 'mcp__gmail__get_message', 'mcp__apollo__apollo_mixed_people_api_search',
     'mcp__perplexity__perplexity_search', 'mcp__perplexity__perplexity_research',
   ]

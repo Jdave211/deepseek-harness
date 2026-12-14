@@ -32,7 +32,7 @@ const messageSchema: z.ZodType<OutboundMessage> = z.object({
   body: z.string().min(1),
   bodySha256: z.string().regex(/^[a-f0-9]{64}$/u),
   revision: z.number().int().positive(),
-  status: z.enum(['draft', 'queued', 'sent', 'failed', 'suppressed']),
+  status: z.enum(['draft', 'queued', 'sent', 'failed', 'unknown', 'suppressed']),
   providerMessageId: z.string().min(1).optional(),
   providerThreadId: z.string().min(1).optional(),
   sentAt: z.number().int().positive().optional(),

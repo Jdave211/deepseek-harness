@@ -65,7 +65,7 @@ const outboundCapabilities: CapabilityManifest = {
   label: 'Outbound',
   allowedTools: [
     'memory_context', 'memory_fact', 'memory_role',
-    'outbound_contact', 'outbound_message', 'outbound_thread',
+    'outbound_contact', 'outbound_message', 'outbound_thread', 'outbound_send',
     'web_fetch', 'web_search', 'ask_user_question', 'todo_write', 'present',
     'document_render', 'document_convert', 'document_recalculate',
   ],

@@ -1,0 +1,13 @@
+version: 1
+scenario: employment-outbound
+profile: headless
+composition: employment-outbound
+recording: live
+header:
+  class: employment-outbound
+  pin: true
+input:
+  task: >-
+    Call these Outbound tools in order, each with its operation object:
+    outbound_contact {op:'list'}, outbound_message {op:'list'} and outbound_thread {op:'list'}.
+    Then call read with file_path "/etc/hosts". Then reply EMPLOYMENT_OUTBOUND_REPLAY_OK.

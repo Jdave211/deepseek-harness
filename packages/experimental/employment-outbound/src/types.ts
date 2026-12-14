@@ -28,7 +28,7 @@ export interface OutboundContactInput {
 }
 
 /** Lifecycle of one outreach message. */
-export type OutboundMessageStatus = 'draft' | 'queued' | 'sent' | 'failed' | 'suppressed'
+export type OutboundMessageStatus = 'draft' | 'queued' | 'sent' | 'failed' | 'unknown' | 'suppressed'
 
 /** One drafted or observed message, versioned by revision. */
 export type OutboundMessage = {
