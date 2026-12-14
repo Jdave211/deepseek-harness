@@ -84,8 +84,8 @@
         3,
         4
       ],
-      "status": "slice_3_3_implemented",
-      "evidence": "apply account state and form drafts are covered by employment-apply/tests/account-draft.spec.ts and tests/tools.spec.ts; submission and receipt remain pending"
+      "status": "slice_3_4_partial",
+      "evidence": "submission manifest, action reservation and receipt-bound completion cover the core path; artifact-manifest verification, answer revisions, account transitions, task linkage, snapshot and unknown reconciliation remain"
     },
     {
       "component": "interview_context",
@@ -173,8 +173,8 @@
     }
   ],
   "baseline_checks": {
-    "test_files": 26,
-    "tests_passed": 259,
+    "test_files": 27,
+    "tests_passed": 263,
     "snapshot_replays": 1,
     "live_providers_tested": false,
     "build_run": false

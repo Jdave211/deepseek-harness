@@ -9,6 +9,7 @@ import type {
   ApplyDiscoveryInput, ApplyFit, ApplyFitInput, ApplyFitStaleness, ApplyPosting, ApplyPostingInput,
   ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyUpload, ApplyUploadInput,
   ApplyAccount, ApplyAccountInput, ApplyDraft, ApplyDraftInput, ApplyDraftResumeRequest,
+  ApplySubmission, ApplySubmissionInput, ApplySubmissionOutcome,
 } from './domain.ts'
 import { applyDomain } from './domain.ts'
 
@@ -20,6 +21,7 @@ export type {
   ApplyPostingInput, ApplyPostingPatch, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
   ApplyUpload, ApplyUploadInput, ApplyAccount, ApplyAccountInput, ApplyAccountState, ApplyDraft,
   ApplyDraftField, ApplyDraftInput, ApplyDraftResumeRequest, ApplyDraftStatus,
+  ApplySubmission, ApplySubmissionEvidence, ApplySubmissionInput, ApplySubmissionOutcome, ApplySubmissionState,
 } from './domain.ts'
 
 /** Running limits the automation policy supplies; absent limits leave the store uncapped. */
@@ -205,6 +207,9 @@ export class ApplyCore {
 
   /**
    * Run one operation after earlier operations settle, preserving its rejection.
+   *
+   * Never await a public serialized method from work already on this chain; it
+   * would wait on itself and deadlock.
    * @param work - operation to serialize.
    * @returns the operation result.
    */
@@ -984,6 +989,162 @@ export class ApplyCore {
     if (current === undefined) return { stale: true, reasons: [`posting ${draft.postingId} has no JD capture`] }
     if (current !== draft.jdSha256) return { stale: true, reasons: [`posting ${draft.postingId} JD moved from ${draft.jdSha256} to ${current}`] }
     return { stale: false, reasons: [] }
+  }
+
+  /**
+   * Prepare one immutable submission manifest after every binding checks out.
+   *
+   * The draft is revalidated through {@link resumeDraft}, then the application,
+   * account and fit must agree with the posting's current JD. A repeated
+   * idempotency key returns the existing submission without a second manifest.
+   * @param input - exact application, draft, fit, resume, answers and form binding.
+   * @returns the existing or newly prepared submission.
+   * @throws when any binding is missing, stale or belongs to another role or tenant.
+   */
+  prepareSubmission(input: ApplySubmissionInput): Promise<ApplySubmission> {
+    return this.serialize(() => this.prepareSubmissionNow(input))
+  }
+
+  /** Prepare one manifest while the write chain holds. */
+  private async prepareSubmissionNow(input: ApplySubmissionInput): Promise<ApplySubmission> {
+    const existing = this.submissions().find(submission => submission.idempotencyKey === input.idempotencyKey)
+    if (existing !== undefined) return existing
+    const posting = this.domain.table('postings').get(input.postingId)
+    if (posting === undefined) throw new Error(`unknown posting ${input.postingId}`)
+    if (posting.jdSnapshots.at(-1)?.sha256 !== input.jdSha256) throw new Error('submission JD hash does not match the posting\'s current JD snapshot')
+    const application = this.getApplication(input.applicationId)
+    if (application === undefined) throw new Error(`unknown application ${input.applicationId}`)
+    if (application.postingId !== input.postingId) throw new Error('submission application belongs to another posting')
+    if (application.status !== 'draft' && application.status !== 'paused') throw new Error('submission requires a draft or paused application')
+    const draft = this.getDraft(input.draftId)
+    if (draft === undefined) throw new Error(`unknown draft ${input.draftId}`)
+    if (draft.status === 'blocked') throw new Error(draft.blocker ?? `draft is blocked by ${String(draft.unanswered.length)} unanswered question(s)`)
+    if (draft.formRevision !== input.formRevision) throw new Error('submission form revision does not match the draft')
+    if (draft.fieldsSha256 !== input.fieldsSha256) throw new Error('submission field inventory does not match the draft')
+    if (draft.jdSha256 !== input.jdSha256) throw new Error('submission JD does not match the draft')
+    if (draft.resumeArtifactId !== input.resumeArtifactId || draft.resumeSha256 !== input.resumeSha256) {
+      throw new Error('submission resume binding does not match the draft')
+    }
+    if (JSON.stringify([...draft.answerIds].sort()) !== JSON.stringify([...input.answerIds].sort())) {
+      throw new Error('submission answers do not match the draft')
+    }
+    if (JSON.stringify([...draft.factRevisions].sort((a, b) => a.factId.localeCompare(b.factId)))
+      !== JSON.stringify([...input.factRevisions].sort((a, b) => a.factId.localeCompare(b.factId)))) {
+      throw new Error('submission facts do not match the draft')
+    }
+    this.resumeDraft(draft.id, { formRevision: input.formRevision, jdSha256: input.jdSha256, resumeSha256: input.resumeSha256 })
+    const fit = this.getFit(input.fitId)
+    if (fit === undefined) throw new Error(`unknown fit ${input.fitId}`)
+    if (fit.postingId !== input.postingId || fit.jdSha256 !== input.jdSha256) throw new Error('submission fit belongs to another posting or JD')
+    if (this.fitStaleness(fit).stale) throw new Error('submission fit is stale for the posting JD')
+    this.validateDraftEvidence(fit.factRevisions, fit.roleId, undefined, originOf(posting.origin))
+    const account = [...this.domain.table('accounts').entries()].map(([, value]) => value)
+      .find(candidate => candidate.id === input.accountId)
+    if (account === undefined) throw new Error(`unknown account ${input.accountId}`)
+    if (account.origin !== originOf(posting.origin)) throw new Error(`account ${account.id} belongs to ${account.origin}, not ${posting.origin}`)
+    if (account.state !== 'existing' && account.state !== 'created') throw new Error(`account ${account.id} is ${account.state}; complete account access before submitting`)
+    const now = Date.now()
+    const submission: ApplySubmission = {
+      id: `submission-${String(now)}-${String(++this.sequence)}`,
+      applicationId: input.applicationId,
+      draftId: input.draftId,
+      fitId: input.fitId,
+      postingId: input.postingId,
+      ...input.roleId === undefined ? {} : { roleId: input.roleId },
+      accountId: input.accountId,
+      jdSha256: input.jdSha256,
+      resumeArtifactId: input.resumeArtifactId,
+      resumeSha256: input.resumeSha256,
+      factRevisions: input.factRevisions.map(revision => ({ ...revision })),
+      answerIds: [...input.answerIds],
+      formRevision: input.formRevision,
+      fieldsSha256: input.fieldsSha256,
+      idempotencyKey: input.idempotencyKey,
+      state: 'prepared',
+      createdAt: now,
+      updatedAt: now,
+    }
+    await this.domain.table('submissions').put(submission.id, submission)
+    return submission
+  }
+
+  /**
+   * Mark a prepared submission dispatched with its Main action and journal IDs.
+   * @param id - submission identity.
+   * @param actionId - Employment action identity carried to Main.
+   * @param journalId - Main journal identity.
+   * @returns the updated submission.
+   */
+  async markSubmissionDispatched(id: string, actionId: string, journalId: string): Promise<ApplySubmission> {
+    return this.serialize(async () => {
+      const submission = this.getSubmission(id)
+      if (submission === undefined) throw new Error(`unknown submission ${id}`)
+      const updated: ApplySubmission = { ...submission, state: 'dispatched', actionId, journalId, updatedAt: Date.now() }
+      await this.domain.table('submissions').put(id, updated)
+      return updated
+    })
+  }
+
+  /**
+   * Settle one submission and, only when confirmed, mark its application submitted.
+   * @param id - submission identity.
+   * @param outcome - observed state, receipt and post-click evidence.
+   * @returns the updated submission.
+   * @throws when a confirmed outcome lacks receipt or page evidence.
+   */
+  async settleSubmission(id: string, outcome: ApplySubmissionOutcome): Promise<ApplySubmission> {
+    return this.serialize(async () => {
+      const submission = this.getSubmission(id)
+      if (submission === undefined) throw new Error(`unknown submission ${id}`)
+      if (outcome.state === 'confirmed') {
+        if (outcome.receipt === undefined || outcome.evidence === undefined) {
+          throw new Error('confirmed submission requires a receipt and page evidence')
+        }
+        const textSha256 = createHash('sha256').update(outcome.evidence.text).digest('hex')
+        if (textSha256 !== outcome.evidence.textSha256) throw new Error('submission evidence text does not match its hash')
+        if (outcome.evidence.receiptText === undefined || outcome.evidence.receiptText.trim() === '') {
+          throw new Error('confirmed submission requires portal receipt text')
+        }
+        await this.updateApplication(submission.applicationId, {
+          status: 'submitted',
+          receipt: outcome.receipt,
+          resumeArtifactId: submission.resumeArtifactId,
+          resumeSha256: submission.resumeSha256,
+          answerIds: [...submission.answerIds],
+        })
+      }
+      const updated: ApplySubmission = {
+        ...submission,
+        state: outcome.state,
+        ...outcome.actionId === undefined ? {} : { actionId: outcome.actionId },
+        ...outcome.journalId === undefined ? {} : { journalId: outcome.journalId },
+        ...outcome.receipt === undefined ? {} : { receipt: receiptOf(outcome.receipt) },
+        ...outcome.evidence === undefined ? {} : { evidence: outcome.evidence },
+        ...outcome.error === undefined ? {} : { error: outcome.error },
+        updatedAt: Date.now(),
+      }
+      await this.domain.table('submissions').put(id, updated)
+      return updated
+    })
+  }
+
+  /**
+   * Read one submission.
+   * @param id - submission identity.
+   * @returns the submission, or undefined when absent.
+   */
+  getSubmission(id: string): ApplySubmission | undefined {
+    return this.domain.table('submissions').get(id)
+  }
+
+  /**
+   * List submissions, newest first.
+   * @returns all submission records.
+   */
+  submissions(): ApplySubmission[] {
+    return [...this.domain.table('submissions').entries()]
+      .map(([, submission]) => submission)
+      .sort((left, right) => right.createdAt - left.createdAt || right.id.localeCompare(left.id))
   }
 
   /**

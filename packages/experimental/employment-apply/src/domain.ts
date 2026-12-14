@@ -11,7 +11,7 @@
 
 import z from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import type { ApplyAccount, ApplyAnswer, ApplyApplication, ApplyDiscovery, ApplyDraft, ApplyDraftField, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyJdSnapshot, ApplyPosting, ApplyReceipt, ApplyUpload } from './types.ts'
+import type { ApplyAccount, ApplyAnswer, ApplyApplication, ApplyDiscovery, ApplyDraft, ApplyDraftField, ApplyFactRevision, ApplyFit, ApplyFitCriterion, ApplyJdSnapshot, ApplyPosting, ApplyReceipt, ApplySubmission, ApplySubmissionEvidence, ApplyUpload } from './types.ts'
 
 export type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyAnswerScope, ApplyApplication, ApplyApplicationInput,
@@ -20,6 +20,7 @@ export type {
   ApplyFitVerdict, ApplyJdInput, ApplyJdSnapshot, ApplyPosting, ApplyPostingInput, ApplyPostingPatch,
   ApplyAccount, ApplyAccountInput, ApplyAccountState, ApplyDraft, ApplyDraftField, ApplyDraftInput,
   ApplyDraftResumeRequest, ApplyDraftStatus, ApplyPostingSave, ApplyPostingStatus, ApplyReceipt, ApplyStage,
+  ApplySubmission, ApplySubmissionEvidence, ApplySubmissionInput, ApplySubmissionOutcome, ApplySubmissionState,
   ApplyUpload, ApplyUploadInput,
 } from './types.ts'
 
@@ -124,6 +125,41 @@ const fitSchema: z.ZodType<ApplyFit> = z.object({
   createdAt: z.number().int().nonnegative(),
 }).strict()
 
+const submissionEvidenceSchema: z.ZodType<ApplySubmissionEvidence> = z.object({
+  url: z.string().min(1).max(4096),
+  title: z.string().max(500),
+  text: z.string().min(1).max(20_000),
+  textSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  receiptText: z.string().min(1).max(2_000).optional(),
+  capturedAt: z.number().int().nonnegative(),
+}).strict()
+
+const submissionSchema: z.ZodType<ApplySubmission> = z.object({
+  id: z.string().min(1),
+  applicationId: z.string().min(1),
+  draftId: z.string().min(1),
+  fitId: z.string().min(1),
+  postingId: z.string().min(1),
+  roleId: z.string().min(1).optional(),
+  accountId: z.string().min(1),
+  jdSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  resumeArtifactId: z.string().min(1),
+  resumeSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  factRevisions: z.array(factRevisionSchema),
+  answerIds: z.array(z.string().min(1)),
+  formRevision: z.number().int().positive(),
+  fieldsSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  idempotencyKey: z.string().min(1),
+  state: z.enum(['prepared', 'dispatched', 'unknown', 'confirmed', 'failed']),
+  actionId: z.string().min(1).optional(),
+  journalId: z.string().min(1).optional(),
+  receipt: receiptSchema.optional(),
+  evidence: submissionEvidenceSchema.optional(),
+  error: z.string().min(1).optional(),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
 const accountSchema: z.ZodType<ApplyAccount> = z.object({
   id: z.string().min(1),
   origin: z.string().min(1),
@@ -190,8 +226,8 @@ const discoverySchema: z.ZodType<ApplyDiscovery> = z.object({
 /** The application state Apply owns across restarts. */
 export const applyDomain = defineDomain({
   name: 'employment_apply',
-  version: 5,
-  compatibleVersions: [1, 2, 3, 4],
+  version: 6,
+  compatibleVersions: [1, 2, 3, 4, 5],
   tables: {
     answers: domainTable<string, ApplyAnswer>(answerSchema),
     applications: domainTable<string, ApplyApplication>(applicationSchema),
@@ -201,5 +237,6 @@ export const applyDomain = defineDomain({
     uploads: domainTable<string, ApplyUpload>(uploadSchema),
     accounts: domainTable<string, ApplyAccount>(accountSchema),
     drafts: domainTable<string, ApplyDraft>(draftSchema),
+    submissions: domainTable<string, ApplySubmission>(submissionSchema),
   },
 })

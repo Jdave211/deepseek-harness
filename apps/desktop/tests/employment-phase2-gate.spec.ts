@@ -32,7 +32,7 @@ async function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'employment-phase2-gate-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const origin = 'https://jobs.example.test'
-  const effects = { clicks: 0, setFiles: 0, parsedReads: 0, parsedDelay: 0, parsedText: '', parsed: { name: 'resume.pdf', size: 0, type: 'application/pdf' } }
+  const effects = { clicks: 0, setFiles: 0, parsedReads: 0, parsedDelay: 0, parsedText: '', pageText: '', receiptText: '', parsed: { name: 'resume.pdf', size: 0, type: 'application/pdf' } }
   let gate: Promise<void> | undefined
   const guest = {
     getURL: () => `${origin}/apply`,
@@ -42,6 +42,10 @@ async function fixture() {
     close: () => {},
     executeJavaScript: async (source: string) => {
       if (gate !== undefined && source.includes('.click()')) await gate
+      if (source.includes('submission-receipt')) return effects.receiptText === '' ? null : { text: effects.receiptText }
+      if (source.includes('document.body.innerText.slice(0,20000)')) {
+        return { url: `${origin}/thanks`, title: 'Submitted', text: effects.pageText }
+      }
       if (source.includes('parsed-fields')) {
         effects.parsedReads += 1
         return effects.parsedReads <= effects.parsedDelay ? null : { text: effects.parsedText }
@@ -241,3 +245,25 @@ it('requires the resume binding and reports the portal-parsed upload fields', as
   })).rejects.toThrow('APPLY_RESUME_BINDING_MISMATCH')
   expect(f.effects.setFiles).toBe(2)
 })
+
+
+it('captures the final page and receipt text after a submission click', async () => {
+  const f = await fixture()
+  f.grant()
+  f.effects.pageText = 'Thank you. Your application was submitted.'
+  f.effects.receiptText = 'Application submitted'
+  const result = await f.call({
+    op: 'click', lease: 'tab-1', selector: 'button[type=submit]', purpose: 'apply',
+    operationId: 'submit-once', actionId: 'submit-action', captureEvidence: true, receiptSelector: '#receipt',
+  }) as { state: string; evidence: { receiptText?: string; text: string; textSha256: string } }
+  expect(result.state).toBe('dispatched')
+  expect(result.evidence).toMatchObject({ receiptText: 'Application submitted', text: 'Thank you. Your application was submitted.' })
+  expect(result.evidence.textSha256).toBe(createHash('sha256').update(result.evidence.text).digest('hex'))
+
+  f.effects.receiptText = ''
+  const pending = await f.call({
+    op: 'click', lease: 'tab-1', selector: 'button[type=submit]', purpose: 'apply',
+    operationId: 'submit-two', actionId: 'submit-action-two', captureEvidence: true, receiptSelector: '#receipt',
+  }) as { evidence: { receiptText?: string } }
+  expect(pending.evidence.receiptText).toBeUndefined()
+}, 15_000)

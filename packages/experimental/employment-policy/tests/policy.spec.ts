@@ -63,7 +63,7 @@ it('admits every Apply domain tool the scheduled runner names and denies the res
   const allowed = [
     'spreadsheet_read', 'spreadsheet_edit', 'document_ocr', 'presentation_read', 'presentation_create', 'report_write',
     'pdf_read', 'document_read', 'document_edit', 'document_render', 'document_convert', 'resume_import', 'mcp__firecrawl__jobs_search',
-    'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit', 'apply_account', 'apply_draft',
+    'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit', 'apply_account', 'apply_draft', 'apply_submit',
     'resume_inspect', 'resume_tailor',
     'memory_context', 'memory_fact', 'memory_role', 'mcp__gmail__get_message',
   ]
@@ -94,7 +94,7 @@ it('admits every Apply domain tool the scheduled runner names and denies the res
 it('keeps Interview to practice and selector tools, including in a child scope', async () => {
   const { ctx, agent, scoped } = await boot('interviewing')
   const allowed = ['interview_analyze', 'interview_prepare', 'interview_search', 'interview_import', 'interview_context', 'ask_user_question']
-  const denied = ['spreadsheet_read', 'spreadsheet_edit', 'document_ocr', 'presentation_create', 'report_write', 'mcp__google-workspace__read_sheet_values', 'mcp__microsoft-365__login', 'pdf_read', 'document_read', 'document_edit', 'resume_import', 'mcp__firecrawl__jobs_search', 'memory_fact', 'memory_context', 'apply_record', 'apply_browser', 'apply_fit', 'apply_account', 'apply_draft', 'read_file', 'bash', 'subagent',
+  const denied = ['spreadsheet_read', 'spreadsheet_edit', 'document_ocr', 'presentation_create', 'report_write', 'mcp__google-workspace__read_sheet_values', 'mcp__microsoft-365__login', 'pdf_read', 'document_read', 'document_edit', 'resume_import', 'mcp__firecrawl__jobs_search', 'memory_fact', 'memory_context', 'apply_record', 'apply_browser', 'apply_fit', 'apply_account', 'apply_draft', 'apply_submit', 'read_file', 'bash', 'subagent',
     'mcp__gmail__get_message', 'mcp__apollo__apollo_mixed_people_api_search', 'mcp__perplexity__perplexity_research', 'todo_write']
   const ran = fixtures(ctx, [...allowed, ...denied])
   for (const [index, name] of allowed.entries()) {

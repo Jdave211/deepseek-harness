@@ -1,6 +1,7 @@
 /** Apply tools use the visible native browser and Main-owned credential references. @module */
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
 import type { FactId, RoleId } from '@deepseek-ai/dsh-employment-memory'
 import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -13,7 +14,7 @@ import type {} from './store/index.ts'
 export const name = 'employment-apply'
 
 /** The store owns durability; tools and browser grants stay separate seams. */
-export const inject = ['tools', 'applyStore']
+export const inject = ['tools', 'applyStore', 'employmentActions']
 
 /**
  * Project a record as JSON so absent optional fields are omitted rather than
@@ -188,6 +189,26 @@ const accountOperation = z.object({
     ctx.addIssue({ code: 'custom', message: 'save requires origin and state' })
   }
   if (value.op === 'get' && value.origin === undefined) ctx.addIssue({ code: 'custom', message: 'get requires origin' })
+})
+
+/** Submission operations. */
+const submissionOperation = z.object({
+  op: z.enum(['submit', 'get', 'list']),
+  id: z.string().min(1).optional(),
+  lease: z.string().min(1).optional(),
+  selector: z.string().min(1).optional(),
+  receiptSelector: z.string().min(1).optional(),
+  operationId: z.string().min(1).optional(),
+  draftId: z.string().min(1).optional(),
+  fitId: z.string().min(1).optional(),
+  applicationId: z.string().min(1).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'submit') {
+    const required = value.lease === undefined || value.selector === undefined || value.receiptSelector === undefined
+      || value.operationId === undefined || value.draftId === undefined || value.fitId === undefined || value.applicationId === undefined
+    if (required) ctx.addIssue({ code: 'custom', message: 'submit requires lease, selector, receiptSelector, operationId, draftId, fitId and applicationId' })
+  }
+  if (value.op === 'get' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'get requires id' })
 })
 
 /** Saved form-draft operations. */
@@ -722,6 +743,119 @@ export function apply(ctx: Context): void {
           if (status.stale) throw new Error(`draft is stale: ${status.reasons.join('; ')}`)
           return { result: json({ draft, ...status }) }
         }
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'apply_submit', environment: 'independent', timeoutMs: 150_000,
+    description: 'Submit one saved draft through the visible browser after building an immutable manifest. The draft must be unblocked and current; the equal application, account, fit, resume and JD bindings are rechecked before dispatch. The tool reserves and claims an Employment action, clicks the submit control with that action ID, and captures the final URL, visible page text and receipt text. Only portal receipt text confirms submission and marks the application submitted; a lost or unreadable response stays unknown and must be reconciled before retrying. A click alone is never acceptance.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['submit', 'get', 'list'] },
+          id: { type: 'string', description: 'get: submission identity.' },
+          lease: { type: 'string', description: 'submit: browser tab from tabs.' },
+          selector: { type: 'string', description: 'submit: submit control selector.' },
+          receiptSelector: { type: 'string', description: 'submit: selector containing portal receipt text.' },
+          operationId: { type: 'string', description: 'submit: stable click operation ID.' },
+          draftId: { type: 'string', description: 'submit: saved form draft.' },
+          fitId: { type: 'string', description: 'submit: current role-fit record.' },
+          applicationId: { type: 'string', description: 'submit: application record to complete.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args, exec) {
+      const { operation: request } = z.object({ operation: submissionOperation }).parse(args)
+      if (request.op === 'get') {
+        const submission = core.getSubmission(request.id ?? '')
+        if (submission === undefined) throw new Error(`unknown submission ${request.id ?? ''}`)
+        return { result: json({ submission }) }
+      }
+      if (request.op === 'list') return { result: json({ submissions: core.submissions() }) }
+      const draft = core.getDraft(request.draftId ?? '')
+      if (draft === undefined) throw new Error(`unknown draft ${request.draftId ?? ''}`)
+      if (draft.accountId === undefined) throw new Error('submission requires a draft account binding')
+      if (draft.resumeArtifactId === undefined || draft.resumeSha256 === undefined) throw new Error('submission requires a bound resume artifact')
+      const submission = await core.prepareSubmission({
+        applicationId: request.applicationId ?? '',
+        draftId: draft.id,
+        fitId: request.fitId ?? '',
+        postingId: draft.postingId,
+        ...draft.roleId === undefined ? {} : { roleId: draft.roleId },
+        accountId: draft.accountId,
+        jdSha256: draft.jdSha256,
+        resumeArtifactId: draft.resumeArtifactId,
+        resumeSha256: draft.resumeSha256,
+        answerIds: draft.answerIds,
+        factRevisions: draft.factRevisions,
+        formRevision: draft.formRevision,
+        fieldsSha256: draft.fieldsSha256,
+        idempotencyKey: `submission:${draft.postingId}:${draft.jdSha256}:${String(draft.formRevision)}:${draft.resumeSha256}:${request.fitId ?? ''}`,
+      })
+      if (submission.state === 'confirmed') return { result: json({ submission }) }
+      if (submission.state === 'unknown') throw new Error('submission outcome is unknown; reconcile before retrying')
+      const actions = ctx.employmentActions.core
+      await actions.ensureBudget('apply-submissions', null)
+      const reserved = await actions.reserve({
+        actionId: brandString<ActionId>(submission.id),
+        idempotencyKey: submission.idempotencyKey,
+        kind: 'apply_submission',
+        target: {
+          ...draft.roleId === undefined ? {} : { roleId: draft.roleId },
+          accountId: draft.accountId,
+          origin: draft.origin,
+        },
+        budgetId: 'apply-submissions',
+        payloadSha256: submission.fieldsSha256,
+        attachmentSha256s: [submission.resumeSha256],
+      })
+      if (reserved.kind === 'cap-reached') throw new Error('submission budget is exhausted')
+      if (reserved.kind === 'conflict') throw new Error('submission action conflicts with an existing reservation')
+      const intent = reserved.intent
+      if (intent.state === 'confirmed') {
+        const settled = core.getSubmission(submission.id)
+        if (settled !== undefined) return { result: json({ submission: settled }) }
+      }
+      if (intent.state === 'unknown' || intent.state === 'dispatched') {
+        throw new Error('submission action is already in doubt; reconcile before retrying')
+      }
+      const claim = await actions.claim({ actionId: intent.id, owner: 'apply-submit', leaseMs: 60_000 })
+      await core.markSubmissionDispatched(submission.id, intent.id, submission.id)
+      try {
+        const result = z.object({
+          journalId: z.string().min(1),
+          evidence: z.object({
+            url: z.string().min(1), title: z.string(), text: z.string().min(1), textSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+            receiptText: z.string().min(1).optional(), capturedAt: z.number().int().nonnegative(),
+          }).strict().optional(),
+        }).loose().parse(await native.request({
+          op: 'click', lease: request.lease, selector: request.selector, purpose: 'apply',
+          operationId: request.operationId, actionId: intent.id, captureEvidence: true, receiptSelector: request.receiptSelector,
+        }, exec.signal))
+        if (result.evidence?.receiptText === undefined) {
+          await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
+            fencingToken: claim.intent.fencingToken, outcome: 'dispatched', receipt: result.journalId })
+          const pending = await core.settleSubmission(submission.id, {
+            state: 'dispatched', actionId: intent.id, journalId: result.journalId,
+            ...result.evidence === undefined ? {} : { evidence: result.evidence },
+          })
+          return { result: json({ submission: pending }) }
+        }
+        const receipt = { kind: 'portal' as const, reference: result.journalId, evidence: result.evidence.receiptText, at: result.evidence.capturedAt }
+        await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
+          fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: result.journalId, receipt: result.evidence.receiptText })
+        const confirmed = await core.settleSubmission(submission.id, {
+          state: 'confirmed', actionId: intent.id, journalId: result.journalId, receipt, evidence: result.evidence,
+        })
+        return { result: json({ submission: confirmed, application: core.getApplication(submission.applicationId) }) }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'submission dispatch failed'
+        await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
+          fencingToken: claim.intent.fencingToken, outcome: 'unknown', error: message })
+        await core.settleSubmission(submission.id, { state: 'unknown', actionId: intent.id, error: message })
+        throw error
       }
     },
   }))

@@ -11,6 +11,7 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
 import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import EmploymentActions from '@deepseek-ai/dsh-employment-actions'
 import ApplyStore from '@deepseek-ai/dsh-employment-apply/store'
 import MemoryStore from '@deepseek-ai/dsh-employment-memory/store'
 import * as ApplyTools from '@deepseek-ai/dsh-employment-apply'
@@ -33,6 +34,7 @@ async function harness() {
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
   await ctx.plugin(MemoryStore)
+  await ctx.plugin(EmploymentActions)
   await ctx.plugin(ApplyStore)
   const agent = { session: { id: 'apply-tool-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {

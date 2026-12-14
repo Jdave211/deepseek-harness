@@ -9,7 +9,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
 | 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
-| 3 — one complete Apply workflow | Slices 3.1–3.3 implemented; 3.4 planned | None |
+| 3 — one complete Apply workflow | Slices 3.1–3.3 implemented; 3.4 partial | None |
 | 4 — Outbound | Not started | — |
 | 5 — Interview service | Partial: preparation, read-only imports and context view | None |
 | 6 — realtime Interview | Not started | — |
@@ -40,6 +40,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
   packages/experimental/employment-apply/tests/account-draft.spec.ts \
+  packages/experimental/employment-apply/tests/submission.spec.ts \
   packages/experimental/employment-resume/tests/worker.spec.ts \
   packages/experimental/employment-resume/tests/tool.spec.ts \
   packages/bundle/employment/tests/composition.spec.ts
@@ -192,6 +193,29 @@ Limitations of this slice:
 - Record the Apply-preset keyless scenario with `DEEPSEEK_API_KEY` as the first 3.4 commit; until then the schema exception remains explicit.
 - Reconcile or explicitly accept pre-fix duplicate account/draft rows before importing real data. The new keys update the first matching row but do not merge earlier duplicates; no production data exists yet.
 
+### Phase 3 slice 3.4 — verified submission and receipt (partial)
+
+Implemented in `employment-apply` and Electron Main:
+
+- The `employment_apply` domain moved to version 6 (compatible with 1–5) with a `submissions` table.
+- `prepareSubmission` reuses `resumeDraft` for facts, role, blocked state, JD, form revision and resume hash, then requires the equal application, account, fit, posting JD, resume binding, answers and field hash. A repeated idempotency key returns the existing manifest.
+- A submission manifest records the application, draft, fit, posting, account, JD, resume artifact and hash, fact revisions, answers, form revision, field hash and idempotency key.
+- `apply_submit` reserves and claims an Employment action, marks the submission dispatched with the Main action and journal IDs, and clicks the submit control carrying that action ID.
+- Main captures post-click evidence when requested: final URL, title, normalized visible text, text hash, receipt selector text and capture time.
+- Only portal receipt text confirms the submission. Confirmation settles the action and marks the application `submitted` with the receipt and resume binding; a missing receipt leaves the submission dispatched, and a thrown dispatch leaves it unknown with the application still a draft.
+
+Checks: `packages/experimental/employment-apply/tests/submission.spec.ts` (manifest idempotency, receipt-bound completion, altered evidence refusal, unknown outcome, stale fit) and the Main gate's receipt-evidence test. Gate outcomes: one manifest per key; confirmation without receipt text or with an altered text hash is refused; unknown leaves the application incomplete; a changed posting JD refuses a new manifest.
+
+Still required before calling 3.4 complete:
+
+- Verify the draft's resume artifact against the worker manifest rather than trusting the caller-supplied id and hash (3.4 entry condition 1).
+- Add answer-bank revisions or an equivalent content hash so an edited answer stales the draft (entry condition 2).
+- Constrain account transitions and `existing` credential requirements (entry condition 3).
+- Link a blocked draft and its submission to the employment-actions task/checkpoint (entry condition 4).
+- Record the Apply-preset keyless scenario with `DEEPSEEK_API_KEY` (entry condition 5).
+- Reconcile or explicitly accept pre-fix duplicate rows (entry condition 6).
+- Reconcile an unknown submission through the Main journal and portal evidence; no retry path returns a confirmed application without receipt text.
+
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
 Diagram: `selector`, `provided`, `import`, `interview-context`, `interview-policy`.
@@ -221,6 +245,7 @@ corepack pnpm exec vitest run \
   packages/experimental/employment-apply/tests/postings.spec.ts \
   packages/experimental/employment-apply/tests/tools.spec.ts \
   packages/experimental/employment-apply/tests/account-draft.spec.ts \
+  packages/experimental/employment-apply/tests/submission.spec.ts \
   packages/experimental/employment-resume/tests/worker.spec.ts \
   packages/experimental/employment-resume/tests/tool.spec.ts \
   packages/experimental/employment-apply-protected/tests/guard.spec.ts \
@@ -240,7 +265,7 @@ corepack pnpm exec vitest run \
 
 Snapshot replay: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory` (one pinned scenario with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
 
-Result: 26 files, 259 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-config-catalog`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` all pass. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
+Result: 27 files, 263 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` is stale only for the concurrent uncommitted `employment-interview` Config; its regenerated diff was left unstaged. The keyless `employment-memory` replay passes. The only remaining repository-wide failure is `pnpm run constraints`, which rejects the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
@@ -248,7 +273,7 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 The working tree still carries the concurrent document/PDF, browser-login and interview-analysis workstream. Slice 3.3 was implemented in the main checkout from the pushed milestone with only its own files staged; keep the same staging discipline while that work remains uncommitted.
 
-Next actionable step: record the Apply-preset keyless scenario (requires `DEEPSEEK_API_KEY`), then Phase 3 slice 3.4 — verified submission and receipt, per the [Phase 3 plan](IMPLEMENTATION-PLAN.md#phase-3--complete-one-apply-workflow). Slices 3.1–3.3 are implemented; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
+Next actionable step: finish the remaining 3.4 entry conditions, starting with the Apply-preset keyless scenario (requires `DEEPSEEK_API_KEY`) or an explicit release-gate deferral. Slices 3.1–3.3 are implemented and 3.4 has a working manifest/receipt path; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
 
 Known limitations recorded now:
 
@@ -260,7 +285,7 @@ Known limitations recorded now:
 - Identity, browser ownership and the native dispatch journal remain as the plan described. The action store owns reservations and leases, and the browser/Main action-ID join, automatic recovery and task-local blockers are implemented; per-account serialization beyond the single tab queue and DSH Schedule-delivered wakeups remain pending.
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
 - One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.
-- No recorded-session scenario mounts the Apply preset, so `apply_jobs`, `apply_fit`, `apply_account`, `apply_draft` and `apply_browser` model-visible schemas have no keyless snapshot fixture. This is an explicit, tracked exception extended in the implementation plan: the schemas are covered by the protected-guard and Main broker tests, and recording a dedicated Apply-preset scenario with `DEEPSEEK_API_KEY` is the first verification task of slice 3.4.
+- No recorded-session scenario mounts the Apply preset, so `apply_jobs`, `apply_fit`, `apply_account`, `apply_draft`, `apply_submit` and `apply_browser` model-visible schemas have no keyless snapshot fixture. This is an explicit, tracked exception extended in the implementation plan: the schemas are covered by the protected-guard and Main broker tests, and recording a dedicated Apply-preset scenario with `DEEPSEEK_API_KEY` is the first verification task of slice 3.4.
 - No live provider, portal, connected mailbox, spend, or external action was exercised.
 
 ## Changed files

@@ -254,6 +254,76 @@ export interface ApplyFitInput {
 /** Account state for one portal tenant, independent of cookies or session lifetime. */
 export type ApplyAccountState = 'unknown' | 'existing' | 'created' | 'needs_user'
 
+/** Lifecycle of one prepared submission. */
+export type ApplySubmissionState = 'prepared' | 'dispatched' | 'unknown' | 'confirmed' | 'failed'
+
+/** Post-click page evidence captured by Main. */
+export type ApplySubmissionEvidence = {
+  readonly url: string
+  readonly title: string
+  /** Normalized visible page text, bounded. */
+  readonly text: string
+  readonly textSha256: string
+  /** Text rendered by the caller-named receipt selector, when present. */
+  readonly receiptText?: string | undefined
+  readonly capturedAt: number
+}
+
+/** One immutable submission manifest and its observed outcome. */
+export type ApplySubmission = {
+  readonly id: string
+  readonly applicationId: string
+  readonly draftId: string
+  readonly fitId: string
+  readonly postingId: string
+  readonly roleId?: string | undefined
+  readonly accountId: string
+  readonly jdSha256: string
+  readonly resumeArtifactId: string
+  readonly resumeSha256: string
+  readonly factRevisions: readonly ApplyFactRevision[]
+  readonly answerIds: readonly string[]
+  readonly formRevision: number
+  readonly fieldsSha256: string
+  readonly idempotencyKey: string
+  readonly state: ApplySubmissionState
+  readonly actionId?: string | undefined
+  readonly journalId?: string | undefined
+  readonly receipt?: ApplyReceipt | undefined
+  readonly evidence?: ApplySubmissionEvidence | undefined
+  readonly error?: string | undefined
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+/** Manifest members supplied before dispatch. */
+export interface ApplySubmissionInput {
+  readonly applicationId: string
+  readonly draftId: string
+  readonly fitId: string
+  readonly postingId: string
+  readonly roleId?: string
+  readonly accountId: string
+  readonly jdSha256: string
+  readonly resumeArtifactId: string
+  readonly resumeSha256: string
+  readonly answerIds: readonly string[]
+  readonly factRevisions: readonly ApplyFactRevision[]
+  readonly formRevision: number
+  readonly fieldsSha256: string
+  readonly idempotencyKey: string
+}
+
+/** Observed outcome applied after dispatch. */
+export interface ApplySubmissionOutcome {
+  readonly state: Exclude<ApplySubmissionState, 'prepared'>
+  readonly actionId?: string
+  readonly journalId?: string
+  readonly receipt?: ApplyReceipt
+  readonly evidence?: ApplySubmissionEvidence
+  readonly error?: string
+}
+
 /** One portal account record keyed by exact tenant origin. */
 export type ApplyAccount = {
   readonly id: string

@@ -37,7 +37,8 @@ const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('generate-password'), origin: url, label: z.string().min(1).max(120) }).strict(),
   z.object({ op: z.literal('fill-password'), lease: id, selector, secretRef: id, purpose }).strict(),
   z.object({ op: z.literal('fill'), lease: id, selector, value: z.string().max(20_000), purpose }).strict(),
-  z.object({ op: z.literal('click'), lease: id, selector, purpose, operationId: id, actionId: id.optional() }).strict(),
+  z.object({ op: z.literal('click'), lease: id, selector, purpose, operationId: id, actionId: id.optional(),
+    captureEvidence: z.boolean().optional(), receiptSelector: selector.optional() }).strict(),
   z.object({ op: z.literal('upload'), lease: id, selector, artifactPath: z.string().min(1),
     sha256: z.string().regex(/^[a-f0-9]{64}$/u), purpose, postingId: id, roleId: id,
     jdSha256: z.string().regex(/^[a-f0-9]{64}$/u), parsedSelector: selector,
@@ -324,6 +325,29 @@ export class DesktopEmploymentApply {
             })
           } else {
             await run(`${field} e.click(); return true;`)
+          }
+          if (request.op === 'click' && request.captureEvidence === true) {
+            await new Promise(resolve => setTimeout(resolve, 250))
+            let receiptText: string | undefined
+            const deadline = Date.now() + 5_000
+            while (request.receiptSelector !== undefined && receiptText === undefined && Date.now() < deadline) {
+              const observed = await run(`/*submission-receipt*/ const e=document.querySelector(${JSON.stringify(request.receiptSelector)}); if(!e) return null;
+                const text=String(e.innerText||e.textContent||'').normalize('NFKC').replace(/\s+/gu,' ').trim(); return text ? {text} : null;`)
+              const value = z.object({ text: z.string().min(1) }).safeParse(observed)
+              if (value.success) {
+                const normalized = value.data.text.normalize('NFKC').replace(/\s+/gu, ' ').trim()
+                if (normalized !== '') receiptText = normalized
+              }
+              if (receiptText === undefined) await new Promise(resolve => setTimeout(resolve, 100))
+            }
+            const page = z.object({ url: z.string().min(1), title: z.string(), text: z.string() }).parse(
+              await run('return {url: location.href, title: document.title, text: document.body.innerText.slice(0,20000)};'))
+            const text = page.text.normalize('NFKC').replace(/\s+/gu, ' ').trim()
+            return { actionId: request.actionId ?? journal, journalId: journal, state: 'dispatched', portalAcceptanceVerified: false,
+              evidence: { url: page.url, title: page.title, text,
+                textSha256: createHash('sha256').update(text).digest('hex'),
+                ...receiptText === undefined ? {} : { receiptText }, capturedAt: Date.now() },
+              next: 'Receipt text confirms the portal response; without it the outcome stays uncertain.' }
           }
           return { actionId: request.actionId ?? journal, journalId: journal, state: 'dispatched', portalAcceptanceVerified: false,
             next: 'Read the resulting page or receipt; dispatch alone does not prove acceptance. Do not retry an uncertain submission.' }
