@@ -12,7 +12,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 3 — one complete Apply workflow | Complete: slices 3.1–3.4, verified submission, reconciliation and keyless Apply replay | No live portal |
 | 4 — Outbound | Local code path complete: durable state, action-ledger send seam, reconciliation, contained recovery and keyless Outbound replay. Production adapter and live tests pending | No live provider |
 | 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
-| 6 — integration scaffolding and pre-realtime readiness | Planned; audit and slices 6.1–6.7 recorded in the implementation plan | None |
+| 6 — integration scaffolding and pre-realtime readiness | Slice 6.1 complete: scaffolding committed, provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, catalogs and four keyless replays green. Slices 6.2–6.7 remain | No live account or provider |
 | 7 — realtime Interview | Not started | — |
 | 8 — evaluation and releases | Not started; baseline suites only | — |
 
@@ -314,24 +314,52 @@ Result: 30 files, 285 tests passed across the storage, action, Main broker and E
 
 Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
+## Phase 6.1 — integration scaffolding landed
+
+Landed in six reviewable slices: connectors and LinkedIn sign-in, provider sign-in and Ollama, document/productivity tools and resume import, Interview media analysis, settings workspace/browser controls/home preset, and catalogs/integration gates.
+
+- Provider sign-in is generic for installed OAuth routes, the models UI uses one Connect flow with an API-key fallback, and the built-in keyless `ollama` route discovers local models from `/api/tags`.
+- Apply and Outbound admit the document, spreadsheet, presentation, report and OCR tools; the memory fixture pins their schemas. Interviewing pins `interview_analyze` beside the six practice tools.
+- The connector catalogue, LinkedIn/Unipile authorization fixture, settings workspace, browser password import/login fill/interruption classification and interview room UI are committed.
+- The notices gate records the narrowly scoped MuPDF AGPL use in the private document editing worker; package manifests publish their third-party notices.
+- The former compiler outputs under `employment-actions/src`, the stale catalogs and the unclassified `integrationSignIn` endpoint are gone.
+
+Verification on Node 24.22.3:
+
+```sh
+pnpm run typecheck
+pnpm run build
+pnpm run doc-sync
+pnpm run constraints
+pnpm run verify-client-ui-i18n
+corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-
+corepack pnpm exec vitest run --config vitest.web.config.ts \
+  apps/web/tests/settings-workspace.e2e.ts apps/web/tests/plugins-catalogue.e2e.ts \
+  apps/web/tests/document-edit.e2e.ts apps/web/tests/interview-media.e2e.ts \
+  apps/web/tests/interview-meet.e2e.ts apps/web/tests/linkedin-connection.e2e.ts
+```
+
+Result: typecheck includes Host Typert, host and client compilers and both aggregate checks; `build` reports all 10 gates passing and records 454 client artifacts; `doc-sync` reports 43 of 43 gates passing; `constraints` and the client UI i18n gate pass; all four keyless preset replays pass; the new Web scenarios pass. The focused Employment suite passed 1541 of 1542 tests in one concurrent-order run, and the single affected Apply file passed 45 of 45 when rerun alone; no product behavior is waiting on that ordering.
+
+Not verified: a booted desktop application, a live portal, a connected account, an external send, a real scheduled run or any paid provider.
+
 ## Remaining work and resume point
 
-The working tree still carries the concurrent document/PDF, browser-login and interview-analysis workstream. Slice 3.3 was implemented in the main checkout from the pushed milestone with only its own files staged; keep the same staging discipline while that work remains uncommitted.
+Slice 6.1 landed the former scaffolding workstream in six reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
 
-Next actionable step: Phase 6 — integration scaffolding and pre-realtime readiness ([implementation plan](IMPLEMENTATION-PLAN.md#phase-6--integration-scaffolding-and-pre-realtime-readiness)). The 14 December audit confirmed Phases 0–5 complete at their local scope and added Phase 6 slices 6.1–6.7 (land the uncommitted scaffolding workstream and restore gates, dispatch quotas and scheduled instruction, notifications, provider/search readiness, browser ownership/imports/account verification, outbound completion without a live provider, and release/live-checklist gates) before Phase 7 realtime voice.
+Next actionable step: Phase 6.2 — dispatch quotas, scheduled instruction and wakeups ([implementation plan](IMPLEMENTATION-PLAN.md#slice-62--dispatch-quotas-scheduled-instruction-and-wakeups)). The 14 December audit confirmed Phases 0–5 complete at their local scope; Phase 6.1 is complete and 6.2–6.7 remain before Phase 7 realtime voice.
 
 Known limitations recorded at 14 December 2026:
 
-- Uncommitted scaffolding workstream: document/productivity tools and `resume_import`, native browser password import, login fill, interruption classification and bookmark import, provider sign-in, connector integration templates with LinkedIn/Unipile UI, `interview_analyze` media analysis, and the settings/workspace/plugins UI are not committed. They leave `employment-memory` and `employment-interview` replays, `verify-config-catalog`, `constraints` and the client build red. Phase 6.1 lands them with manifests, fixtures and gates.
 - Automation quotas are not enforced at dispatch: `apply_submit` and `outbound_send` reserve uncapped action budgets (`null`); weekly and per-run limits count created application records in `createApplication`, not submissions; the weekly CAPTCHA budget is prompt text only while the per-grant attempt cap is the only enforced limit. The scheduled Apply instruction predates slices 3.3/3.4 and does not name `apply_account`, `apply_fit`, `apply_draft`, `apply_submit` or `reconcile`. Phase 6.2.
 - Action recovery runs on timers (Apply journal reader and Outbound interval) rather than DSH Schedule wakeups; per-account serialization and schedule-delivered wakeups remain pending. Phase 6.2.
 - Browser ownership is workspace-scoped: Main's browser guests use persistent partitions per workspace and the broker envelope carries no task/session/account identity; existing-account probing and verification-message correlation remain caller-driven. Phase 6.5.
 - There is no user-facing notification for blocked drafts, unknown submissions or outbound sends awaiting reconciliation, or scheduled-run outcomes; DSH surfaces cover schedule delivery history, session change notices, background-job notices and update attention only. Phase 6.3.
-- Provider sign-in is uncommitted; the only web search provider is DeepSeek (`web-search-deepseek`) and its availability depends on the recorder's key; the mail `OutboundProvider` seam has only fixture adapters. Phase 6.4/6.6; production mail adapter and live tests are external.
+- Provider sign-in is committed; the only search provider is DeepSeek (`web-search-deepseek`) and its availability depends on the recorder's key; the mail `OutboundProvider` seam has only fixture adapters. Phase 6.4/6.6; an independent search provider, production mail adapter and live tests are external.
 - Outbound still lacks reply classification, follow-up scheduling and cancellation, cross-campaign suppression and the bounded inbound polling seam; planning produces drafts only. Phase 6.6.
 - Fact supersession is two writes (a crash can leave two apparent current versions resolved by highest version); a second process writing the same domain is unsupported; account, draft, posting and application uniqueness is serialized in one Host process only. Legacy duplicates are collapsed at Apply startup (newest account per tenant, highest-revision draft per posting).
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step.
-- Keyless fixtures exist for `employment-memory`, `employment-apply`, `employment-outbound` and `employment-interview`; the memory and interview replays currently fail under the dirty workstream's extra tools (`resume_import`/documents and `interview_analyze`). Broader evaluation suites and release gating remain Phase 8.
+- Keyless fixtures exist for `employment-memory`, `employment-apply`, `employment-outbound` and `employment-interview`, and all four replay at committed HEAD. Broader evaluation suites and release gating remain Phase 8.
 - No live provider, portal, connected mailbox, CAPTCHA spend or external action has been exercised; reviewer runs on Node 24.14.0 remain outside the declared `^24.22.3 || >=26.13.1` range.
 
 ## Changed files
