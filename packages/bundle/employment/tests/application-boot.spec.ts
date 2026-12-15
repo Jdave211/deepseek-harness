@@ -16,6 +16,8 @@ async function writeBootPatch(): Promise<{ dir: string; file: string }> {
         { id: 'employment-memory-store', name: '@deepseek-ai/dsh-employment-memory/store' },
         { id: 'employment-actions-store', name: '@deepseek-ai/dsh-employment-actions' },
         { id: 'employment-apply-journal', name: '@deepseek-ai/dsh-employment-apply/journal', config: { recoveryIntervalMs: 60000 } },
+        { id: 'employment-outbound-store', name: '@deepseek-ai/dsh-employment-outbound/store' },
+        { id: 'employment-outbound-recovery', name: '@deepseek-ai/dsh-employment-outbound/recovery', config: { recoveryIntervalMs: 60000 } },
         { id: 'employment-interview-store', name: '@deepseek-ai/dsh-employment-interview/store' },
         { id: 'llm-mock', name: '@deepseek-ai/dsh-llm-mock', config: { reply: 'BOOTED_OK' } },
         { id: 'employment-policy', name: '@deepseek-ai/dsh-employment-policy', config: { preset: 'apply' } },

@@ -305,16 +305,58 @@ Result: typecheck includes Host Typert, host and client compilers and both aggre
 
 Not verified: a booted desktop application, a live portal, a connected account, an external send, a real scheduled run or any paid provider.
 
+## Phase 6.2 — dispatch quotas, scheduled instruction and recovery wakeups
+
+Implemented across `employment-actions`, `employment-apply`, `employment-outbound` and `employment-automation`:
+
+- The `employment_actions` domain moved to version 2 (compatible with version 1) with attempt-limited budgets, multi-budget intents and a `wakeups` table. `reserve` checks and increments every named budget in one atomic mutation; counters track attempted actions permanently, active reservations and confirmed actions. `ensureBudget` updates limits without resetting counters, and version 1 records are read with absent optional fields and normalized on their first write.
+- Action dispatch is serialized per account without blocking other accounts. Apply submission and CAPTCHA attempts use this serialization and ledger budgets before browser or provider work.
+- Apply weekly submission budgets use the UTC Monday week bucket, per-run submission budgets key the executing Session, and CAPTCHA attempts use an attempt-limited UTC week budget. `createApplication` no longer enforces caps and `ApplyLimitError` is removed; the Apply store no longer reads `applyPolicy` on record creation. `apply_browser` reserves the CAPTCHA budget before calling Main or the solver and refuses an exhausted budget before provider spend.
+- `apply_submit` revalidates an unconfirmed idempotent manifest against current draft, facts, fit, account, upload and posting bindings; a confirmed key returns the existing submission. A click response without receipt text settles the action unknown and records the submission as dispatched, and `reconcile` accepts both unknown and dispatched submissions, confirming through the action ledger only with receipt text. `apply_submit` also exposes `recover` for the attached Main journal recovery and `checkpoints` for blocked task checkpoints.
+- The scheduled Apply instruction is rewritten around the current workflow tools (`apply_jobs`, `apply_account`, `apply_fit`, `resume_import`, `resume_tailor`, `apply_browser`, `apply_answers`, `apply_draft`, `apply_submit`, `memory_context`, `memory_fact`, `ask_user_question`), and the composition test asserts every named Apply/resume/memory tool is admitted by `CAPABILITY_MANIFESTS.apply`.
+- `RecoveryWakeup` owns one durable one-shot Schedule task per recovery key, consumes each new delivery once, recreates the wakeup while work remains pending and removes it when recovery clears work. The Apply journal service and the new `@deepseek-ai/dsh-employment-outbound/recovery` service use it; the outbound recovery row is mounted at composition level. Restart consumes an unhandled recorded delivery, and recovery work is triggered by observed action or outbound-message domain changes.
+- `outbound_send` rechecks the current message and suppression inside its per-account turn, supports `op: recover`, and uses the same durable Schedule wakeup service.
+- Apply and Outbound tool schemas, READMEs, generated catalogs and tool-schema fixtures were updated for the new operations and descriptions.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm exec vitest run \
+  packages/bundle/employment/tests/application-boot.spec.ts \
+  packages/experimental/employment-actions/tests \
+  packages/experimental/employment-apply/tests \
+  packages/experimental/employment-outbound/tests \
+  packages/experimental/employment-automation/tests \
+  packages/bundle/employment/tests/composition.spec.ts \
+  packages/bundle/employment/tests/preset-composition.spec.ts
+corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-
+corepack pnpm run build
+corepack pnpm run doc-sync
+corepack pnpm run constraints
+corepack pnpm run verify-client-ui-i18n
+```
+
+Result: focused Employment suite passes 18 files and 113 tests, including concurrent per-run and weekly submission-cap refusals, CAPTCHA refusal before any broker request, stale prepared-manifest refusal, dispatched-without-receipt reconciliation, restart reconciliation from a Schedule delivery, and version 1 action-domain compatibility; all four Employment keyless snapshots pass; build reports 10 gates passing and 454 client artifacts; `doc-sync` reports 43 of 43 gates; `constraints` and the client UI i18n gate pass.
+
+Changed files added or updated in this slice:
+
+- `packages/experimental/employment-actions/{src,tests,README*,package.json,tsconfig.json}` — multi-budget and attempt counters, wakeups, `RecoveryWakeup`, domain version 2 and tests.
+- `packages/experimental/employment-apply/{src,tests,README*,tsconfig.host.json}` — `budgets.ts`, ledger-enforced submission and CAPTCHA dispatch, journal wakeups, manifest revalidation, reconcile/recovery operations and tests.
+- `packages/experimental/employment-outbound/{src,tests,README*,package.json,tsdown.config.ts}` — `recovery.ts` service, per-account dispatch serialization, `recover` operation, recovery tests and package entry.
+- `packages/experimental/employment-automation/{src/runner.ts,tests/runner.spec.ts,README*}` — current workflow prompt and tests.
+- `packages/bundle/employment/{cordis.patch.yml,README*,tests}` — outbound recovery row, boot/composition coverage.
+- `snapshots/session/employment-{apply,outbound}/tool-schemas.expected.json`, `tsconfig.base.json`, generated catalogs/graphs, and the related scripts/constraint classification.
+
+Not verified: live provider, portal, CAPTCHA spend, mailbox send, or a real scheduled run; the outbound production adapter remains external.
+
 ## Remaining work and resume point
 
-Slice 6.1 landed the former scaffolding workstream in six reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
+Slices 6.1 and 6.2 landed locally in reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
 
-Next actionable step: Phase 6.2 — dispatch quotas, scheduled instruction and wakeups ([implementation plan](IMPLEMENTATION-PLAN.md#slice-62--dispatch-quotas-scheduled-instruction-and-wakeups)). The 14 December audit confirmed Phases 0–5 complete at their local scope; Phase 6.1 is complete and 6.2–6.7 remain before Phase 7 realtime voice.
+Next actionable step: Phase 6.3 — blocked-draft and unknown-action notifications ([implementation plan](IMPLEMENTATION-PLAN.md)). The 14 December audit confirmed Phases 0–5 complete at their local scope; Phase 6.2 is complete locally and 6.3–6.7 remain before Phase 7 realtime voice.
 
 Known limitations recorded at 14 December 2026:
 
-- Automation quotas are not enforced at dispatch: `apply_submit` and `outbound_send` reserve uncapped action budgets (`null`); weekly and per-run limits count created application records in `createApplication`, not submissions; the weekly CAPTCHA budget is prompt text only while the per-grant attempt cap is the only enforced limit. The scheduled Apply instruction predates slices 3.3/3.4 and does not name `apply_account`, `apply_fit`, `apply_draft`, `apply_submit` or `reconcile`. Phase 6.2.
-- Action recovery runs on timers (Apply journal reader and Outbound interval) rather than DSH Schedule wakeups; per-account serialization and schedule-delivered wakeups remain pending. Phase 6.2.
 - Browser ownership is workspace-scoped: Main's browser guests use persistent partitions per workspace and the broker envelope carries no task/session/account identity; existing-account probing and verification-message correlation remain caller-driven. Phase 6.5.
 - There is no user-facing notification for blocked drafts, unknown submissions or outbound sends awaiting reconciliation, or scheduled-run outcomes; DSH surfaces cover schedule delivery history, session change notices, background-job notices and update attention only. Phase 6.3.
 - Provider sign-in is committed; the only search provider is DeepSeek (`web-search-deepseek`) and its availability depends on the recorder's key; the mail `OutboundProvider` seam has only fixture adapters. Phase 6.4/6.6; an independent search provider, production mail adapter and live tests are external.

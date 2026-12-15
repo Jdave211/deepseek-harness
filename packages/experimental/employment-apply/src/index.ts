@@ -1,13 +1,16 @@
 /** Apply tools use the visible native browser and Main-owned credential references. @module */
+import { createHash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
+import type {} from '@deepseek-ai/dsh-employment-automation/policy'
 import type { FactId, RoleId } from '@deepseek-ai/dsh-employment-memory'
 import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ApplyDraft, ApplyFit, ApplyFitStaleness } from './domain.ts'
+import { captchaBudget, submissionBudgets } from './budgets.ts'
 import { ApplyNativeClient } from './native-client.ts'
 import type {} from './store/index.ts'
 
@@ -48,6 +51,10 @@ const operation = z.object({
   if (value.op === 'upload' && (value.postingId === undefined || value.roleId === undefined
     || value.jdSha256 === undefined || value.parsedSelector === undefined || value.factRevisions === undefined)) {
     ctx.addIssue({ code: 'custom', message: 'upload requires postingId, roleId, jdSha256, parsedSelector and factRevisions' })
+  }
+  if (value.op === 'captcha' && (value.lease === undefined || value.operationId === undefined
+    || value.kind === undefined || value.siteKey === undefined || value.keyRef === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'captcha requires lease, operationId, kind, siteKey and keyRef' })
   }
 })
 
@@ -194,7 +201,7 @@ const accountOperation = z.object({
 
 /** Submission operations. */
 const submissionOperation = z.object({
-  op: z.enum(['submit', 'reconcile', 'get', 'list']),
+  op: z.enum(['submit', 'reconcile', 'get', 'list', 'recover', 'checkpoints']),
   id: z.string().min(1).optional(),
   lease: z.string().min(1).optional(),
   selector: z.string().min(1).optional(),
@@ -344,7 +351,7 @@ export function apply(ctx: Context): void {
   }
   ctx.tools.register(defineTool({
     name: 'apply_browser', environment: 'independent', timeoutMs: 150_000,
-    description: 'Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.',
+    description: 'Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA within the weekly attempt budget, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -389,6 +396,52 @@ export function apply(ctx: Context): void {
           if (current.version !== revision.version) {
             throw new Error(`resume fact ${revision.factId} changed from version ${String(revision.version)} to ${String(current.version)}; re-tailor before upload`)
           }
+        }
+      }
+      if (request.op === 'captcha') {
+        const actions = ctx.employmentActions.core
+        const budget = captchaBudget(ctx.get('applyPolicy')?.current(), Date.now())
+        await actions.ensureBudget(budget.id, null, budget.attemptLimit)
+        const lease = z.string().min(1).parse(request.lease)
+        const operationId = z.string().min(1).parse(request.operationId)
+        const actionId = brandString<ActionId>(
+          `captcha-${createHash('sha256').update(`${lease}\n${operationId}`).digest('hex')}`,
+        )
+        const reserved = await actions.reserve({
+          actionId,
+          idempotencyKey: `captcha:${lease}:${operationId}`,
+          kind: 'captcha_attempt',
+          target: {},
+          budgetId: budget.id,
+          payloadSha256: createHash('sha256').update(JSON.stringify(request)).digest('hex'),
+        })
+        if (reserved.kind === 'cap-reached') {
+          throw new Error(`CAPTCHA budget is exhausted (${reserved.budget.id}); no provider attempt was made`)
+        }
+        if (reserved.kind === 'conflict') throw new Error('CAPTCHA action conflicts with an existing reservation')
+        const intent = reserved.intent
+        if (intent.state === 'confirmed' || intent.state === 'failed') {
+          throw new Error(`CAPTCHA action is ${intent.state}; use a new operationId`)
+        }
+        if (intent.state === 'unknown' || intent.state === 'dispatched') {
+          throw new Error('CAPTCHA action is already in doubt; reconcile before retrying')
+        }
+        const claim = await actions.claim({ actionId: intent.id, owner: 'apply-captcha', leaseMs: 60_000 })
+        try {
+          const value = await native.request({ ...request, actionId: intent.id }, exec.signal)
+          const result = z.object({ journalId: z.string().min(1) }).loose().parse(value)
+          await actions.settle({
+            actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-captcha',
+            fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: result.journalId,
+          })
+          return { result: value }
+        } catch (error) {
+          await actions.settle({
+            actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-captcha',
+            fencingToken: claim.intent.fencingToken, outcome: 'unknown',
+            error: error instanceof Error ? error.message : 'CAPTCHA dispatch failed',
+          })
+          throw error
         }
       }
       const value = await native.request(request, exec.signal)
@@ -452,7 +505,7 @@ export function apply(ctx: Context): void {
   }))
   ctx.tools.register(defineTool({
     name: 'apply_record', environment: 'independent', timeoutMs: 15_000,
-    description: 'Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the tailored resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. One URL keeps one record: update it rather than creating another. The configured weekly and per-run caps are enforced here, so a refused create means the cap is reached. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Submitting requires both the portal or email receipt and the resume_tailor artifact id and sha256. Record the furthest outcome you know in stage; leave it unset while nothing is known past applying. Records persist across restarts.',
+    description: 'Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the tailored resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. One URL keeps one record: update it rather than creating another. Submission caps are enforced by the action ledger at dispatch, not when creating a record. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Submitting requires both the portal or email receipt and the resume_tailor artifact id and sha256. Record the furthest outcome you know in stage; leave it unset while nothing is known past applying. Records persist across restarts.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -766,11 +819,11 @@ export function apply(ctx: Context): void {
 
   ctx.tools.register(defineTool({
     name: 'apply_submit', environment: 'independent', timeoutMs: 150_000,
-    description: 'Submit one saved draft through the visible browser after building an immutable manifest. The draft must be unblocked and current; the equal application, account, fit, resume and JD bindings are rechecked before dispatch. The tool reserves and claims an Employment action, clicks the submit control with that action ID, and captures the final URL, visible page text and receipt text. Only portal receipt text confirms submission and marks the application submitted; a lost or unreadable response stays unknown and must be reconciled before retrying. A click alone is never acceptance.',
+    description: 'Submit one saved draft through the visible browser after building an immutable manifest. The draft must be unblocked and current; the equal application, account, fit, resume and JD bindings are rechecked before dispatch. The tool reserves and claims an Employment action within the weekly, per-run and CAPTCHA budgets, clicks the submit control with that action ID, and captures the final URL, visible page text and receipt text. Only portal receipt text confirms submission and marks the application submitted; a lost or unreadable response stays unknown and must be reconciled before retrying. A click alone is never acceptance. Use recover after a restart to reconcile in-doubt actions and checkpoints to inspect blocked task checkpoints.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
-          op: { type: 'string', required: true, enum: ['submit', 'reconcile', 'get', 'list'] },
+          op: { type: 'string', required: true, enum: ['submit', 'reconcile', 'get', 'list', 'recover', 'checkpoints'] },
           id: { type: 'string', description: 'get: submission identity.' },
           lease: { type: 'string', description: 'submit: browser tab from tabs.' },
           selector: { type: 'string', description: 'submit: submit control selector.' },
@@ -791,10 +844,19 @@ export function apply(ctx: Context): void {
         return { result: json({ submission }) }
       }
       if (request.op === 'list') return { result: json({ submissions: core.submissions() }) }
+      if (request.op === 'recover') {
+        const outcomes = await ctx.employmentActions.recoverAll()
+        return { result: json({ outcomes }) }
+      }
+      if (request.op === 'checkpoints') {
+        return { result: json({ checkpoints: ctx.employmentActions.core.blockedCheckpoints() }) }
+      }
       if (request.op === 'reconcile') {
         const submission = core.getSubmission(request.id ?? '')
         if (submission === undefined) throw new Error(`unknown submission ${request.id ?? ''}`)
-        if (submission.state !== 'unknown') throw new Error(`submission is ${submission.state}, not unknown`)
+        if (submission.state !== 'unknown' && submission.state !== 'dispatched') {
+          throw new Error(`submission is ${submission.state}, not unknown or dispatched`)
+        }
         if (submission.actionId === undefined) throw new Error('submission has no action identity to reconcile')
         const evidence = z.object({
           url: z.string().min(1), title: z.string(), text: z.string().min(1), textSha256: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -804,11 +866,14 @@ export function apply(ctx: Context): void {
         }, exec.signal))
         const actions = ctx.employmentActions.core
         if (evidence.receiptText === undefined) {
-          const pending = await core.settleSubmission(submission.id, { state: 'unknown', actionId: submission.actionId, evidence })
+          const pending = await core.settleSubmission(submission.id, {
+            state: submission.state === 'dispatched' ? 'dispatched' : 'unknown',
+            actionId: submission.actionId, evidence,
+          })
           return { result: json({ submission: pending }) }
         }
         await actions.reconcile({ actionId: brandString<ActionId>(submission.actionId), outcome: 'confirmed',
-          providerId: submission.actionId, receipt: evidence.receiptText })
+          providerId: submission.journalId ?? submission.actionId, receipt: evidence.receiptText })
         const confirmed = await core.settleSubmission(submission.id, {
           state: 'confirmed', actionId: submission.actionId,
           receipt: { kind: 'portal', evidence: evidence.receiptText, at: evidence.capturedAt }, evidence,
@@ -839,70 +904,99 @@ export function apply(ctx: Context): void {
       if (submission.state === 'confirmed') return { result: json({ submission }) }
       if (submission.state === 'unknown') throw new Error('submission outcome is unknown; reconcile before retrying')
       const actions = ctx.employmentActions.core
-      await actions.ensureBudget('apply-submissions', null)
-      const reserved = await actions.reserve({
-        actionId: brandString<ActionId>(submission.id),
-        idempotencyKey: submission.idempotencyKey,
-        kind: 'apply_submission',
-        target: {
-          ...draft.roleId === undefined ? {} : { roleId: draft.roleId },
-          accountId: draft.accountId,
-          origin: draft.origin,
-        },
-        budgetId: 'apply-submissions',
-        payloadSha256: submission.fieldsSha256,
-        attachmentSha256s: [submission.resumeSha256],
-        ...submission.taskId === undefined ? {} : { taskId: submission.taskId },
-      })
-      if (reserved.kind === 'cap-reached') throw new Error('submission budget is exhausted')
-      if (reserved.kind === 'conflict') throw new Error('submission action conflicts with an existing reservation')
-      const intent = reserved.intent
-      if (intent.state === 'confirmed') {
-        const settled = core.getSubmission(submission.id)
-        if (settled !== undefined) return { result: json({ submission: settled }) }
+      if (submission.taskId !== undefined) {
+        const checkpoint = actions.getCheckpoint(submission.taskId)
+        if (checkpoint?.state === 'blocked') {
+          throw new Error(`task ${submission.taskId} is blocked: ${checkpoint.blockedReason ?? 'no reason recorded'}`)
+        }
       }
-      if (intent.state === 'unknown' || intent.state === 'dispatched') {
-        throw new Error('submission action is already in doubt; reconcile before retrying')
-      }
-      const claim = await actions.claim({ actionId: intent.id, owner: 'apply-submit', leaseMs: 60_000 })
-      await core.markSubmissionDispatched(submission.id, intent.id)
-      try {
-        const result = z.object({
+      return await actions.serializeAccount(draft.accountId, async () => {
+        const policy = ctx.get('applyPolicy')?.current()
+        const budgets = submissionBudgets(policy, exec.agent?.session.id, Date.now())
+        for (const budget of budgets) await actions.ensureBudget(budget.id, budget.limit)
+        const primary = budgets[0]
+        const reserved = await actions.reserve({
+          actionId: brandString<ActionId>(submission.id),
+          idempotencyKey: submission.idempotencyKey,
+          kind: 'apply_submission',
+          target: {
+            ...draft.roleId === undefined ? {} : { roleId: draft.roleId },
+            accountId: draft.accountId,
+            origin: draft.origin,
+          },
+          budgetId: primary.id,
+          budgetIds: budgets.map(budget => budget.id),
+          payloadSha256: submission.fieldsSha256,
+          attachmentSha256s: [submission.resumeSha256],
+          ...submission.taskId === undefined ? {} : { taskId: submission.taskId },
+        })
+        if (reserved.kind === 'cap-reached') {
+          throw new Error(`submission budget is exhausted (${reserved.budget.id}); no portal action was dispatched`)
+        }
+        if (reserved.kind === 'conflict') throw new Error('submission action conflicts with an existing reservation')
+        const intent = reserved.intent
+        if (intent.state === 'confirmed') {
+          const settled = core.getSubmission(submission.id)
+          if (settled !== undefined) return { result: json({ submission: settled }) }
+        }
+        if (intent.state === 'unknown' || intent.state === 'dispatched') {
+          throw new Error('submission action is already in doubt; reconcile before retrying')
+        }
+        const claim = await actions.claim({ actionId: intent.id, owner: 'apply-submit', leaseMs: 60_000 })
+        await core.markSubmissionDispatched(submission.id, intent.id)
+        const clickResult = z.object({
           journalId: z.string().min(1),
           evidence: z.object({
             url: z.string().min(1), title: z.string(), text: z.string().min(1), textSha256: z.string().regex(/^[a-f0-9]{64}$/u),
             receiptText: z.string().min(1).optional(), capturedAt: z.number().int().nonnegative(),
           }).strict().optional(),
-        }).loose().parse(await native.request({
-          op: 'click', lease: request.lease, selector: request.selector, purpose: 'apply',
-          operationId: request.operationId, actionId: intent.id, captureEvidence: true, receiptSelector: request.receiptSelector,
-        }, exec.signal))
+        }).loose()
+        let result: z.infer<typeof clickResult>
+        try {
+          result = clickResult.parse(await native.request({
+            op: 'click', lease: request.lease, selector: request.selector, purpose: 'apply',
+            operationId: request.operationId, actionId: intent.id, captureEvidence: true, receiptSelector: request.receiptSelector,
+          }, exec.signal))
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'submission dispatch failed'
+          await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
+            fencingToken: claim.intent.fencingToken, outcome: 'unknown', error: message })
+          await core.settleSubmission(submission.id, { state: 'unknown', actionId: intent.id, error: message })
+          throw error
+        }
         if (result.evidence?.receiptText === undefined) {
           await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
-            fencingToken: claim.intent.fencingToken, outcome: 'dispatched', receipt: result.journalId })
+            fencingToken: claim.intent.fencingToken, outcome: 'unknown',
+            receipt: result.journalId, error: 'click returned without receipt text' })
           const pending = await core.settleSubmission(submission.id, {
             state: 'dispatched', actionId: intent.id, journalId: result.journalId,
             ...result.evidence === undefined ? {} : { evidence: result.evidence },
           })
           return { result: json({ submission: pending }) }
         }
-        const receipt = { kind: 'portal' as const, evidence: result.evidence.receiptText, at: result.evidence.capturedAt }
-        await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
-          fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: result.journalId, receipt: result.evidence.receiptText })
-        const confirmed = await core.settleSubmission(submission.id, {
-          state: 'confirmed', actionId: intent.id, journalId: result.journalId, receipt, evidence: result.evidence,
-        })
-        if (submission.taskId !== undefined) {
-          await actions.saveCheckpoint({ taskId: submission.taskId, phase: 'apply', state: 'completed' })
+        let actionConfirmed = false
+        try {
+          const receipt = { kind: 'portal' as const, evidence: result.evidence.receiptText, at: result.evidence.capturedAt }
+          await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
+            fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: result.journalId, receipt: result.evidence.receiptText })
+          actionConfirmed = true
+          const confirmed = await core.settleSubmission(submission.id, {
+            state: 'confirmed', actionId: intent.id, journalId: result.journalId, receipt, evidence: result.evidence,
+          })
+          if (submission.taskId !== undefined) {
+            await actions.saveCheckpoint({ taskId: submission.taskId, phase: 'apply', state: 'completed' })
+          }
+          return { result: json({ submission: confirmed, application: core.getApplication(submission.applicationId) }) }
+        } catch (error) {
+          if (!actionConfirmed) {
+            const message = error instanceof Error ? error.message : 'submission dispatch failed'
+            await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
+              fencingToken: claim.intent.fencingToken, outcome: 'unknown', error: message })
+            await core.settleSubmission(submission.id, { state: 'unknown', actionId: intent.id, error: message })
+          }
+          throw error
         }
-        return { result: json({ submission: confirmed, application: core.getApplication(submission.applicationId) }) }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'submission dispatch failed'
-        await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
-          fencingToken: claim.intent.fencingToken, outcome: 'unknown', error: message })
-        await core.settleSubmission(submission.id, { state: 'unknown', actionId: intent.id, error: message })
-        throw error
-      }
+      })
     },
   }))
 

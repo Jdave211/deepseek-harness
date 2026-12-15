@@ -27,6 +27,10 @@
 - insert:
     - id: employment-outbound-store
       name: '@deepseek-ai/dsh-employment-outbound/store'
+    - id: employment-outbound-recovery
+      name: '@deepseek-ai/dsh-employment-outbound/recovery'
+      config:
+        recoveryIntervalMs: 60000
 - insert:
     - id: employment-interview-store
       name: '@deepseek-ai/dsh-employment-interview/store'

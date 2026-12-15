@@ -1,6 +1,5 @@
 /** Model-facing Outbound tools: contacts, suppressions, drafts and thread links. @module */
 import type { Context } from '@deepseek-ai/cordis'
-import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
@@ -13,17 +12,6 @@ export const name = 'employment-outbound'
 
 /** The store owns durability; sending remains a separate action seam. */
 export const inject = ['tools', 'outboundStore', 'employmentActions']
-
-/** Recovery bounds for in-doubt outbound sends. */
-export interface Config {
-  /** Interval for scanning in-doubt outbound actions; 0 disables the timer. */
-  recoveryIntervalMs: number
-}
-
-/** Loader validation for the recovery interval. */
-export const Config: Schema<Partial<Config>, Config> = Schema.object({
-  recoveryIntervalMs: Schema.number().min(0).max(3_600_000).default(60_000),
-})
 
 /** @param value - tool result. @returns its JSON projection. */
 function json(value: unknown): JsonValue {
@@ -88,7 +76,7 @@ const threadOperation = z.object({
 
 /** Delivery and reconciliation operations. */
 const sendOperation = z.object({
-  op: z.enum(['send', 'reconcile']),
+  op: z.enum(['send', 'reconcile', 'recover']),
   id: z.string().min(1).optional(),
   accountId: z.string().min(1).optional(),
   providerMessageId: z.string().min(1).optional(),
@@ -174,9 +162,8 @@ export async function recoverOutbound(ctx: Context): Promise<number> {
 /**
  * Register outbound contact, draft and thread tools.
  * @param ctx - preset scope with tools and the shared store.
- * @param config - recovery interval bounds.
  */
-export function apply(ctx: Context, config: Config): void {
+export function apply(ctx: Context): void {
   const core = ctx.outboundStore.core
   ctx.tools.register(defineTool({
     name: 'outbound_contact', environment: 'independent', timeoutMs: 15_000,
@@ -299,11 +286,11 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'outbound_send', environment: 'independent', timeoutMs: 60_000,
-    description: 'Send one drafted message through the configured provider adapter behind the Employment action ledger. The address is rechecked for suppression immediately before dispatch, the action is reserved and claimed, and provider acceptance plus its message/thread identities are recorded. A lost or ambiguous response leaves the message unknown and must be reconciled by provider identity before any retry.',
+    description: 'Send one drafted message through the configured provider adapter behind the Employment action ledger. The address is rechecked for suppression immediately before dispatch, the action is reserved and claimed, and provider acceptance plus its message/thread identities are recorded. A lost or ambiguous response leaves the message unknown and must be reconciled by provider identity before any retry. Use recover to repair terminal messages or query provider acceptance after a restart.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
-          op: { type: 'string', required: true, enum: ['send', 'reconcile'] },
+          op: { type: 'string', required: true, enum: ['send', 'reconcile', 'recover'] },
           id: { type: 'string', description: 'send: message identity.' },
           accountId: { type: 'string', description: 'send: connected provider account identity.' },
           providerMessageId: { type: 'string', description: 'reconcile: provider message identity.' },
@@ -313,6 +300,10 @@ export function apply(ctx: Context, config: Config): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args) {
       const { operation: request } = z.object({ operation: sendOperation }).parse(args)
+      if (request.op === 'recover') {
+        const repaired = await recoverOutbound(ctx)
+        return { result: json({ repaired }) }
+      }
       const provider: OutboundProvider | undefined = ctx.get('outboundProvider')
       if (provider === undefined) throw new Error('no outbound provider adapter is mounted')
       if (request.op === 'reconcile') {
@@ -356,65 +347,47 @@ export function apply(ctx: Context, config: Config): void {
         }
         return { result: json({ message: terminal, lookup }) }
       }
-      const message = core.getMessage(request.id ?? '')
-      if (message === undefined) throw new Error(`unknown message ${request.id ?? ''}`)
-      if (message.status !== 'draft') throw new Error(`message ${request.id ?? ''} is ${message.status}, not a draft`)
-      const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
-      if (contact === undefined) throw new Error(`unknown contact ${message.contactId}`)
-      if (contact.suppressed || core.isSuppressed(contact.address)) throw new Error(`contact ${contact.address} is suppressed`)
       const actions = ctx.employmentActions.core
-      await actions.ensureBudget('outbound-sends', null)
-      const actionId = brandString<ActionId>(`outbound-${message.id}`)
-      const reserved = await actions.reserve({
-        actionId, idempotencyKey: `outbound:${message.id}:${String(message.revision)}`, kind: 'outbound_send',
-        target: { recipient: contact.address, accountId: request.accountId ?? '' },
-        budgetId: 'outbound-sends', payloadSha256: message.bodySha256,
-      })
-      if (reserved.kind === 'cap-reached') throw new Error('outbound send budget is exhausted')
-      if (reserved.kind === 'conflict') throw new Error('outbound action conflicts with an existing reservation')
-      if (reserved.intent.state === 'unknown' || reserved.intent.state === 'dispatched') {
-        throw new Error('outbound send is already in doubt; reconcile before retrying')
-      }
-      const claim = await actions.claim({ actionId: reserved.intent.id, owner: 'outbound-send', leaseMs: 60_000 })
-      await core.markQueued(message.id, reserved.intent.id)
-      try {
-        const receipt = await provider.send({
-          actionId: reserved.intent.id, messageId: message.id, address: contact.address,
-          subject: message.subject, body: message.body,
+      return await actions.serializeAccount(request.accountId ?? '', async () => {
+        const message = core.getMessage(request.id ?? '')
+        if (message === undefined) throw new Error(`unknown message ${request.id ?? ''}`)
+        if (message.status !== 'draft') throw new Error(`message ${request.id ?? ''} is ${message.status}, not a draft`)
+        const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
+        if (contact === undefined) throw new Error(`unknown contact ${message.contactId}`)
+        if (contact.suppressed || core.isSuppressed(contact.address)) throw new Error(`contact ${contact.address} is suppressed`)
+        await actions.ensureBudget('outbound-sends', null)
+        const actionId = brandString<ActionId>(`outbound-${message.id}`)
+        const reserved = await actions.reserve({
+          actionId, idempotencyKey: `outbound:${message.id}:${String(message.revision)}`, kind: 'outbound_send',
+          target: { recipient: contact.address, accountId: request.accountId ?? '' },
+          budgetId: 'outbound-sends', payloadSha256: message.bodySha256,
         })
-        const sent = await core.markSent(message.id, receipt)
-        await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
-          fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: receipt.providerMessageId })
-        return { result: json({ message: sent }) }
-      } catch (error) {
-        await core.markSendUnknown(message.id)
-        await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
-          fencingToken: claim.intent.fencingToken, outcome: 'unknown',
-          error: error instanceof Error ? error.message : 'outbound send outcome unknown' })
-        throw error
-      }
+        if (reserved.kind === 'cap-reached') throw new Error('outbound send budget is exhausted')
+        if (reserved.kind === 'conflict') throw new Error('outbound action conflicts with an existing reservation')
+        if (reserved.intent.state === 'unknown' || reserved.intent.state === 'dispatched') {
+          throw new Error('outbound send is already in doubt; reconcile before retrying')
+        }
+        const claim = await actions.claim({ actionId: reserved.intent.id, owner: 'outbound-send', leaseMs: 60_000 })
+        await core.markQueued(message.id, reserved.intent.id)
+        try {
+          const receipt = await provider.send({
+            actionId: reserved.intent.id, messageId: message.id, address: contact.address,
+            subject: message.subject, body: message.body,
+          })
+          const sent = await core.markSent(message.id, receipt)
+          await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
+            fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: receipt.providerMessageId })
+          return { result: json({ message: sent }) }
+        } catch (error) {
+          await core.markSendUnknown(message.id)
+          await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
+            fencingToken: claim.intent.fencingToken, outcome: 'unknown',
+            error: error instanceof Error ? error.message : 'outbound send outcome unknown' })
+          throw error
+        }
+      })
     },
   }))
 
-  let recovering = false
-  const runRecovery = async (): Promise<void> => {
-    if (recovering) return
-    recovering = true
-    try {
-      await recoverOutbound(ctx)
-    } catch (error) {
-      ctx.logger.warn(`employment-outbound: recovery failed: ${error instanceof Error ? error.message : String(error)}`)
-    } finally {
-      recovering = false
-    }
-  }
-  void runRecovery()
-  if (config.recoveryIntervalMs > 0) {
-    ctx.effect(() => {
-      const timer = setInterval(() => { void runRecovery() }, config.recoveryIntervalMs)
-      timer.unref()
-      return () => { clearInterval(timer) }
-    }, 'employment-outbound: recovery')
-  }
 
 }

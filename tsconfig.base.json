@@ -410,6 +410,7 @@
       "@deepseek-ai/dsh-employment-interview/store": ["./packages/experimental/employment-interview/src/store/index.ts"],
       "@deepseek-ai/dsh-employment-memory/store": ["./packages/experimental/employment-memory/src/store/index.ts"],
       "@deepseek-ai/dsh-employment-outbound/store": ["./packages/experimental/employment-outbound/src/store/index.ts"],
+      "@deepseek-ai/dsh-employment-outbound/recovery": ["./packages/experimental/employment-outbound/src/recovery.ts"],
       "@deepseek-ai/dsh-employment-memory/types": ["./packages/experimental/employment-memory/src/types.ts"],
       "@deepseek-ai/dsh-employment-apply/client": ["./packages/experimental/employment-apply/src/client/index.ts"],
       "@deepseek-ai/dsh-employment-apply/types": ["./packages/experimental/employment-apply/src/types.ts"],

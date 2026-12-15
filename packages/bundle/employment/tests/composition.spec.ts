@@ -49,14 +49,17 @@ function policyConfig(rows: Row[]): Policy.Config {
 
 it('mounts shared stores once at composition level', () => {
   const rows = compositionRows()
-  for (const id of ['employment-apply-store', 'employment-memory-store', 'employment-actions-store', 'employment-apply-journal', 'employment-interview-store']) {
+  for (const id of ['employment-apply-store', 'employment-memory-store', 'employment-actions-store',
+    'employment-apply-journal', 'employment-outbound-store', 'employment-outbound-recovery', 'employment-interview-store']) {
     expect(rows.filter(row => row.id === id)).toHaveLength(1)
   }
   expect(rows.find(row => row.id === 'employment-interview-store')?.name)
     .toBe('@deepseek-ai/dsh-employment-interview/store')
+  expect(rows.find(row => row.id === 'employment-outbound-recovery')?.name)
+    .toBe('@deepseek-ai/dsh-employment-outbound/recovery')
 })
 
-it('admits every Apply domain tool the scheduled runner names', () => {
+it('admits every Apply tool the scheduled runner names', () => {
   const rows = presetRows('preset-apply')
   expect(policyConfig(rows).preset).toBe('apply')
   expect(rows.map(row => row.name)).toEqual(expect.arrayContaining([
@@ -65,10 +68,15 @@ it('admits every Apply domain tool the scheduled runner names', () => {
     '@deepseek-ai/dsh-employment-memory',
   ]))
   const manifest = Policy.CAPABILITY_MANIFESTS.apply
-  const named = new Set(scheduledRunPrompt({
+  const prompt = scheduledRunPrompt({
     mode: 'full-send', cadenceDays: 1, perRun: 5, weeklyCap: 20, accountCreation: true, captcha: true, captchaBudget: 10,
-  }).match(/\b(?:apply|resume)_[a-z_]+\b/gu) ?? [])
+  })
+  const named = new Set(prompt.match(/\b(?:apply|resume|memory)_[a-z_]+\b|\bask_user_question\b/gu) ?? [])
   expect(named.size).toBeGreaterThan(0)
+  for (const expected of ['apply_jobs', 'apply_account', 'apply_fit', 'apply_browser', 'apply_draft', 'apply_answers',
+    'apply_submit', 'resume_import', 'resume_tailor', 'memory_context', 'memory_fact', 'ask_user_question']) {
+    expect(named).toContain(expected)
+  }
   for (const tool of named) expect(manifest.allowedTools).toContain(tool)
   for (const tool of Object.values(MEMORY_TOOL_NAMES)) expect(manifest.allowedTools).toContain(tool)
 })

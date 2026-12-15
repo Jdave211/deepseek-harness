@@ -3457,6 +3457,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'outboundRecovery',
+    summary: 'The `outboundRecovery` Host service.',
+    description: 'The `outboundRecovery` Host service.',
+    methods: [],
+  },
+  {
     key: 'permissionPresets',
     summary: 'Owns the deployment\'s configured permission presets, the fixed Auto integration hook, and their write path.',
     description: 'Owns the deployment\'s configured permission presets, the fixed Auto integration hook, and their write path. Requires a confining `ctx.shell` executor and `ctx.approval`; unmatched knob values are reported as CUSTOM_PRESET, not an error.',
@@ -7386,11 +7392,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionIntent',
-    declaration: 'export interface ActionIntent {\n    readonly id: ActionId;\n    readonly idempotencyKey: string;\n    readonly kind: ActionKind;\n    readonly state: ActionState;\n    readonly target: ActionTarget;\n    readonly budgetId: string;\n    readonly payloadSha256: string;\n    readonly attachmentSha256s: readonly string[];\n    readonly taskId?: string | undefined;\n    readonly grantRevision?: number | undefined;\n    readonly attemptCount: number;\n    readonly fencingToken: number;\n    readonly leaseOwner?: string | undefined;\n    readonly leaseExpiresAt?: number | undefined;\n    readonly providerId?: string | undefined;\n    readonly receipt?: string | undefined;\n    readonly error?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly revision: number;\n}',
+    declaration: 'export interface ActionIntent {\n    readonly id: ActionId;\n    readonly idempotencyKey: string;\n    readonly kind: ActionKind;\n    readonly state: ActionState;\n    readonly target: ActionTarget;\n    readonly budgetId: string;\n    readonly budgetIds?: readonly string[] | undefined;\n    readonly payloadSha256: string;\n    readonly attachmentSha256s: readonly string[];\n    readonly taskId?: string | undefined;\n    readonly grantRevision?: number | undefined;\n    readonly attemptCount: number;\n    readonly fencingToken: number;\n    readonly leaseOwner?: string | undefined;\n    readonly leaseExpiresAt?: number | undefined;\n    readonly providerId?: string | undefined;\n    readonly receipt?: string | undefined;\n    readonly error?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly revision: number;\n}',
   },
   {
     name: 'ActionKind',
-    declaration: 'export type ActionKind = \'apply_submission\' | \'outbound_send\' | \'account_create\';',
+    declaration: 'export type ActionKind = \'apply_submission\' | \'outbound_send\' | \'account_create\' | \'captcha_attempt\';',
   },
   {
     name: 'ActionState',

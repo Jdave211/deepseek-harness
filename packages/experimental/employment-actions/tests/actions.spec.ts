@@ -1,5 +1,6 @@
 /** Action reservations, leases, settlement and reconciliation over the atomic domain mutation. */
 import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -7,7 +8,7 @@ import { ActionCore } from '../src/core.ts'
 import { ActionController } from '../src/controller.ts'
 import { ActionRuntime } from '../src/runtime.ts'
 import { actionsDomain } from '../src/domain.ts'
-import type { ReserveActionInput } from '../src/types.ts'
+import type { ActionId, ReserveActionInput } from '../src/types.ts'
 
 const cleanups: (() => Promise<void>)[] = []
 const HASH = 'a'.repeat(64)
@@ -292,5 +293,131 @@ describe('task-local blockers', () => {
     await expect(runtime.run(blocked.intent.id, 'worker-1', 1_000)).rejects.toThrow('missing answer')
     expect((await runtime.run(active.intent.id, 'worker-1', 1_000)).state).toBe('confirmed')
     expect(core.getIntent(blocked.intent.id)?.state).toBe('reserved')
+  })
+})
+
+describe('budget counters and multi-budget reservations', () => {
+  it('counts attempted actions permanently while releasing failed reservations', async () => {
+    const { core } = await open()
+    await core.ensureBudget('captcha', null, 1)
+    const first = await core.reserve({ ...input('first'), budgetId: 'captcha' })
+    if (first.kind !== 'reserved') throw new Error('reservation failed')
+    const claim = await core.claim({ actionId: first.intent.id, owner: 'host-1', leaseMs: 1_000 })
+    await core.settle({
+      actionId: first.intent.id, owner: 'host-1', fencingToken: claim.attempt.fencingToken,
+      outcome: 'failed', error: 'provider refused',
+    })
+    expect(core.getBudget('captcha')).toMatchObject({ attemptLimit: 1, attempted: 1, reserved: 0, confirmed: 0 })
+    const refused = await core.reserve({ ...input('second'), budgetId: 'captcha' })
+    expect(refused.kind).toBe('cap-reached')
+    expect(core.listIntents()).toHaveLength(1)
+  })
+
+  it('checks and reserves every budget atomically', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 2)
+    await core.ensureBudget('run', 1)
+    const first = await core.reserve({ ...input('first'), budgetId: 'weekly', budgetIds: ['weekly', 'run'] })
+    if (first.kind !== 'reserved') throw new Error('reservation failed')
+    expect(first.intent.budgetIds).toEqual(['weekly', 'run'])
+    expect(core.getBudget('weekly')).toMatchObject({ attempted: 1, reserved: 1, confirmed: 0 })
+    expect(core.getBudget('run')).toMatchObject({ attempted: 1, reserved: 1, confirmed: 0 })
+    const refused = await core.reserve({ ...input('second'), budgetId: 'weekly', budgetIds: ['weekly', 'run'] })
+    expect(refused.kind).toBe('cap-reached')
+    expect(core.getBudget('weekly')).toMatchObject({ attempted: 1, reserved: 1, confirmed: 0 })
+    const claim = await core.claim({ actionId: first.intent.id, owner: 'host-1', leaseMs: 1_000 })
+    await core.settle({
+      actionId: first.intent.id, owner: 'host-1', fencingToken: claim.attempt.fencingToken,
+      outcome: 'confirmed', providerId: 'provider-1',
+    })
+    expect(core.getBudget('weekly')).toMatchObject({ attempted: 1, reserved: 0, confirmed: 1 })
+    expect(core.getBudget('run')).toMatchObject({ attempted: 1, reserved: 0, confirmed: 1 })
+  })
+
+  it('updates configured limits and rejects invalid attempt limits', async () => {
+    const { core } = await open()
+    const created = await core.ensureBudget('weekly', 1)
+    expect(created).toMatchObject({ limit: 1, attemptLimit: null, attempted: 0, revision: 1 })
+    const changed = await core.ensureBudget('weekly', 3, 4)
+    expect(changed).toMatchObject({ limit: 3, attemptLimit: 4, revision: 2 })
+    expect(await core.ensureBudget('weekly', 3, 4)).toEqual(changed)
+    await expect(core.ensureBudget('bad', 1, -1)).rejects.toThrow('attempt limit')
+    await expect(core.ensureBudget('bad', -1)).rejects.toThrow('budget limit')
+  })
+
+  it('serializes dispatch work per account without blocking another account', async () => {
+    const { core } = await open()
+    const order: string[] = []
+    const gate = Promise.withResolvers<undefined>()
+    const first = core.serializeAccount('account-a', async () => {
+      order.push('a-start')
+      await gate.promise
+      order.push('a-end')
+    })
+    const second = core.serializeAccount('account-a', async () => { order.push('a-next') })
+    const other = core.serializeAccount('account-b', async () => { order.push('b') })
+    await other
+    expect(order).toEqual(['a-start', 'b'])
+    gate.resolve(undefined)
+    await Promise.all([first, second])
+    expect(order).toEqual(['a-start', 'b', 'a-end', 'a-next'])
+  })
+
+  it('stores wakeup ownership and lists blocked checkpoints', async () => {
+    const { core } = await open()
+    const saved = await core.saveWakeup('apply', 'schedule-1')
+    expect(core.getWakeup('apply')).toMatchObject({ scheduleId: 'schedule-1', revision: 1 })
+    const delivered = await core.saveWakeup('apply', 'schedule-1', '2026-12-15T00:00:00.000Z')
+    expect(delivered).toMatchObject({ scheduleId: 'schedule-1', lastDeliveryAt: '2026-12-15T00:00:00.000Z', revision: 2 })
+    expect(saved.revision).toBe(1)
+    expect(await core.deleteWakeup('apply')).toBe(true)
+    expect(await core.deleteWakeup('apply')).toBe(false)
+    await expect(core.saveWakeup('', 'schedule-1')).rejects.toThrow('wakeup')
+    await core.saveCheckpoint({ taskId: 'blocked-task', phase: 'apply', state: 'blocked', blockedReason: 'missing answer' })
+    await core.saveCheckpoint({ taskId: 'active-task', phase: 'apply', state: 'active' })
+    expect(core.blockedCheckpoints()).toEqual([expect.objectContaining({ taskId: 'blocked-task', blockedReason: 'missing answer' })])
+  })
+})
+
+describe('domain version compatibility', () => {
+  it('reads version 1 action and budget records with new defaults and rewrites the current stamp', async () => {
+    const pool = new MemoryMediaPool()
+    const legacyId = brandString<ActionId>('legacy-action')
+    const intents = new Map<string, unknown>([[legacyId, {
+      id: legacyId, idempotencyKey: 'legacy-key', kind: 'apply_submission', state: 'dispatched',
+      target: { roleId: 'role-1', origin: 'https://jobs.example.test' }, budgetId: 'weekly',
+      payloadSha256: HASH, attachmentSha256s: [HASH], attemptCount: 1, fencingToken: 1,
+      leaseOwner: 'legacy-owner', leaseExpiresAt: 900, createdAt: 100, updatedAt: 100, revision: 2,
+    }]])
+    const budgets = new Map<string, unknown>([['weekly', {
+      id: 'weekly', limit: 0, reserved: 1, confirmed: 0, revision: 2, updatedAt: 100,
+    }]])
+    const attempts = new Map<string, unknown>([[`${legacyId}#1`, {
+      actionId: legacyId, attempt: 1, state: 'dispatched', fencingToken: 1, owner: 'legacy-owner',
+      dispatchedAt: 100, revision: 1,
+    }]])
+    const outbox = new Map<string, unknown>([[legacyId, {
+      actionId: legacyId, kind: 'apply_submission', payloadSha256: HASH, state: 'dispatched',
+      createdAt: 100, updatedAt: 100,
+    }]])
+    const tables = new Map<string, Map<string, unknown>>([
+      ['intents', intents], ['attempts', attempts], ['budgets', budgets], ['outbox', outbox],
+    ])
+    pool.media.set('employment_actions', { tables, global: null })
+    pool.versions.set('employment_actions', 1)
+    const { core } = await open(pool)
+    expect(core.getIntent(legacyId)).toMatchObject({ id: legacyId, budgetId: 'weekly' })
+    expect(core.getIntent(legacyId)?.budgetIds).toBeUndefined()
+    expect(core.getBudget('weekly')).toMatchObject({ limit: 0, reserved: 1 })
+    expect(core.getBudget('weekly')?.attemptLimit).toBeUndefined()
+    const reconciled = await core.settle({
+      actionId: legacyId, owner: 'legacy-owner', fencingToken: 1, outcome: 'failed', error: 'legacy cancelled',
+    })
+    expect(reconciled.state).toBe('failed')
+    expect(reconciled.budgetIds).toEqual(['weekly'])
+    expect(core.getBudget('weekly')).toMatchObject({
+      attemptLimit: null, attempted: 0, reserved: 0, confirmed: 0,
+    })
+    expect(pool.versions.get('employment_actions')).toBe(2)
   })
 })

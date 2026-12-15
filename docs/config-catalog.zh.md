@@ -1398,23 +1398,6 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-memory -->
 
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-outbound -->
-<a id="deepseek-aidsh-employment-outbound"></a>
-
-## `@deepseek-ai/dsh-employment-outbound`
-
-- `inject`: `tools` · `outboundStore` · `employmentActions`
-- `source`: [`packages/experimental/employment-outbound/src/index.ts:18`](../packages/experimental/employment-outbound/src/index.ts)
-
-```ts config-catalog
-/** Recovery bounds for in-doubt outbound sends. */
-export interface Config {
-  /** Interval for scanning in-doubt outbound actions; 0 disables the timer. */
-  recoveryIntervalMs: number
-}
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-outbound -->
-
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-policy -->
 <a id="deepseek-aidsh-employment-policy"></a>
 
@@ -6681,6 +6664,7 @@ export interface Config {
 | `@deepseek-ai/dsh-employment-actions` | `storageDomain` | [`packages/experimental/employment-actions/src/index.ts`](../packages/experimental/employment-actions/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply` | `tools` · `applyStore` · `employmentActions` | [`packages/experimental/employment-apply/src/index.ts`](../packages/experimental/employment-apply/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply-protected` | `tools` | [`packages/experimental/employment-apply-protected/src/index.ts`](../packages/experimental/employment-apply-protected/src/index.ts) |
+| `@deepseek-ai/dsh-employment-outbound` | `tools` · `outboundStore` · `employmentActions` | [`packages/experimental/employment-outbound/src/index.ts`](../packages/experimental/employment-outbound/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-stats` | — | [`packages/experimental/client-ui-stats/src/index.ts`](../packages/experimental/client-ui-stats/src/index.ts) |

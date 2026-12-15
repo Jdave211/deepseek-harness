@@ -1,7 +1,6 @@
 /** Answer bank, backlog and application records over the durable `employment_apply` domain. @module */
 
 import { createHash } from 'node:crypto'
-import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type {
   ApplyAnswer, ApplyAnswerInput, ApplyAnswerQuery, ApplyApplication, ApplyApplicationInput,
@@ -24,12 +23,6 @@ export type {
   ApplySubmission, ApplySubmissionEvidence, ApplySubmissionInput, ApplySubmissionOutcome, ApplySubmissionState,
 } from './domain.ts'
 
-/** Running limits the automation policy supplies; absent limits leave the store uncapped. */
-export interface ApplyLimits {
-  readonly perRun: number
-  readonly weeklyCap: number
-}
-
 /** Current main-memory facts a draft may bind, resolved by the Host service. */
 export interface ApplyEvidence {
   /** @param factId - logical fact identity. @returns the current version, or undefined when absent. */
@@ -37,18 +30,6 @@ export interface ApplyEvidence {
   /** @param roleId - exact role identity. @returns whether the role exists. */
   hasRole(roleId: string): boolean
 }
-
-/** A refused write because the configured run or weekly cap is already reached. */
-export class ApplyLimitError extends HarnessError {
-  /** @param message - which cap is reached and what has to change before retrying. */
-  constructor(message: string) {
-    super(message, 'APPLY_LIMIT_REACHED')
-    this.name = 'ApplyLimitError'
-  }
-}
-
-/** Rolling window the weekly cap counts over. */
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 /**
  * Normalize a question for matching across punctuation and spacing.
@@ -193,12 +174,10 @@ export class ApplyCore {
 
   /**
    * @param domain - the open `employment_apply` domain.
-   * @param limits - current automation limits, read on every write so a saved
-   * change applies without reopening the domain.
+   * @param evidence - main-memory facts and roles used to validate drafts.
    */
   constructor(
     private readonly domain: Domain<typeof applyDomain>,
-    private readonly limits?: () => ApplyLimits | undefined,
     private readonly evidence?: ApplyEvidence,
   ) {}
 
@@ -309,12 +288,11 @@ export class ApplyCore {
    * Create a draft application record owned by the Apply runner.
    *
    * One URL holds one live record, so a repeated scheduled run updates the
-   * existing application instead of applying twice. The configured weekly and
-   * per-run caps are checked here, at the write that would exceed them.
+   * existing application instead of applying twice. Submission caps are
+   * enforced by the action ledger at dispatch rather than by record creation.
    * @param input - employer, role, URL and origin.
    * @param sessionId - Session whose run creates the record.
    * @returns the durable record.
-   * @throws {ApplyLimitError} when a cap is already reached.
    */
   createApplication(input: ApplyApplicationInput, sessionId?: string): Promise<ApplyApplication> {
     return this.serialize(() => this.createApplicationNow(input, sessionId))
@@ -335,9 +313,8 @@ export class ApplyCore {
       return input.requisition === undefined || record.requisition === undefined || input.requisition === record.requisition
     })
     if (duplicate !== undefined) {
-      throw new ApplyLimitError(`An application record for this role already exists (${duplicate.id}). Update that record instead of creating another.`)
+      throw new Error(`An application record for this role already exists (${duplicate.id}). Update that record instead of creating another.`)
     }
-    this.enforceLimits(sessionId)
     const now = Date.now()
     const postingJdSha256 = posting?.jdSnapshots.at(-1)?.sha256
     const record: ApplyApplication = {
@@ -363,26 +340,6 @@ export class ApplyCore {
       await this.domain.table('postings').put(posting.id, { ...posting, status: 'applied', updatedAt: now })
     }
     return record
-  }
-
-  /**
-   * Refuse a new record once the weekly cap or this run's cap is reached.
-   * @param sessionId - Session whose run creates the record, if known.
-   * @throws {ApplyLimitError} naming the reached cap.
-   */
-  private enforceLimits(sessionId: string | undefined): void {
-    const limits = this.limits?.()
-    if (limits === undefined) return
-    const now = Date.now()
-    const recent = this.listApplications().filter(record => now - record.createdAt < WEEK_MS)
-    if (recent.length >= limits.weeklyCap) {
-      throw new ApplyLimitError(`Weekly application cap reached: ${String(recent.length)} applications were created in the last seven days. Reconcile existing records before creating another.`)
-    }
-    if (sessionId === undefined) return
-    const inRun = recent.filter(record => record.createdBy === sessionId)
-    if (inRun.length >= limits.perRun) {
-      throw new ApplyLimitError(`Run application cap reached: this session created ${String(inRun.length)} applications. Start a new run or raise Applications per run in Settings → Apply automation.`)
-    }
   }
 
   /**
@@ -1096,7 +1053,7 @@ export class ApplyCore {
   /** Prepare one manifest while the write chain holds. */
   private async prepareSubmissionNow(input: ApplySubmissionInput): Promise<ApplySubmission> {
     const existing = this.submissions().find(submission => submission.idempotencyKey === input.idempotencyKey)
-    if (existing !== undefined) return existing
+    if (existing?.state === 'confirmed') return existing
     const posting = this.domain.table('postings').get(input.postingId)
     if (posting === undefined) throw new Error(`unknown posting ${input.postingId}`)
     if (posting.jdSnapshots.at(-1)?.sha256 !== input.jdSha256) throw new Error('submission JD hash does not match the posting\'s current JD snapshot')
@@ -1141,6 +1098,7 @@ export class ApplyCore {
     if (account === undefined) throw new Error(`unknown account ${input.accountId}`)
     if (account.origin !== originOf(posting.origin)) throw new Error(`account ${account.id} belongs to ${account.origin}, not ${posting.origin}`)
     if (account.state !== 'existing' && account.state !== 'created') throw new Error(`account ${account.id} is ${account.state}; complete account access before submitting`)
+    if (existing !== undefined) return existing
     const now = Date.now()
     const submission: ApplySubmission = {
       id: `submission-${String(now)}-${String(++this.sequence)}`,

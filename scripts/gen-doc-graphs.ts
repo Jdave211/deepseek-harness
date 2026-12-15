@@ -120,7 +120,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Apply action journal',
     mode: 'service',
     consumers: ['employment-actions'],
-    note: 'Reads the Electron Main dispatch journal for durable actions so restart recovery can reconcile unknown or expired dispatches.',
+    note: 'Reads the Electron Main dispatch journal for durable actions so restart recovery can reconcile unknown or expired dispatches through Schedule wakeups.',
+  },
+  {
+    key: 'outboundRecovery',
+    pkg: 'employment-outbound',
+    title: 'Outbound recovery wakeups',
+    mode: 'service',
+    consumers: ['employment-actions'],
+    note: 'Runs outbound recovery at startup and owns a durable one-shot Schedule wakeup while in-doubt sends or divergent messages remain.',
   },
   {
     key: 'applyPolicy',
@@ -128,7 +136,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Apply automation policy',
     mode: 'service',
     consumers: ['employment-apply'],
-    note: 'Publishes the live autonomy and run-limit settings that Apply tools enforce at write time; the automation plugin owns the scheduled run.',
+    note: 'Publishes the live autonomy and run-limit settings that Apply tools turn into atomic dispatch budgets; the automation plugin owns the scheduled run.',
   },
   {
     key: 'remoteConfig',

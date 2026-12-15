@@ -7,13 +7,13 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import z from 'zod'
 import type {
-  ActionAttempt, ActionBudget, ActionCheckpoint, ActionId, ActionIntent, ActionOutbox, ActionTarget,
+  ActionAttempt, ActionBudget, ActionCheckpoint, ActionId, ActionIntent, ActionOutbox, ActionTarget, ActionWakeup,
 } from './types.ts'
 
 export type {
   ActionAttempt, ActionBudget, ActionClaim, ActionId, ActionIntent, ActionKind, ActionOutbox, ActionState,
-  ActionTarget, AttemptState, CheckpointInput, ClaimActionInput, JournalResolution, JournalState, ReconcileActionInput,
-  ReserveActionInput, ReserveActionResult, SettleActionInput,
+  ActionTarget, ActionWakeup, AttemptState, CheckpointInput, ClaimActionInput, JournalResolution, JournalState,
+  ReconcileActionInput, ReserveActionInput, ReserveActionResult, SettleActionInput,
 } from './types.ts'
 
 const actionId = z.string().min(1).transform(value => brandString<ActionId>(value))
@@ -30,10 +30,11 @@ const targetSchema: z.ZodType<ActionTarget> = z.object({
 const intentSchema: z.ZodType<ActionIntent> = z.object({
   id: actionId,
   idempotencyKey: z.string().min(1),
-  kind: z.enum(['apply_submission', 'outbound_send', 'account_create']),
+  kind: z.enum(['apply_submission', 'outbound_send', 'account_create', 'captcha_attempt']),
   state: z.enum(['prepared', 'reserved', 'dispatched', 'confirmed', 'failed', 'unknown']),
   target: targetSchema,
   budgetId: z.string().min(1),
+  budgetIds: z.array(z.string().min(1)).optional(),
   payloadSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   attachmentSha256s: z.array(z.string().regex(/^[a-f0-9]{64}$/u)),
   taskId: z.string().min(1).optional(),
@@ -67,6 +68,8 @@ const attemptSchema: z.ZodType<ActionAttempt> = z.object({
 const budgetSchema: z.ZodType<ActionBudget> = z.object({
   id: z.string().min(1),
   limit: z.number().int().nonnegative().nullable(),
+  attemptLimit: z.number().int().nonnegative().nullable().optional(),
+  attempted: z.number().int().nonnegative().optional(),
   reserved: z.number().int().nonnegative(),
   confirmed: z.number().int().nonnegative(),
   revision: z.number().int().positive(),
@@ -75,7 +78,7 @@ const budgetSchema: z.ZodType<ActionBudget> = z.object({
 
 const outboxSchema: z.ZodType<ActionOutbox> = z.object({
   actionId,
-  kind: z.enum(['apply_submission', 'outbound_send', 'account_create']),
+  kind: z.enum(['apply_submission', 'outbound_send', 'account_create', 'captcha_attempt']),
   payloadSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   state: z.enum(['pending', 'dispatched', 'unknown']),
   createdAt: z.number().int().nonnegative(),
@@ -98,10 +101,19 @@ const idempotencySchema = z.object({
   createdAt: z.number().int().nonnegative(),
 }).strict()
 
+const wakeupSchema: z.ZodType<ActionWakeup> = z.object({
+  key: z.string().min(1),
+  scheduleId: z.string().min(1),
+  lastDeliveryAt: z.string().min(1).optional(),
+  updatedAt: z.number().int().nonnegative(),
+  revision: z.number().int().positive(),
+}).strict()
+
 /** Durable action state owned by the Employment Host. */
 export const actionsDomain = defineDomain({
   name: 'employment_actions',
-  version: 1,
+  version: 2,
+  compatibleVersions: [1],
   tables: {
     intents: domainTable<string, ActionIntent>(intentSchema),
     attempts: domainTable<string, ActionAttempt>(attemptSchema),
@@ -109,6 +121,7 @@ export const actionsDomain = defineDomain({
     outbox: domainTable<string, ActionOutbox>(outboxSchema),
     idempotency: domainTable<string, z.infer<typeof idempotencySchema>>(idempotencySchema),
     checkpoints: domainTable<string, ActionCheckpoint>(checkpointSchema),
+    wakeups: domainTable<string, ActionWakeup>(wakeupSchema),
   },
 })
 

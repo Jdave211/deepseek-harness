@@ -27,7 +27,7 @@ async function open(pool = new MemoryMediaPool(), evidence: ApplyEvidence = {
     await facility.closeAll()
     await ctx.fiber.dispose()
   }
-  const core = new ApplyCore(domain, undefined, evidence)
+  const core = new ApplyCore(domain, evidence)
   if (domain.table('answers').get('answer-1') === undefined) {
     await core.putAnswer({ id: 'answer-1', question: 'Fixture question?', answer: 'Fixture answer.', scope: 'global' })
   }

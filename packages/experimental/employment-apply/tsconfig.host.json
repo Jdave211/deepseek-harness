@@ -9,6 +9,7 @@
     "src/index.ts",
     "src/journal.ts",
     "src/apply-core.ts",
+    "src/budgets.ts",
     "src/domain.ts",
     "src/native-client.ts",
     "src/store/index.ts",

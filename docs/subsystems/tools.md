@@ -846,6 +846,14 @@ Types: [Session](session.md)
 
 Source: [`packages/experimental/client-ui-environment/src/index.ts`](../../packages/experimental/client-ui-environment/src/index.ts)
 
+<a id="ctxoutboundrecovery--outboundrecovery"></a>
+
+### `ctx.outboundRecovery` — `OutboundRecovery`
+
+The `outboundRecovery` Host service.
+
+Source: [`packages/experimental/employment-outbound/src/recovery.ts`](../../packages/experimental/employment-outbound/src/recovery.ts)
+
 <a id="ctxtoolenvironments--toolenvironmentservice"></a>
 
 ### `ctx.toolEnvironments` — `ToolEnvironmentService`

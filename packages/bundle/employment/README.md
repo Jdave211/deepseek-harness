@@ -33,7 +33,7 @@ Run `pnpm run start:employment` after building from the repository root. The lau
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The [patch](cordis.patch.yml) inserts three durable agent presets, configures the existing session partitions, supplies the Employment identity, and disables vendor-specific rows. Later user profile patches can override it. Apply and Outbound mount the shared main-memory tools and their own `employment-policy` manifest; Interviewing mounts only the interview preparation tools and an interviewing manifest. The composition-level `employment-memory-store`, `employment-actions-store` and `employment-interview-store` rows open one domain each for the process. The [launcher helper](../../../employment/deployment.mjs) backs up a previous generated home layer before migrating to bundle composition.
+The [patch](cordis.patch.yml) inserts three durable agent presets, configures the existing session partitions, supplies the Employment identity, and disables vendor-specific rows. Later user profile patches can override it. Apply and Outbound mount the shared main-memory tools and their own `employment-policy` manifest; Interviewing mounts only the interview preparation tools and an interviewing manifest. The composition-level `employment-memory-store`, `employment-actions-store`, `employment-apply-journal`, `employment-outbound-store`, `employment-outbound-recovery` and `employment-interview-store` rows open one domain each or own recovery wakeups for the process. The [launcher helper](../../../employment/deployment.mjs) backs up a previous generated home layer before migrating to bundle composition.
 </details>
 
 <a id="further-exploration"></a>
@@ -57,7 +57,7 @@ The shared persona changes the request prefix; each inserted tool package owns i
 <a id="known-limitations-and-deferred-work"></a>
 
 - Model providers require independent configuration in Models.
-- Main memory covers candidate facts, employers, exact roles and artifacts. The action store now owns reservations, budgets, leases and reconciliation, but its browser/Main dispatch join and task controller are still being built.
+- Main memory covers candidate facts, employers, exact roles and artifacts. The action store owns reservations, budgets, leases, reconciliation and durable Schedule recovery wakeups; applying the weekly and per-run dispatch quotas to every future action kind remains open.
 - Contacts, messages, action receipts and application lifecycle still live in their owning packages.
 - Interview preparation persists scopes and imports; practice sessions and rubric results remain in the existing conversation and recording library.
 - Installed connection plugins require each user's authorization. A connected account is not standing action authority.

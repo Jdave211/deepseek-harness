@@ -138,7 +138,7 @@
     },
     {
       "name": "apply_browser",
-      "description": "Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.",
+      "description": "Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA within the weekly attempt budget, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -672,7 +672,7 @@
     },
     {
       "name": "apply_record",
-      "description": "Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the tailored resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. One URL keeps one record: update it rather than creating another. The configured weekly and per-run caps are enforced here, so a refused create means the cap is reached. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Submitting requires both the portal or email receipt and the resume_tailor artifact id and sha256. Record the furthest outcome you know in stage; leave it unset while nothing is known past applying. Records persist across restarts.",
+      "description": "Create, update, read or list the application record the pipeline and schedule use. Record the exact employer, role, requisition, origin and URL, the tailored resume artifact and hash, the answers used, the unanswered questions, and the portal or email receipt. One URL keeps one record: update it rather than creating another. Submission caps are enforced by the action ledger at dispatch, not when creating a record. Set paused with unanswered questions when a required answer is missing so only that application waits; the run continues with other roles. Submitting requires both the portal or email receipt and the resume_tailor artifact id and sha256. Record the furthest outcome you know in stage; leave it unset while nothing is known past applying. Records persist across restarts.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -809,7 +809,7 @@
     },
     {
       "name": "apply_submit",
-      "description": "Submit one saved draft through the visible browser after building an immutable manifest. The draft must be unblocked and current; the equal application, account, fit, resume and JD bindings are rechecked before dispatch. The tool reserves and claims an Employment action, clicks the submit control with that action ID, and captures the final URL, visible page text and receipt text. Only portal receipt text confirms submission and marks the application submitted; a lost or unreadable response stays unknown and must be reconciled before retrying. A click alone is never acceptance.",
+      "description": "Submit one saved draft through the visible browser after building an immutable manifest. The draft must be unblocked and current; the equal application, account, fit, resume and JD bindings are rechecked before dispatch. The tool reserves and claims an Employment action within the weekly, per-run and CAPTCHA budgets, clicks the submit control with that action ID, and captures the final URL, visible page text and receipt text. Only portal receipt text confirms submission and marks the application submitted; a lost or unreadable response stays unknown and must be reconciled before retrying. A click alone is never acceptance. Use recover after a restart to reconcile in-doubt actions and checkpoints to inspect blocked task checkpoints.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -823,7 +823,9 @@
                   "submit",
                   "reconcile",
                   "get",
-                  "list"
+                  "list",
+                  "recover",
+                  "checkpoints"
                 ]
               },
               "id": {

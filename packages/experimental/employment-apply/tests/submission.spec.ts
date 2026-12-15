@@ -30,7 +30,7 @@ async function open(): Promise<{ core: ApplyCore; close: () => Promise<void> }> 
     await ctx.fiber.dispose()
   }
   const evidence: ApplyEvidence = { factVersion: factId => factId === 'fact-1' ? 1 : undefined, hasRole: () => true }
-  const core = new ApplyCore(domain, undefined, evidence)
+  const core = new ApplyCore(domain, evidence)
   if (domain.table('answers').get('answer-1') === undefined) {
     await core.putAnswer({ id: 'answer-1', question: 'Fixture question?', answer: 'Fixture answer.', scope: 'global' })
   }

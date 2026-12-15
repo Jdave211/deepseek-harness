@@ -33,7 +33,7 @@ Apply 与 Outbound 挂载直接读取 PDF、DOCX 和文本的工具，并立即�
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-[补丁](cordis.patch.yml)插入三个持久化智能体预设，配置现有会话分区、提供 Employment 标识并禁用供应商专属配置行。后续用户配置补丁可覆盖这些设置。Apply 与 Outbound 挂载共享主记忆工具及各自的 `employment-policy` 清单；Interviewing 只挂载面试准备工具与 interviewing 清单。组合层的 `employment-memory-store`、`employment-actions-store` 与 `employment-interview-store` 行为整个进程各打开一个域。[启动辅助代码](../../../employment/deployment.mjs)在迁移到组合包配置前备份原生成的 home 配置层。
+[补丁](cordis.patch.yml)插入三个持久化智能体预设，配置现有会话分区、提供 Employment 标识并禁用供应商专属配置行。后续用户配置补丁可覆盖这些设置。Apply 与 Outbound 挂载共享主记忆工具及各自的 `employment-policy` 清单；Interviewing 只挂载面试准备工具与 interviewing 清单。组合层的 `employment-memory-store`、`employment-actions-store`、`employment-apply-journal`、`employment-outbound-store`、`employment-outbound-recovery` 与 `employment-interview-store` 行为整个进程各打开一个域或持有恢复唤醒任务。[启动辅助代码](../../../employment/deployment.mjs)在迁移到组合包配置前备份原生成的 home 配置层。
 </details>
 
 <a id="further-exploration"></a>
@@ -57,7 +57,7 @@ Indirectly，通过插入的智能体预设与工具包影响模型。预设共�
 <a id="known-limitations-and-deferred-work"></a>
 
 - 模型提供商需在 Models 中独立配置。
-- 主记忆覆盖候选人事实、雇主、精确职位与产物。动作存储现在负责预留、预算、租约与对账，但其浏览器/Main 派发衔接与任务控制器仍在建设中。
+- 主记忆覆盖候选人事实、雇主、精确职位与产物。动作存储负责预留、预算、租约、对账与持久的 Schedule 恢复唤醒任务；将每周与每次运行派发配额应用到更多未来动作类型仍待完成。
 - 联系人、消息、动作回执与申请生命周期仍属于各自包。
 - Interview 准备持久化作用域与导入；练习会话与评分结果仍保留在现有对话与录音库中。
 - 已安装的连接插件需要每位用户自行授权。已连接账户不构成常驻动作权限。

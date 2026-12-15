@@ -1,5 +1,9 @@
 /** The real Apply tools accept the operation envelope their declared schema sends. */
+import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope } from '@deepseek-ai/dsh-scope'
@@ -16,11 +20,14 @@ import ApplyStore from '@deepseek-ai/dsh-employment-apply/store'
 import MemoryStore from '@deepseek-ai/dsh-employment-memory/store'
 import * as ApplyTools from '@deepseek-ai/dsh-employment-apply'
 import * as Policy from '@deepseek-ai/dsh-employment-policy'
+import type { ApplyAutomationSettings } from '@deepseek-ai/dsh-employment-automation/src/automation-settings.ts'
+import type {} from '@deepseek-ai/dsh-employment-automation/policy'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { expect, it, onTestFinished } from 'vitest'
+import { weekBucket } from '../src/budgets.ts'
 
 /** Boot the real Apply store, tools and protected policy over an in-memory medium. */
-async function harness() {
+async function harness(options: { policy?: ApplyAutomationSettings } = {}) {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   await ctx.plugin(PersistedSessionData)
@@ -36,6 +43,8 @@ async function harness() {
   await ctx.plugin(MemoryStore)
   await ctx.plugin(EmploymentActions)
   await ctx.plugin(ApplyStore)
+  const policy = options.policy
+  if (policy !== undefined) ctx.provide('applyPolicy', { current: () => policy })
   await ctx.applyStore.core.putAnswer({ id: 'answer-1', question: 'Fixture question?', answer: 'Fixture answer.', scope: 'global' })
   const agent = { session: { id: 'apply-tool-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
@@ -44,6 +53,118 @@ async function harness() {
     await scoped.plugin(Policy, { preset: 'apply' })
   } })
   return { ctx, agent, memory: ctx.memoryStore.core }
+}
+
+/** Whether a value is a plain object. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Install a fake Electron Main broker on the process channel used by ApplyNativeClient. */
+function installNativeBroker(handler: (request: Record<string, unknown>) => unknown) {
+  const sendDescriptor = Object.getOwnPropertyDescriptor(process, 'send')
+  const connectedDescriptor = Object.getOwnPropertyDescriptor(process, 'connected')
+  const requests: Record<string, unknown>[] = []
+  const reply = (message: Record<string, unknown>, value?: unknown, error?: string): void => {
+    if (typeof message.requestId !== 'string') return
+    const payload: Record<string, unknown> = { type: 'employment-apply', requestId: message.requestId }
+    if (error === undefined) payload.value = value
+    else payload.error = error
+    EventEmitter.prototype.emit.call(process, 'message', payload)
+  }
+  Object.defineProperty(process, 'send', {
+    configurable: true,
+    writable: true,
+    value: (message: unknown, callback?: (error: Error | null) => void): boolean => {
+      if (isRecord(message) && message.type === 'employment-apply'
+        && message.cancel !== true && isRecord(message.request)) {
+        const request = message.request
+        requests.push(request)
+        void Promise.resolve().then(() => handler(request)).then(
+          (value) => { reply(message, value); callback?.(null) },
+          (error: unknown) => {
+            reply(message, undefined, error instanceof Error ? error.message : String(error))
+            callback?.(null)
+          },
+        )
+      } else {
+        callback?.(null)
+      }
+      return true
+    },
+  })
+  Object.defineProperty(process, 'connected', { configurable: true, value: true })
+  onTestFinished(() => {
+    if (sendDescriptor === undefined) Reflect.deleteProperty(process, 'send')
+    else Object.defineProperty(process, 'send', sendDescriptor)
+    if (connectedDescriptor === undefined) Reflect.deleteProperty(process, 'connected')
+    else Object.defineProperty(process, 'connected', connectedDescriptor)
+  })
+  return { requests }
+}
+
+/** Seed one complete, current Apply submission fixture through the shared store. */
+async function submissionFixture(ctx: Context, suffix: string) {
+  const core = ctx.applyStore.core
+  const memory = ctx.memoryStore.core
+  const origin = `https://jobs-${suffix}.acme.test`
+  const url = `${origin}/1`
+  const jdSha256 = (suffix === '1' ? 'a' : 'd').repeat(64)
+  const resumeSha256 = 'b'.repeat(64)
+  const fact = (await memory.recordFact({
+    category: 'experience', key: `python-${suffix}`, statement: 'Built Python pipelines.',
+    status: 'confirmed', source: { kind: 'user', quality: 'user_confirmed' },
+  })).fact
+  const posting = await core.savePosting({
+    company: 'Acme', role: `Engineer ${suffix}`, url, origin, requisition: `R-${suffix}`,
+    jd: { url: `${origin}/jd/1`, sha256: jdSha256, text: 'Python and SQL data pipelines.' },
+  })
+  const role = await memory.saveRole({
+    company: 'Acme', title: `Engineer ${suffix}`, url, origin, jdText: 'Python and SQL data pipelines.', source: 'fixture',
+  })
+  const account = await core.saveAccount({ origin, state: 'existing', credentialRef: `secret-${suffix}` })
+  const fit = await core.saveFit({
+    postingId: posting.posting.id, roleId: role.id, jdSha256, rubricVersion: 1,
+    factRevisions: [{ factId: fact.id, version: fact.version }],
+    criteria: [{ criterion: 'Python experience', verdict: 'meets', factIds: [fact.id], jdQuotes: [] }],
+  })
+  await core.recordUpload({
+    postingId: posting.posting.id, roleId: role.id, jdSha256, artifactSha256: resumeSha256, parsedFields: 'Jordan Example',
+    factRevisions: [{ factId: fact.id, version: fact.version }],
+  })
+  const draft = await core.saveDraft({
+    postingId: posting.posting.id, roleId: role.id, accountId: account.id, origin, url, jdSha256,
+    resumeArtifactId: 'resume-1', resumeSha256,
+    factRevisions: [{ factId: fact.id, version: fact.version }], answerIds: ['answer-1'],
+    fields: [{ selector: '#name', name: 'name', type: 'text', valueSha256: 'c'.repeat(64) }],
+  })
+  const application = await core.createApplication({
+    company: 'Acme', role: `Engineer ${suffix}`, url, origin, requisition: `R-${suffix}`,
+  })
+  return { core, memory, origin, posting: posting.posting, role, account, fit, draft, application, fact }
+}
+
+const submissionPolicy: ApplyAutomationSettings = {
+  mode: 'full-send', accountCreation: true, captcha: true, cadenceDays: 1,
+  perRun: 2, weeklyCap: 6, captchaBudget: 0,
+}
+
+const submitCall = (fixture: Awaited<ReturnType<typeof submissionFixture>>, id: string): Record<string, unknown> => ({
+  op: 'submit', lease: `tab-${id}`, selector: '#submit', receiptSelector: '#receipt', operationId: `op-${id}`,
+  draftId: fixture.draft.id, fitId: fixture.fit.id, applicationId: fixture.application.id,
+})
+
+/** Build a portal receipt response for one accepted click. */
+function receiptResponse(): Record<string, unknown> {
+  const text = 'Thank you. Your application was submitted.'
+  return {
+    journalId: 'journal-1',
+    evidence: {
+      url: 'https://jobs-1.acme.test/thanks', title: 'Submitted', text,
+      textSha256: createHash('sha256').update(text).digest('hex'),
+      receiptText: 'Your application was submitted.', capturedAt: Date.now(),
+    },
+  }
 }
 
 /** Run one Apply tool and return its JSON result. */
@@ -354,4 +475,165 @@ it('routes submission reconciliation before any dispatch', async () => {
     op: 'reconcile', id: 'submission-missing', lease: 'tab-1', receiptSelector: '#receipt',
   }, 'submit-reconcile-missing').catch((error: unknown) => error)
   expect(String(missing)).toContain('unknown submission')
+})
+
+it('refuses a concurrent submission past the per-run cap before any page action', async () => {
+  const { ctx, agent } = await harness({ policy: { ...submissionPolicy, perRun: 1, weeklyCap: 2 } })
+  const first = await submissionFixture(ctx, '1')
+  const second = await submissionFixture(ctx, '2')
+  const gate = Promise.withResolvers<undefined>()
+  const broker = installNativeBroker(async (request) => {
+    if (request.op !== 'click') throw new Error(`unexpected broker operation ${String(request.op)}`)
+    await gate.promise
+    return receiptResponse()
+  })
+  const firstOutcome = call(ctx, agent, 'apply_submit', submitCall(first, 'per-run-one'), 'submit-per-run-one')
+    .then(value => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }))
+  while (broker.requests.length === 0) await new Promise(resolve => setTimeout(resolve, 1))
+  const secondOutcome = await call(ctx, agent, 'apply_submit', submitCall(second, 'per-run-two'), 'submit-per-run-two')
+    .then(value => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }))
+  expect(secondOutcome.ok).toBe(false)
+  if (!secondOutcome.ok) expect(String(secondOutcome.error)).toContain('submission budget is exhausted')
+  expect(broker.requests).toHaveLength(1)
+  gate.resolve(undefined)
+  const settled = await firstOutcome
+  expect(settled.ok).toBe(true)
+  if (settled.ok) expect(settled.value.submission).toMatchObject({ state: 'confirmed' })
+  expect(ctx.employmentActions.core.getBudget('apply-submissions:run:apply-tool-session')).toMatchObject({
+    limit: 1, attempted: 1, reserved: 0, confirmed: 1,
+  })
+})
+
+it('refuses a concurrent submission past the weekly cap across accounts', async () => {
+  const { ctx, agent } = await harness({ policy: { ...submissionPolicy, perRun: 2, weeklyCap: 1 } })
+  const first = await submissionFixture(ctx, '1')
+  const second = await submissionFixture(ctx, '2')
+  const gate = Promise.withResolvers<undefined>()
+  const broker = installNativeBroker(async (request) => {
+    if (request.op !== 'click') throw new Error(`unexpected broker operation ${String(request.op)}`)
+    await gate.promise
+    return receiptResponse()
+  })
+  const firstOutcome = call(ctx, agent, 'apply_submit', submitCall(first, 'weekly-one'), 'submit-weekly-one')
+    .then(value => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }))
+  while (broker.requests.length === 0) await new Promise(resolve => setTimeout(resolve, 1))
+  const secondOutcome = await call(ctx, agent, 'apply_submit', submitCall(second, 'weekly-two'), 'submit-weekly-two')
+    .then(value => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }))
+  expect(secondOutcome.ok).toBe(false)
+  if (!secondOutcome.ok) expect(String(secondOutcome.error)).toContain('submission budget is exhausted')
+  expect(broker.requests).toHaveLength(1)
+  gate.resolve(undefined)
+  const settled = await firstOutcome
+  expect(settled.ok).toBe(true)
+  if (settled.ok) expect(settled.value.submission).toMatchObject({ state: 'confirmed' })
+  expect(ctx.employmentActions.core.getBudget(`apply-submissions:week:${weekBucket(Date.now())}`)).toMatchObject({
+    limit: 1, attempted: 1, reserved: 0, confirmed: 1,
+  })
+})
+
+it('refuses CAPTCHA attempts over budget before any provider request', async () => {
+  const settings: ApplyAutomationSettings = { ...submissionPolicy, captchaBudget: 0 }
+  const { ctx, agent } = await harness({ policy: settings })
+  const broker = installNativeBroker(() => ({ journalId: 'captcha-journal-1' }))
+  const captcha = (operationId: string): Record<string, unknown> => ({
+    op: 'captcha', lease: 'tab-1', operationId, kind: 'recaptcha-v2', siteKey: 'site-key-1', keyRef: 'solver-key-ref',
+  })
+  const refused = await call(ctx, agent, 'apply_browser', captcha('challenge-one'), 'captcha-zero')
+    .catch((error: unknown) => error)
+  expect(String(refused)).toContain('CAPTCHA budget is exhausted')
+  expect(broker.requests).toHaveLength(0)
+
+  settings.captchaBudget = 1
+  const solved = await call(ctx, agent, 'apply_browser', captcha('challenge-two'), 'captcha-one')
+  expect(solved).toMatchObject({ journalId: 'captcha-journal-1' })
+  expect(broker.requests).toHaveLength(1)
+  expect(broker.requests[0]).toMatchObject({ op: 'captcha', operationId: 'challenge-two' })
+  const repeated = await call(ctx, agent, 'apply_browser', captcha('challenge-two'), 'captcha-repeat')
+    .catch((error: unknown) => error)
+  expect(String(repeated)).toContain('CAPTCHA action is confirmed')
+
+  const exhausted = await call(ctx, agent, 'apply_browser', captcha('challenge-three'), 'captcha-two')
+    .catch((error: unknown) => error)
+  expect(String(exhausted)).toContain('CAPTCHA budget is exhausted')
+  expect(broker.requests).toHaveLength(1)
+  expect(ctx.employmentActions.core.getBudget(`apply-captcha:week:${weekBucket(Date.now())}`)).toMatchObject({
+    attemptLimit: 1, attempted: 1, reserved: 0, confirmed: 1,
+  })
+})
+
+it('refuses a submission whose prepared manifest is no longer current', async () => {
+  const settings: ApplyAutomationSettings = { ...submissionPolicy, weeklyCap: 0 }
+  const { ctx, agent } = await harness({ policy: settings })
+  const fixture = await submissionFixture(ctx, '1')
+  const broker = installNativeBroker(() => receiptResponse())
+  const capped = await call(ctx, agent, 'apply_submit', submitCall(fixture, 'stale-one'), 'submit-capped')
+    .catch((error: unknown) => error)
+  expect(String(capped)).toContain('submission budget is exhausted')
+  expect(broker.requests).toHaveLength(0)
+  expect(fixture.core.submissions()).toHaveLength(1)
+
+  settings.weeklyCap = 5
+  await fixture.memory.recordFact({
+    id: fixture.fact.id, category: 'experience', key: 'python-1', statement: 'Built corrected Python pipelines.',
+    status: 'confirmed', source: { kind: 'user', quality: 'user_confirmed' },
+  })
+  const stale = await call(ctx, agent, 'apply_submit', submitCall(fixture, 'stale-two'), 'submit-stale')
+    .catch((error: unknown) => error)
+  expect(String(stale)).toContain('draft is stale')
+  expect(broker.requests).toHaveLength(0)
+})
+
+it('keeps a click without receipt text uncertain and reconciles it from page evidence', async () => {
+  const { ctx, agent } = await harness({ policy: submissionPolicy })
+  const fixture = await submissionFixture(ctx, '1')
+  const broker = installNativeBroker(async (request) => {
+    if (request.op === 'click') return { journalId: 'journal-1' }
+    if (request.op === 'evidence') return receiptResponse().evidence
+    throw new Error(`unexpected broker operation ${String(request.op)}`)
+  })
+  const pending = await call(ctx, agent, 'apply_submit', submitCall(fixture, 'pending-one'), 'submit-pending')
+  const pendingSubmission = pending.submission as { id: string; state: string }
+  expect(pendingSubmission.state).toBe('dispatched')
+  const actionId = brandString<ActionId>(pendingSubmission.id)
+  expect(ctx.employmentActions.core.getIntent(actionId)?.state).toBe('unknown')
+  expect(ctx.employmentActions.core.getBudget('apply-submissions:run:apply-tool-session')).toMatchObject({
+    reserved: 1, confirmed: 0,
+  })
+
+  const reconciled = await call(ctx, agent, 'apply_submit', {
+    op: 'reconcile', id: pendingSubmission.id, lease: 'tab-1', receiptSelector: '#receipt',
+  }, 'submit-pending-reconcile')
+  expect(reconciled.submission).toMatchObject({ state: 'confirmed' })
+  expect(reconciled.application).toMatchObject({ id: fixture.application.id, status: 'submitted' })
+  expect(ctx.employmentActions.core.getIntent(actionId)?.state).toBe('confirmed')
+  expect(ctx.employmentActions.core.getBudget('apply-submissions:run:apply-tool-session')).toMatchObject({
+    reserved: 0, confirmed: 1,
+  })
+  expect(broker.requests.map(request => request.op)).toEqual(['click', 'evidence'])
+})
+
+it('recovers actions and reports blocked checkpoints through apply_submit', async () => {
+  const { ctx, agent } = await harness({ policy: submissionPolicy })
+  const core = ctx.employmentActions.core
+  await core.saveCheckpoint({ taskId: 'task-blocked', phase: 'apply', state: 'blocked', blockedReason: 'missing salary answer' })
+  const blocked = await call(ctx, agent, 'apply_submit', { op: 'checkpoints' }, 'submit-checkpoints')
+  expect(blocked.checkpoints).toEqual([expect.objectContaining({ taskId: 'task-blocked', blockedReason: 'missing salary answer' })])
+
+  const detach = ctx.employmentActions.attachJournal(async () => 'cancelled')
+  await core.ensureBudget('recovery-budget', 1)
+  const reserved = await core.reserve({
+    actionId: brandString<ActionId>('recover-action'),
+    idempotencyKey: 'recover-action-key', kind: 'apply_submission',
+    target: { roleId: 'role-1', origin: 'https://jobs-1.acme.test' },
+    budgetId: 'recovery-budget', payloadSha256: 'a'.repeat(64),
+  })
+  if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+  const claim = await core.claim({ actionId: reserved.intent.id, owner: 'fixture', leaseMs: 1_000 })
+  await core.settle({
+    actionId: reserved.intent.id, owner: 'fixture', fencingToken: claim.intent.fencingToken,
+    outcome: 'unknown', error: 'reply lost',
+  })
+  const recovered = await call(ctx, agent, 'apply_submit', { op: 'recover' }, 'submit-recover')
+  expect(recovered.outcomes).toEqual([expect.objectContaining({ resolution: 'failed' })])
+  detach()
 })

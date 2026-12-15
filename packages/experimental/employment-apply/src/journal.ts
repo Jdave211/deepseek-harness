@@ -9,6 +9,7 @@
  */
 
 import { Service, type Context } from '@deepseek-ai/cordis'
+import { RecoveryWakeup } from '@deepseek-ai/dsh-employment-actions'
 import type { JournalState } from '@deepseek-ai/dsh-employment-actions'
 import type { EmploymentActions } from '@deepseek-ai/dsh-employment-actions'
 import Schema from '@deepseek-ai/schemastery'
@@ -22,9 +23,20 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** Recovery cadence configuration. */
+/** Durable Schedule wakeup title owned by the Apply journal service. */
+export const APPLY_RECOVERY_TITLE = 'Apply action recovery'
+
+/**
+ * Build the instruction delivered by an Apply recovery wakeup.
+ * @returns model-facing reconciliation instruction that does not assume completion.
+ */
+export function applyRecoveryPrompt(): string {
+  return 'Employment Apply recovery wakeup. Do not assume any earlier submission completed. Call apply_submit with operation {op: recover} to reconcile undispatched Main journal entries, list uncertain submissions with {op: list}, reconcile them only from portal receipt evidence, and inspect blocked task checkpoints with {op: checkpoints} before retrying dependent work.'
+}
+
+/** Recovery wakeup configuration. */
 export interface Config {
-  /** Milliseconds between automatic recovery passes. */
+  /** Milliseconds before the scheduled recovery wakeup becomes due. */
   recoveryIntervalMs: number
 }
 
@@ -59,13 +71,20 @@ export class ApplyActionJournal extends Service {
   protected [Service.init](): void {
     const actions: EmploymentActions = this.ctx.employmentActions
     const detach = actions.attachJournal(async actionId => await this.state(actionId))
-    const timer = setInterval(() => { void this.recover() }, this.intervalMs)
-    timer.unref()
-    this.ctx.effect(() => () => {
-      clearInterval(timer)
-      detach()
+    const wakeup = new RecoveryWakeup(this.ctx, actions.core, {
+      key: 'apply',
+      title: APPLY_RECOVERY_TITLE,
+      prompt: applyRecoveryPrompt(),
+      delaySeconds: Math.max(1, Math.ceil(this.intervalMs / 1_000)),
+      preset: 'apply',
+      hasPending: () => this.ctx.employmentActions.core.recoverableActions().length > 0,
+      recover: async () => { await this.recover() },
+    })
+    this.ctx.effect(() => {
+      wakeup.start()
+      void this.recover().then(() => wakeup.refresh())
+      return () => { wakeup.stop(); detach() }
     }, 'employment-apply: action recovery')
-    void this.recover()
   }
 
   /**

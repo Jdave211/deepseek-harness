@@ -13,6 +13,8 @@ flowchart LR
   svc_employmentActions["ctx.employmentActions<br/>Employment action state"]
   pkg_employment_apply["employment-apply"]
   svc_applyActionJournal["ctx.applyActionJournal<br/>Apply action journal"]
+  pkg_employment_outbound["employment-outbound"]
+  svc_outboundRecovery["ctx.outboundRecovery<br/>Outbound recovery wakeups"]
   pkg_employment_automation["employment-automation"]
   svc_applyPolicy["ctx.applyPolicy<br/>Apply automation policy"]
   pkg_remote_config["remote-config"]
@@ -450,6 +452,7 @@ flowchart LR
   pkg_employment_actions --> svc_employmentActions
   pkg_employment_apply --> svc_applyActionJournal
   pkg_employment_automation --> svc_applyPolicy
+  pkg_employment_outbound --> svc_outboundRecovery
   pkg_environment --> svc_environments
   pkg_environment_local --> svc_environments
   pkg_environment_ssh --> svc_environments
@@ -668,6 +671,7 @@ flowchart LR
   svc_officeKit --> pkg_tool_document
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
+  svc_outboundRecovery --> pkg_employment_actions
   svc_pluginManager --> pkg_plugin_manager
   svc_pluginMarket --> pkg_client_ui_plugin_market
   svc_pluginMarket --> pkg_plugin_market
@@ -796,8 +800,9 @@ flowchart LR
 | ctx 键 | 角色 | 所属包 | 实现 | 直接消费方 | 配套插件 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `ctx.employmentActions` | `service` | [`employment-actions`](../packages/experimental/employment-actions) | - | - | - | 负责 Employment 动作的原子预留、预算、尝试、租约、outbox 记录与对账。 |
-| `ctx.applyActionJournal` | `service` | [`employment-apply`](../packages/experimental/employment-apply) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | 读取 Electron Main 派发日志，使重启恢复能够对账未知或过期的派发。 |
-| `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | 发布 Apply 工具在写入时执行的实时自主级别与运行上限设置；调度运行由 automation 插件持有。 |
+| `ctx.applyActionJournal` | `service` | [`employment-apply`](../packages/experimental/employment-apply) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | 读取 Electron Main 派发日志，使重启恢复能够通过 Schedule 唤醒任务对账未知或过期的派发。 |
+| `ctx.outboundRecovery` | `service` | [`employment-outbound`](../packages/experimental/employment-outbound) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | 在启动时运行外联恢复，并在存在存疑发送或消息差异时持有一个持久的一次性 Schedule 唤醒任务。 |
+| `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | 发布实时自主级别与运行上限设置，Apply 工具将其转为原子派发预算；调度运行由 automation 插件持有。 |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | 在 Desktop 上默认获取并持久保存已校验的配置；消费者负责由此产生的产品行为。 |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | 管理二维码邀请、获批的配对申请、Remote 浏览器凭据和匿名登录文档；Client 提供审批控件及独立的 Token 链接入口。 |
 | `ctx.actionCards` | `service` | [`action-cards`](../packages/interaction/action-cards) | - | [`creation-recommendations`](../packages/extensions/creation-recommendations), [`client-ui-action-cards`](../packages/client/ui-action-cards) | - | 负责卡片状态、用户操作和状态通知；各卡片种类注册自己的动作和处理器。 |

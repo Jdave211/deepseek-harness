@@ -67,6 +67,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   applyPolicy: 'tools.md',
   employmentActions: 'tools.md',
   applyActionJournal: 'tools.md',
+  outboundRecovery: 'tools.md',
   actionCards: 'boot.md',
   pluginRecommendations: 'boot.md',
   pluginMarket: 'boot.md',

@@ -118,6 +118,10 @@ describe('scheduled full-send runs', () => {
     expect(request.prompt).toContain('9 submitted applications')
     expect(request.prompt).toContain('You may create an account on a site that already has a standing Apply grant.')
     expect(request.prompt).toContain('You may solve a supported CAPTCHA')
+    expect(request.prompt).toContain('apply_jobs')
+    expect(request.prompt).toContain('apply_submit')
+    expect(request.prompt).toContain('reconcile')
+    expect(request.prompt).not.toContain('apply_record')
     expect(await benchRun.state()).toEqual(expect.objectContaining({ scheduleId: 'schedule-1' }))
   })
 

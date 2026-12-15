@@ -37,7 +37,7 @@ The values are policy, not permission: Apply still needs a connected model, a to
 <details>
 <summary>Implementation internals</summary>
 
-The Host entry declares a volatile Schemastery config so the settings service projects it. The browser half registers the `settings.general.group` Preferences group and writes fields through `configForms`; it also registers the Plugins page's Apply capabilities section and mounts the `apply` Remote that publishes stored application records to the pipeline. Because this package owns one top-level entry, those browser registrations load at startup even though the Apply tools themselves run inside each Session's preset. On every start and every save, the Host reconciles one managed schedule task: the `employment_automation` domain records the task identity and the policy signature, so an unchanged policy writes nothing and a changed limit rewrites the stored instruction. Full send targets a fresh Session with the `apply` preset. The instruction carries the limits as prose; the Apply tools own the answer bank and application records.
+The Host entry declares a volatile Schemastery config so the settings service projects it. The browser half registers the `settings.general.group` Preferences group and writes fields through `configForms`; it also registers the Plugins page's Apply capabilities section and mounts the `apply` Remote that publishes stored application records to the pipeline. Because this package owns one top-level entry, those browser registrations load at startup even though the Apply tools themselves run inside each Session's preset. On every start and every save, the Host reconciles one managed schedule task: the `employment_automation` domain records the task identity and the policy signature, so an unchanged policy writes nothing and a changed limit rewrites the stored instruction. Full send targets a fresh Session with the `apply` preset. The instruction carries the limits as prose and names only Apply tools admitted by the Apply capability manifest, covering sourcing, account state, fit, resume tailoring, form drafts, submission and reconciliation; the Apply tools own the answer bank and application records.
 
 </details>
 
@@ -54,7 +54,7 @@ The Host entry declares a volatile Schemastery config so the settings service pr
 
 #### What the model sees
 
-Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, states that account creation and CAPTCHA solving are available with the saved CAPTCHA budget, and keeps the rule that an unknown answer marks only its own `paused` record and joins the backlog returned by `apply_answers`.
+Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, states that account creation and CAPTCHA solving are available with the saved CAPTCHA budget, names only tools admitted by the Apply capability manifest, and keeps the rule that an unknown answer marks only its own blocked draft and joins the backlog returned by `apply_answers`.
 
 #### Token effect
 
@@ -68,7 +68,7 @@ None; the instruction is one user message per Session and adds no reusable reque
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools enforce the weekly and per-run caps at the write that would exceed them. A composition without the Apply store has no quota. Grants, postings and answers belong to the Apply packages.
+- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools derive weekly, per-run and CAPTCHA budgets from it and the action ledger enforces them atomically at dispatch before provider or page spend. A composition without the automation policy leaves dispatch budgets uncapped. Grants, postings and answers belong to the Apply packages.
 - Runs happen only while the Host is running, and only when a model and the needed browser grants are available.
 - One managed task exists per Host. Switching to review deletes it; a task you created yourself is left alone.
 - A full-send mode does not create browser grants or model credentials.

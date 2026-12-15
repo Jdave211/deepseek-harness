@@ -41,7 +41,7 @@ async function harness() {
   const agent = { session: { id: 'outbound-tool-session' } } as Agent
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
     const scoped = createScope(inner, agent).ctx
-    await scoped.plugin(OutboundTools, { recoveryIntervalMs: 0 })
+    await scoped.plugin(OutboundTools)
     await scoped.plugin(Policy, { preset: 'outbound' })
   } })
   return { ctx, agent }
@@ -208,7 +208,8 @@ it('recovers a provider acceptance whose settlement was lost', async () => {
   await call(ctx, agent, 'outbound_send', { op: 'send', id: messageId, accountId: 'mail-account' },
     'recover-send').catch(() => undefined)
   expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 1, confirmed: 0 })
-  expect(await recoverOutbound(ctx)).toBe(1)
+  const recovered = await call(ctx, agent, 'outbound_send', { op: 'recover' }, 'recover-tool')
+  expect(recovered).toEqual({ repaired: 1 })
   const message = await call(ctx, agent, 'outbound_message', { op: 'get', id: messageId }, 'recover-get')
   expect(message.message).toMatchObject({ status: 'sent', providerMessageId: 'provider-recovered' })
   expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 0, confirmed: 1 })

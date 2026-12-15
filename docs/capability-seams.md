@@ -11,6 +11,8 @@ flowchart LR
   svc_employmentActions["ctx.employmentActions<br/>Employment action state"]
   pkg_employment_apply["employment-apply"]
   svc_applyActionJournal["ctx.applyActionJournal<br/>Apply action journal"]
+  pkg_employment_outbound["employment-outbound"]
+  svc_outboundRecovery["ctx.outboundRecovery<br/>Outbound recovery wakeups"]
   pkg_employment_automation["employment-automation"]
   svc_applyPolicy["ctx.applyPolicy<br/>Apply automation policy"]
   pkg_remote_config["remote-config"]
@@ -448,6 +450,7 @@ flowchart LR
   pkg_employment_actions --> svc_employmentActions
   pkg_employment_apply --> svc_applyActionJournal
   pkg_employment_automation --> svc_applyPolicy
+  pkg_employment_outbound --> svc_outboundRecovery
   pkg_environment --> svc_environments
   pkg_environment_local --> svc_environments
   pkg_environment_ssh --> svc_environments
@@ -666,6 +669,7 @@ flowchart LR
   svc_officeKit --> pkg_tool_document
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
+  svc_outboundRecovery --> pkg_employment_actions
   svc_pluginManager --> pkg_plugin_manager
   svc_pluginMarket --> pkg_client_ui_plugin_market
   svc_pluginMarket --> pkg_plugin_market
@@ -794,8 +798,9 @@ flowchart LR
 | ctx key | Role | Owner | Implementations | Direct consumers | Companion plugins | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | `ctx.employmentActions` | `service` | [`employment-actions`](../packages/experimental/employment-actions) | - | - | - | Owns atomic reservations, budgets, attempts, leases, outbox records and reconciliation for Employment actions. |
-| `ctx.applyActionJournal` | `service` | [`employment-apply`](../packages/experimental/employment-apply) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | Reads the Electron Main dispatch journal for durable actions so restart recovery can reconcile unknown or expired dispatches. |
-| `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | Publishes the live autonomy and run-limit settings that Apply tools enforce at write time; the automation plugin owns the scheduled run. |
+| `ctx.applyActionJournal` | `service` | [`employment-apply`](../packages/experimental/employment-apply) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | Reads the Electron Main dispatch journal for durable actions so restart recovery can reconcile unknown or expired dispatches through Schedule wakeups. |
+| `ctx.outboundRecovery` | `service` | [`employment-outbound`](../packages/experimental/employment-outbound) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | Runs outbound recovery at startup and owns a durable one-shot Schedule wakeup while in-doubt sends or divergent messages remain. |
+| `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | Publishes the live autonomy and run-limit settings that Apply tools turn into atomic dispatch budgets; the automation plugin owns the scheduled run. |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | Retrieves and persists validated configuration by default on Desktop; consumers own the resulting product behavior. |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | Owns QR invitations, approved pairing requests, Remote browser credentials and the anonymous login document; its Client provides approval controls and an independent Token-link shortcut. |
 | `ctx.actionCards` | `service` | [`action-cards`](../packages/interaction/action-cards) | - | [`creation-recommendations`](../packages/extensions/creation-recommendations), [`client-ui-action-cards`](../packages/client/ui-action-cards) | - | Owns card state, user actions and status notices; card kinds register their actions and handlers. |

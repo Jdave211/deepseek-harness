@@ -12,7 +12,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { attemptKey, actionsDomain } from './domain.ts'
 import type {
-  ActionAttempt, ActionBudget, ActionCheckpoint, ActionClaim, ActionId, ActionIntent, ActionOutbox, CheckpointInput,
+  ActionAttempt, ActionBudget, ActionCheckpoint, ActionClaim, ActionId, ActionIntent, ActionOutbox, ActionWakeup, CheckpointInput,
   ClaimActionInput, JournalResolution, JournalState,
   ReconcileActionInput, ReserveActionInput, ReserveActionResult, SettleActionInput,
 } from './types.ts'
@@ -47,14 +47,32 @@ function validateReserve(input: ReserveActionInput): void {
     case 'account_create':
       if (target.origin === undefined) throw new Error('account creation needs the exact origin')
       break
+    case 'captcha_attempt':
+      break
     default:
       throw new Error(`unknown action kind ${String(input.kind)}`)
   }
 }
 
+/** Every budget a stored intent reserves, including records saved before multi-budget actions. */
+function intentBudgetIds(intent: ActionIntent): readonly string[] {
+  return intent.budgetIds !== undefined && intent.budgetIds.length > 0 ? intent.budgetIds : [intent.budgetId]
+}
+
+/** Maximum confirmed-plus-reserved check inputs, including version 1 budgets without the field. */
+function budgetAttemptLimit(budget: ActionBudget): number | null {
+  return budget.attemptLimit ?? null
+}
+
+/** Attempt count including version 1 budgets written before the field existed. */
+function budgetAttempted(budget: ActionBudget): number {
+  return budget.attempted ?? 0
+}
+
 /** Durable actions over one open domain. */
 export class ActionCore {
   private readonly now: () => number
+  private readonly accountWrites = new Map<string, Promise<void>>()
 
   /**
    * @param domain - open `employment_actions` domain.
@@ -65,26 +83,60 @@ export class ActionCore {
   }
 
   /**
+   * Serialize dispatch work for one account without blocking other accounts.
+   * @param accountId - durable account or tenant identity.
+   * @param work - operation to run after earlier work for this account settles.
+   * @returns the operation result, preserving its rejection.
+   */
+  serializeAccount<T>(accountId: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.accountWrites.get(accountId) ?? Promise.resolve()
+    const task = previous.then(work, work)
+    const tail = task.then(() => undefined, () => undefined)
+    this.accountWrites.set(accountId, tail)
+    return task.finally(() => {
+      if (this.accountWrites.get(accountId) === tail) this.accountWrites.delete(accountId)
+    })
+  }
+
+  /**
    * Create or read one reservation budget.
    * @param id - budget identity.
-   * @param limit - maximum confirmed plus reserved actions.
+   * @param limit - maximum confirmed plus reserved actions; `null` means uncapped.
+   * @param attemptLimit - maximum attempted actions including failed attempts; `null` means uncapped.
    * @returns the durable budget.
    */
-  async ensureBudget(id: string, limit: number | null): Promise<ActionBudget> {
+  async ensureBudget(id: string, limit: number | null, attemptLimit: number | null = null): Promise<ActionBudget> {
     if (id.trim().length === 0) throw new Error('a budget needs a non-empty id')
     if (limit !== null && (!Number.isInteger(limit) || limit < 0)) throw new Error('a budget limit must be a non-negative integer or null')
-    const existing = this.getBudget(id)
-    if (existing !== undefined) return existing
-    const now = this.now()
-    const budget: ActionBudget = { id, limit, reserved: 0, confirmed: 0, revision: 1, updatedAt: now }
-    const applied = await this.domain.applyMutation({
-      conditions: [{ table: 'budgets', key: id, value: null }],
-      writes: [{ table: 'budgets', key: id, value: budget }],
-    })
-    if (applied) return budget
-    const raced = this.getBudget(id)
-    if (raced === undefined) throw new Error(`budget ${id} disappeared while creating it`)
-    return raced
+    if (attemptLimit !== null && (!Number.isInteger(attemptLimit) || attemptLimit < 0)) {
+      throw new Error('a budget attempt limit must be a non-negative integer or null')
+    }
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const existing = this.getBudget(id)
+      if (existing === undefined) {
+        const now = this.now()
+        const budget: ActionBudget = {
+          id, limit, attemptLimit, attempted: 0, reserved: 0, confirmed: 0, revision: 1, updatedAt: now,
+        }
+        const applied = await this.domain.applyMutation({
+          conditions: [{ table: 'budgets', key: id, value: null }],
+          writes: [{ table: 'budgets', key: id, value: budget }],
+        })
+        if (applied) return budget
+        continue
+      }
+      if (existing.limit === limit && existing.attemptLimit === attemptLimit && existing.attempted !== undefined) return existing
+      const updated: ActionBudget = {
+        ...existing, limit, attemptLimit, attempted: budgetAttempted(existing),
+        revision: existing.revision + 1, updatedAt: this.now(),
+      }
+      const applied = await this.domain.applyMutation({
+        conditions: [{ table: 'budgets', key: id, value: existing }],
+        writes: [{ table: 'budgets', key: id, value: updated }],
+      })
+      if (applied) return updated
+    }
+    throw new Error(`budget ${id} changed repeatedly while configuring it`)
   }
 
   /**
@@ -107,9 +159,18 @@ export class ActionCore {
         return { kind: 'existing', intent: existing }
       }
       if (this.getIntent(actionId) !== undefined) throw new Error(`action ${actionId} already exists`)
-      const budget = this.getBudget(input.budgetId)
-      if (budget === undefined) throw new Error(`unknown action budget ${input.budgetId}`)
-      if (budget.limit !== null && budget.reserved + budget.confirmed >= budget.limit) return { kind: 'cap-reached', budget }
+      const budgetIds = [...new Set([input.budgetId, ...(input.budgetIds ?? [])])]
+      const budgets: ActionBudget[] = []
+      for (const id of budgetIds) {
+        const budget = this.getBudget(id)
+        if (budget === undefined) throw new Error(`unknown action budget ${id}`)
+        const attemptLimit = budgetAttemptLimit(budget)
+        if (attemptLimit !== null && budgetAttempted(budget) >= attemptLimit) return { kind: 'cap-reached', budget }
+        if (budget.limit !== null && budget.reserved + budget.confirmed >= budget.limit) return { kind: 'cap-reached', budget }
+        budgets.push(budget)
+      }
+      const primary = budgets[0]
+      if (primary === undefined) throw new Error('an action reservation needs a budget')
       const now = this.now()
       const intent: ActionIntent = {
         id: actionId,
@@ -117,7 +178,8 @@ export class ActionCore {
         kind: input.kind,
         state: 'reserved',
         target: input.target,
-        budgetId: budget.id,
+        budgetId: primary.id,
+        budgetIds,
         payloadSha256: input.payloadSha256,
         attachmentSha256s: [...input.attachmentSha256s ?? []],
         ...input.taskId === undefined ? {} : { taskId: input.taskId },
@@ -139,17 +201,23 @@ export class ActionCore {
       const applied = await this.domain.applyMutation({
         conditions: [
           { table: 'idempotency', key: input.idempotencyKey, value: null },
-          { table: 'budgets', key: budget.id, value: budget },
+          ...budgets.map(budget => ({ table: 'budgets' as const, key: budget.id, value: budget })),
           { table: 'intents', key: actionId, value: null },
         ],
         writes: [
           { table: 'idempotency', key: input.idempotencyKey, value: { key: input.idempotencyKey, actionId, createdAt: now } },
-          { table: 'budgets', key: budget.id, value: {
-            ...budget,
-            reserved: budget.reserved + 1,
-            revision: budget.revision + 1,
-            updatedAt: now,
-          } },
+          ...budgets.map(budget => ({
+            table: 'budgets' as const,
+            key: budget.id,
+            value: {
+              ...budget,
+              attemptLimit: budgetAttemptLimit(budget),
+              attempted: budgetAttempted(budget) + 1,
+              reserved: budget.reserved + 1,
+              revision: budget.revision + 1,
+              updatedAt: now,
+            },
+          })),
           { table: 'intents', key: actionId, value: intent },
           { table: 'outbox', key: actionId, value: outbox },
         ],
@@ -249,6 +317,7 @@ export class ActionCore {
       const updated: ActionIntent = {
         ...intent,
         state: input.outcome,
+        budgetIds: [...intentBudgetIds(intent)],
         ...input.providerId === undefined ? {} : { providerId: input.providerId },
         ...input.receipt === undefined ? {} : { receipt: input.receipt },
         ...input.error === undefined ? {} : { error: input.error },
@@ -271,27 +340,38 @@ export class ActionCore {
         if (applied) return updated
         continue
       }
-      const budget = this.getBudget(intent.budgetId)
-      if (budget === undefined) throw new Error(`action ${intent.id} names a missing budget ${intent.budgetId}`)
-      if (budget.reserved <= 0) throw new Error(`budget ${budget.id} has no reservation to settle`)
-      const nextBudget: ActionBudget = {
-        ...budget,
-        reserved: budget.reserved - 1,
-        confirmed: input.outcome === 'confirmed' ? budget.confirmed + 1 : budget.confirmed,
-        revision: budget.revision + 1,
-        updatedAt: now,
+      const budgetIds = intentBudgetIds(intent)
+      const budgets: ActionBudget[] = []
+      for (const id of budgetIds) {
+        const budget = this.getBudget(id)
+        if (budget === undefined) throw new Error(`action ${intent.id} names a missing budget ${id}`)
+        if (budget.reserved <= 0) throw new Error(`budget ${budget.id} has no reservation to settle`)
+        budgets.push(budget)
       }
+      const nextBudgets = budgets.map(budget => ({
+        table: 'budgets' as const,
+        key: budget.id,
+        value: {
+          ...budget,
+          attemptLimit: budgetAttemptLimit(budget),
+          attempted: budgetAttempted(budget),
+          reserved: budget.reserved - 1,
+          confirmed: input.outcome === 'confirmed' ? budget.confirmed + 1 : budget.confirmed,
+          revision: budget.revision + 1,
+          updatedAt: now,
+        },
+      }))
       const applied = await this.domain.applyMutation({
         conditions: [
           { table: 'intents', key: intent.id, value: intent },
           { table: 'attempts', key: attemptKey(intent.id, attemptNumber), value: attemptRecord },
-          { table: 'budgets', key: budget.id, value: budget },
+          ...budgets.map(budget => ({ table: 'budgets' as const, key: budget.id, value: budget })),
           { table: 'outbox', key: intent.id, value: outbox },
         ],
         writes: [
           { table: 'intents', key: intent.id, value: updated },
           { table: 'attempts', key: attemptKey(intent.id, attemptNumber), value: settledAttempt },
-          { table: 'budgets', key: budget.id, value: nextBudget },
+          ...nextBudgets,
           { table: 'outbox', key: intent.id, value: null },
         ],
       })
@@ -312,9 +392,6 @@ export class ActionCore {
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const intent = this.requireIntent(input.actionId)
       if (intent.state !== 'unknown') throw new Error(`action ${intent.id} is ${intent.state}, not unknown`)
-      const budget = this.getBudget(intent.budgetId)
-      if (budget === undefined) throw new Error(`action ${intent.id} names a missing budget ${intent.budgetId}`)
-      if (budget.reserved <= 0) throw new Error(`budget ${budget.id} has no reservation to reconcile`)
       const attemptNumber = intent.attemptCount
       const attemptRecord = this.domain.table('attempts').get(attemptKey(intent.id, attemptNumber))
       if (attemptRecord === undefined) throw new Error(`action ${intent.id} has no attempt ${String(attemptNumber)}`)
@@ -324,24 +401,38 @@ export class ActionCore {
       const updated: ActionIntent = {
         ...intent,
         state: input.outcome,
+        budgetIds: [...intentBudgetIds(intent)],
         ...input.providerId === undefined ? {} : { providerId: input.providerId },
         ...input.receipt === undefined ? {} : { receipt: input.receipt },
         ...input.error === undefined ? {} : { error: input.error },
         updatedAt: now,
         revision: intent.revision + 1,
       }
-      const nextBudget: ActionBudget = {
-        ...budget,
-        reserved: budget.reserved - 1,
-        confirmed: input.outcome === 'confirmed' ? budget.confirmed + 1 : budget.confirmed,
-        revision: budget.revision + 1,
-        updatedAt: now,
+      const budgets: ActionBudget[] = []
+      for (const id of intentBudgetIds(intent)) {
+        const budget = this.getBudget(id)
+        if (budget === undefined) throw new Error(`action ${intent.id} names a missing budget ${id}`)
+        if (budget.reserved <= 0) throw new Error(`budget ${budget.id} has no reservation to reconcile`)
+        budgets.push(budget)
       }
+      const nextBudgets = budgets.map(budget => ({
+        table: 'budgets' as const,
+        key: budget.id,
+        value: {
+          ...budget,
+          attemptLimit: budgetAttemptLimit(budget),
+          attempted: budgetAttempted(budget),
+          reserved: budget.reserved - 1,
+          confirmed: input.outcome === 'confirmed' ? budget.confirmed + 1 : budget.confirmed,
+          revision: budget.revision + 1,
+          updatedAt: now,
+        },
+      }))
       const applied = await this.domain.applyMutation({
         conditions: [
           { table: 'intents', key: intent.id, value: intent },
           { table: 'attempts', key: attemptKey(intent.id, attemptNumber), value: attemptRecord },
-          { table: 'budgets', key: budget.id, value: budget },
+          ...budgets.map(budget => ({ table: 'budgets' as const, key: budget.id, value: budget })),
           { table: 'outbox', key: intent.id, value: outbox },
         ],
         writes: [
@@ -355,7 +446,7 @@ export class ActionCore {
             ...input.error === undefined ? {} : { error: input.error },
             revision: attemptRecord.revision + 1,
           } },
-          { table: 'budgets', key: budget.id, value: nextBudget },
+          ...nextBudgets,
           { table: 'outbox', key: intent.id, value: null },
         ],
       })
@@ -410,6 +501,59 @@ export class ActionCore {
     return [...this.domain.table('checkpoints').entries()]
       .map(([, checkpoint]) => checkpoint)
       .sort((left, right) => right.updatedAt - left.updatedAt)
+  }
+
+  /**
+   * Read one Schedule recovery wakeup ownership record.
+   * @param key - recovery key.
+   * @returns the record or undefined.
+   */
+  getWakeup(key: string): ActionWakeup | undefined {
+    return this.domain.table('wakeups').get(key)
+  }
+
+  /**
+   * Save one Schedule recovery wakeup ownership record.
+   * @param key - recovery key.
+   * @param scheduleId - owned Schedule task identity.
+   * @param lastDeliveryAt - last handled delivery timestamp, when any.
+   * @returns the durable record.
+   */
+  async saveWakeup(key: string, scheduleId: string, lastDeliveryAt?: string): Promise<ActionWakeup> {
+    if (key.trim().length === 0 || scheduleId.trim().length === 0) throw new Error('a wakeup needs a key and scheduleId')
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const existing = this.getWakeup(key)
+      const record: ActionWakeup = {
+        key,
+        scheduleId,
+        ...lastDeliveryAt === undefined ? {} : { lastDeliveryAt },
+        updatedAt: this.now(),
+        revision: (existing?.revision ?? 0) + 1,
+      }
+      const applied = await this.domain.applyMutation({
+        conditions: [{ table: 'wakeups', key, value: existing ?? null }],
+        writes: [{ table: 'wakeups', key, value: record }],
+      })
+      if (applied) return record
+    }
+    throw new Error(`wakeup ${key} changed repeatedly while saving it`)
+  }
+
+  /**
+   * Delete one Schedule recovery wakeup ownership record.
+   * @param key - recovery key.
+   * @returns whether a record existed.
+   */
+  async deleteWakeup(key: string): Promise<boolean> {
+    return this.domain.table('wakeups').delete(key)
+  }
+
+  /**
+   * List task checkpoints the controller must not continue.
+   * @returns blocked checkpoints, newest first.
+   */
+  blockedCheckpoints(): ActionCheckpoint[] {
+    return this.listCheckpoints().filter(checkpoint => checkpoint.state === 'blocked')
   }
 
   /**

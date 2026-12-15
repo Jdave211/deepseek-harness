@@ -227,6 +227,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-app-boot': ['lib/worker/profile-resolution-bootstrap.js'],
   // Apply publishes the Main journal adapter as its own runtime entry.
   '@deepseek-ai/dsh-employment-apply': ['lib/journal.js'],
+  // Outbound publishes the composition-level recovery wakeup service as its own runtime entry.
+  '@deepseek-ai/dsh-employment-outbound': ['lib/recovery.js'],
   // Resume editing publishes its second plugin entry, worker assets and third-party notices.
   '@deepseek-ai/dsh-employment-resume': ['lib/documents.js', 'assets/*.mjs', 'assets/*.py', 'assets/*.ttf', 'assets/*.txt', 'THIRD_PARTY_NOTICES.md'],
   // Bundled provider vectors carry their own attribution notice.

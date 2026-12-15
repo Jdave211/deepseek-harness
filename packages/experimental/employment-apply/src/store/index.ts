@@ -10,11 +10,10 @@
 
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ApplyPolicy } from '@deepseek-ai/dsh-employment-automation/policy'
 import type { FactId, RoleId } from '@deepseek-ai/dsh-employment-memory'
 import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { ApplyCore, type ApplyLimits } from '../apply-core.ts'
+import { ApplyCore } from '../apply-core.ts'
 import type { ApplyApplication, ApplyPosting } from '../domain.ts'
 import { applyDomain } from '../domain.ts'
 
@@ -42,19 +41,11 @@ export class ApplyStore extends TypertRemoteService {
   protected async [Service.init](): Promise<void> {
     const domain = await this.ctx.storageDomain.open(applyDomain)
     this.ctx.effect(() => () => domain.close(), 'employment-apply: domain')
-    this.instance = new ApplyCore(domain, () => this.limits(), {
+    this.instance = new ApplyCore(domain, {
       factVersion: factId => this.ctx.get('memoryStore')?.core.getFact(brandString<FactId>(factId))?.version,
       hasRole: roleId => this.ctx.get('memoryStore')?.core.getRole(brandString<RoleId>(roleId)) !== undefined,
     })
     await this.instance.reconcileDuplicates()
-  }
-
-  /** The caps in force for the next write, or undefined when no policy plugin is mounted. */
-  private limits(): ApplyLimits | undefined {
-    const policy: ApplyPolicy | undefined = this.ctx.get('applyPolicy')
-    if (policy === undefined) return undefined
-    const current = policy.current()
-    return { perRun: current.perRun, weeklyCap: current.weeklyCap }
   }
 
   /**

@@ -609,7 +609,7 @@
     },
     {
       "name": "outbound_send",
-      "description": "Send one drafted message through the configured provider adapter behind the Employment action ledger. The address is rechecked for suppression immediately before dispatch, the action is reserved and claimed, and provider acceptance plus its message/thread identities are recorded. A lost or ambiguous response leaves the message unknown and must be reconciled by provider identity before any retry.",
+      "description": "Send one drafted message through the configured provider adapter behind the Employment action ledger. The address is rechecked for suppression immediately before dispatch, the action is reserved and claimed, and provider acceptance plus its message/thread identities are recorded. A lost or ambiguous response leaves the message unknown and must be reconciled by provider identity before any retry. Use recover to repair terminal messages or query provider acceptance after a restart.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -621,7 +621,8 @@
                 "type": "string",
                 "enum": [
                   "send",
-                  "reconcile"
+                  "reconcile",
+                  "recover"
                 ]
               },
               "id": {

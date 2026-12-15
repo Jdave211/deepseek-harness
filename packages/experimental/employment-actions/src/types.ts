@@ -9,7 +9,7 @@ import type { Branded } from '@deepseek-ai/dsh-brand'
 export type ActionId = Branded<'EmploymentActionId'>
 
 /** Action class. */
-export type ActionKind = 'apply_submission' | 'outbound_send' | 'account_create'
+export type ActionKind = 'apply_submission' | 'outbound_send' | 'account_create' | 'captcha_attempt'
 
 /** Lifecycle state of one action. */
 export type ActionState = 'prepared' | 'reserved' | 'dispatched' | 'confirmed' | 'failed' | 'unknown'
@@ -47,6 +47,8 @@ export interface ActionIntent {
   readonly target: ActionTarget
   /** Budget the reservation counts against. */
   readonly budgetId: string
+  /** Every budget this action reserves; includes {@link budgetId}. Absent on version 1 records. */
+  readonly budgetIds?: readonly string[] | undefined
   /** Hash of the immutable provider payload. */
   readonly payloadSha256: string
   /** Hashes of immutable attachments, in upload order. */
@@ -109,6 +111,10 @@ export interface ActionBudget {
   readonly id: string
   /** Maximum confirmed plus reserved actions; `null` means uncapped. */
   readonly limit: number | null
+  /** Maximum attempted actions, including failed attempts; `null` means uncapped. Absent on version 1 records. */
+  readonly attemptLimit?: number | null | undefined
+  /** Actions that entered a reservation against this budget. Absent on version 1 records. */
+  readonly attempted?: number | undefined
   /** Active reservations, including in-doubt unknowns. */
   readonly reserved: number
   /** Confirmed actions. */
@@ -142,6 +148,20 @@ export type JournalState = 'missing' | 'reserved' | 'dispatched' | 'unknown' | '
 export type JournalResolution =
   | { readonly kind: 'resolved'; readonly intent: ActionIntent }
   | { readonly kind: 'unresolved'; readonly intent: ActionIntent; readonly journalState: JournalState }
+
+/** Durable ownership of one Schedule recovery wakeup task. */
+export interface ActionWakeup {
+  /** Recovery key, such as `apply` or `outbound`. */
+  readonly key: string
+  /** Schedule task identity owned by this wakeup. */
+  readonly scheduleId: string
+  /** Last observed delivery time, so one delivery is handled once. */
+  readonly lastDeliveryAt?: string | undefined
+  /** Last change time. */
+  readonly updatedAt: number
+  /** Monotonic revision. */
+  readonly revision: number
+}
 
 /** Durable task checkpoint. */
 export interface ActionCheckpoint {
@@ -187,6 +207,8 @@ export interface ReserveActionInput {
   readonly target: ActionTarget
   /** Budget identity. */
   readonly budgetId: string
+  /** Additional budgets that must all admit this reservation atomically. */
+  readonly budgetIds?: readonly string[] | undefined
   /** Immutable payload hash. */
   readonly payloadSha256: string
   /** Immutable attachment hashes. */
