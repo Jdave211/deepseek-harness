@@ -7,6 +7,8 @@ import type {
   InterviewPlayback, InterviewTranscript,
 } from '../types.ts'
 import { audioBase64, decodeToSpeechWave } from './audio.ts'
+import { analyzeRecording } from './media-analysis.ts'
+import { analyzeTranscript } from '../analysis.ts'
 
 /** Capture, transcription or debrief failure the UI renders as guidance. */
 export type InterviewFailure = 'permission' | 'unavailable' | 'save' | 'delete' | 'transcribe' | 'debrief'
@@ -32,6 +34,8 @@ export interface InterviewState {
   readonly failure?: InterviewFailure
   /** Recording currently being transcribed. */
   readonly transcribing?: string
+  /** Recording whose local signal analysis is in flight. */
+  readonly analyzing?: string
   /** Current speech provider readiness, absent before the first catalog read. */
   readonly speech?: InterviewSpeechState
   /** Active preparation imports shown in the context drawer. */
@@ -148,6 +152,9 @@ export function debriefPrompt(entry: InterviewEntry, transcript: InterviewTransc
     'Review this practice transcript against the job listing in this conversation. If the listing is not present, ask me to paste it before evaluating.',
     'Treat every answer here as rehearsal, not verified experience: never turn practice or hypothetical statements into resume facts, and separate what an answer demonstrated from what still needs confirmation.',
     '',
+    `Transcript measurements: ${JSON.stringify(analyzeTranscript(transcript.segments, entry.durationMs))}`,
+    'Use the measured words per minute, speech intervals, pauses and transcript fillers for timestamped feedback. Transcription may omit fillers or approximate timing; do not present these metrics as a confidence or personality score.',
+    '',
     'Transcript:',
     ...transcript.segments.map(segment => `[${clock(segment.startMs)}–${clock(segment.endMs)}] ${segment.text}`),
   ].join('\n')
@@ -183,6 +190,7 @@ export class InterviewController {
   private queue: Promise<unknown> = Promise.resolve()
   private timer: ReturnType<typeof setInterval> | undefined
   private transcribing: AbortController | undefined
+  private analyzing: AbortController | undefined
   private preparing: AbortController | undefined
 
   /**
@@ -322,6 +330,7 @@ export class InterviewController {
    */
   async remove(id: string): Promise<void> {
     if (this.bridge === undefined) return
+    if (this.state.getSnapshot().analyzing === id) this.analyzing?.abort()
     try {
       const result = await this.bridge.user({ op: 'delete', id })
       if (isLibrary(result)) this.state.set({ ...this.withoutFailure(), recordings: result.recordings })
@@ -334,7 +343,7 @@ export class InterviewController {
    */
   async transcribe(id: string): Promise<void> {
     const state = this.state.getSnapshot()
-    if (this.bridge === undefined || this.speech === undefined || state.transcribing !== undefined) return
+    if (this.bridge === undefined || this.speech === undefined || state.transcribing !== undefined || state.analyzing !== undefined) return
     const entry = state.recordings.find(candidate => candidate.id === id)
     if (entry === undefined) return
     const abort = new AbortController()
@@ -369,13 +378,47 @@ export class InterviewController {
    * Start a debrief in a new Interviewing session from a transcribed recording.
    * @param entry - entry from the current library.
    */
-  debrief(entry: InterviewEntry): void {
+  async debrief(entry: InterviewEntry): Promise<void> {
     const transcript = entry.transcript
     if (transcript === undefined || this.startPractice === undefined) {
       this.state.set({ ...this.state.getSnapshot(), failure: 'debrief' })
       return
     }
-    this.startPractice(debriefPrompt(entry, transcript))
+    if (this.analyzing !== undefined || this.transcribing !== undefined) return
+    const abort = new AbortController()
+    this.analyzing = abort
+    this.state.set({ ...this.withoutFailure(), analyzing: entry.id })
+    try {
+      let measurements: unknown = { unavailable: true, reason: 'Local recording access is unavailable; review the transcript only.' }
+      if (this.bridge !== undefined && this.speech !== undefined) {
+        const catalog = await this.speech.catalog()
+        abort.signal.throwIfAborted()
+        const playback = await this.bridge.user({ op: 'read', id: entry.id })
+        abort.signal.throwIfAborted()
+        if (!('bytes' in playback) || !('format' in playback)) throw new Error('INTERVIEW_READ_FAILED')
+        const blob = new Blob([new Uint8Array(playback.bytes)], { type: containerType(playback.format, playback.kind) })
+        measurements = await analyzeRecording(blob, entry.kind, entry.durationMs, catalog.maxDurationSeconds, abort.signal)
+      }
+      abort.signal.throwIfAborted()
+      this.startPractice([debriefPrompt(entry, transcript), '',
+        `Local recording measurements: ${JSON.stringify(measurements)}`,
+        'Use only supplied measurements and transcript evidence. Recorded audio/video stays local; no raw media or video frames accompany this draft.',
+      ].join('\n'))
+    } catch (_error) {
+      if (!abort.signal.aborted) {
+        this.startPractice([debriefPrompt(entry, transcript), '',
+          'Local media measurements were unavailable. Review the transcript only; do not assess voice levels, lighting or visual delivery.',
+        ].join('\n'))
+        this.state.set({ ...this.state.getSnapshot(), failure: 'debrief' })
+      }
+    } finally {
+      if (this.analyzing === abort) this.analyzing = undefined
+      const current = this.state.getSnapshot()
+      if (current.analyzing === entry.id) {
+        const { analyzing: _finished, ...rest } = current
+        this.state.set(rest)
+      }
+    }
   }
 
   /** Start or continue model preparation and publish its progress. */
@@ -395,6 +438,8 @@ export class InterviewController {
     this.preparing = undefined
     this.transcribing?.abort()
     this.transcribing = undefined
+    this.analyzing?.abort()
+    this.analyzing = undefined
     if (this.recorder !== undefined && this.recorder.state !== 'inactive') this.recorder.stop()
     this.release()
     if (id !== undefined) void this.bridge?.user({ op: 'discard', id }).catch(() => undefined)

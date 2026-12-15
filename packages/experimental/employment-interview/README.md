@@ -25,11 +25,17 @@ The Interviewing partition opens a Meet-style pre-join room with camera preview,
 <a id="use-this-package"></a>
 ## Use this package
 
+The enabled Interview bundle mounts an application-level row with `toolsEnabled: false` so the client screen loads before a Session exists. The Interviewing preset mounts the same tool entry with the default `toolsEnabled: true`; the application row contributes no model tools.
+
+Debrief measures transcript words per minute, estimated speaking time, pauses and English fillers with phrase timestamps. It also decodes saved recordings locally for audio level/clipping and three sparse video brightness/scene-difference samples. The debrief opens an unsent Interviewing draft with the measurements and transcript; raw media and frames stay local. Missing media measurements produce an explicit transcript-only draft. These values do not establish confidence, personality, emotion, eye contact or verified career experience.
+
+Both a new Interviewing home and an idle existing Interviewing Session display the Meet-style pre-join room. Recording switches an existing Session to the active room and transcript rail; stopping returns it to pre-join. This changes presentation only: the isolated preparation store and imported context remain separate from main-memory writes.
+
 The [Employment bundle](../../bundle/employment/README.md) installs this private package. Start the deployment with `pnpm run dev:employment`, select Interviewing, then use the pre-join room: the camera preview starts immediately, and microphone and camera picks sit under the preview. Grant microphone and camera access when the operating system asks.
 
 | Control | Effect |
 | --- | --- |
-| Camera | Launches the preview when the room opens and returns to the same preview after a call. Turning it off keeps voice practice; video mode costs more because video uses a vision-capable Session model. |
+| Camera | Launches the preview when the room opens and returns to the same preview after a call. Turning it off keeps voice practice; video recording remains local; no live video model is connected. |
 | Microphone and camera picks | Choose the input or camera before starting; the default option follows the operating system. The room template shows only while the camera is off. |
 | Add an interviewer | Adds an interviewer from the arrow-paged persona strip to the meeting participant row and links one applied job. Click the participant row to change the interviewer or application. |
 | Join now | Starts capture in the current mode and streams one-second chunks to Main. The recording title names the linked interviewer and job. |
@@ -73,7 +79,7 @@ The Host package opens the `employment_interview` domain once for the process. A
 
 #### Token effect
 
-The six tool definitions are fixed for the Interviewing preset. Results carry only the selected scope, matching facts and imported snapshots; the selector's result bound and the configured job-description budget cap their size.
+The seven tool definitions are fixed for the Interviewing preset. Results carry only the selected scope, matching facts and imported snapshots; the selector's result bound and the configured job-description budget cap their size.
 
 #### KV Cache effect
 

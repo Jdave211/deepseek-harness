@@ -14,6 +14,7 @@ export interface RecordingLibraryProps {
   readonly t: PropsLocale<'employment.interview'>['t']
   /** Recording whose transcription is in flight, if any. */
   readonly transcribing?: string | undefined
+  readonly analyzing?: string | undefined
 }
 
 function duration(ms: number): string {
@@ -25,15 +26,16 @@ function size(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function EntryRow({ entry, controller, t, transcribing }: {
+function EntryRow({ entry, controller, t, transcribing, analyzing }: {
   readonly entry: InterviewEntry
   readonly controller: InterviewController
   readonly t: RecordingLibraryProps['t']
   readonly transcribing?: string | undefined
+  readonly analyzing?: string | undefined
 }) {
   const [url, setUrl] = useState<string | undefined>(undefined)
   useEffect(() => () => { if (url !== undefined) URL.revokeObjectURL(url) }, [url])
-  const busy = transcribing === entry.id
+  const busy = transcribing === entry.id || analyzing === entry.id
   const player = entry.kind === 'video'
     ? <video controls autoPlay src={url} aria-label={entry.title} />
     : <audio controls autoPlay src={url} aria-label={entry.title} />
@@ -42,9 +44,11 @@ function EntryRow({ entry, controller, t, transcribing }: {
     : player
   const transcribeLabel = busy ? t('transcribing') : t('transcribe')
   const transcript = entry.transcript === undefined
-    ? <Button disabled={busy || transcribing !== undefined} onClick={() => { void controller.transcribe(entry.id) }}>
+    ? <Button disabled={busy || transcribing !== undefined || analyzing !== undefined}
+      onClick={() => { void controller.transcribe(entry.id) }}>
       {transcribeLabel}</Button>
-    : <Button onClick={() => { controller.debrief(entry) }}>{t('debrief')}</Button>
+    : <Button disabled={busy || analyzing !== undefined || transcribing !== undefined}
+      onClick={() => { void controller.debrief(entry) }}>{analyzing === entry.id ? t('analyzing') : t('debrief')}</Button>
   const transcriptSummary = entry.transcript === undefined
     ? t('transcriptMissing')
     : t('transcriptReady', { count: entry.transcript.segments.length })
@@ -64,9 +68,10 @@ function EntryRow({ entry, controller, t, transcribing }: {
  * Render saved recordings for the Plugins page and the Interviewing Session panel.
  * @param props - current library, shared controller and locale seat.
  */
-export function RecordingLibrary({ recordings, controller, t, transcribing }: RecordingLibraryProps) {
+export function RecordingLibrary({ recordings, controller, t, transcribing, analyzing }: RecordingLibraryProps) {
   if (recordings.length === 0) return <p>{t('empty')}</p>
   return <div className={css.library}>
-    {recordings.map(entry => <EntryRow key={entry.id} entry={entry} controller={controller} t={t} transcribing={transcribing} />)}
+    {recordings.map(entry => <EntryRow key={entry.id} entry={entry} controller={controller} t={t}
+      transcribing={transcribing} analyzing={analyzing} />)}
   </div>
 }

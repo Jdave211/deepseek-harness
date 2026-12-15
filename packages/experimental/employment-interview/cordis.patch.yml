@@ -1,3 +1,7 @@
-# The composition-level store row is inserted by the Employment bundle.
-# This package still declares the client half so its practice room loads.
-- insert: []
+# Keep the Interview client present before any preset Session is created.
+# Interview tools register only inside the Interviewing preset.
+- insert:
+    - id: employment-interview-ui
+      name: '@deepseek-ai/dsh-employment-interview'
+      config:
+        toolsEnabled: false

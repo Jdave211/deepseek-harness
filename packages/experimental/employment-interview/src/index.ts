@@ -11,20 +11,30 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { isJsonValue } from '@deepseek-ai/dsh-util-values'
 import type { CompanyId, RoleId } from '@deepseek-ai/dsh-employment-memory/types'
 import { factCategories } from '@deepseek-ai/dsh-employment-memory'
 import z from 'zod'
+import Schema from '@deepseek-ai/schemastery'
 import type { PracticeAnswerId, PracticeId, PreparationId } from './practice.ts'
 import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import type {} from './store/index.ts'
+import { analyzeTranscript } from './analysis.ts'
 
 export const name = 'employment-interview'
 
 /** Interview tools, the Interview store and main memory used only by the selector. */
 export const inject = ['tools', 'interviewStore', 'memoryStore']
+
+/** Choose tool registration independently of the application's Interview UI lifetime. */
+export interface Config {
+  /** Preset contexts register tools; the application-level UI row leaves them disabled. */
+  toolsEnabled: boolean
+}
+export const Config: Schema<Partial<Config>, Config> = Schema.object({ toolsEnabled: Schema.boolean().default(true) })
+
 
 /** Tool names this plugin registers. */
 export const INTERVIEW_TOOL_NAMES = {
@@ -122,9 +132,30 @@ const rubricOperation = z.object({
 
 /**
  * Register the Interview practice tools.
+ * @param config - tool registration choice for this context.
  * @param ctx - preset scope with the tool registry and Interview store.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config: Config): void {
+  if (!config.toolsEnabled) return
+  ctx.effect(() => ctx.tools.register(defineTool({
+    name: 'interview_analyze', environment: 'independent',
+    description: 'Measure a supplied practice transcript: words per minute, estimated speech and pause time, filler phrases and timestamped intervals. Uses only the supplied recording context. Segmented transcription can omit fillers or approximate timing; these metrics do not assess personality, emotions or factual truth.',
+    parameters: {
+      durationMs: { type: 'integer', required: true, description: 'Recording duration in milliseconds.' },
+      segments: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
+        text: { type: 'string', required: true }, startMs: { type: 'integer', required: true }, endMs: { type: 'integer', required: true },
+      } } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    execute(args) {
+      const parsed = z.object({ durationMs: z.number().int().min(0).max(21600000), segments: z.array(z.object({
+        text: z.string().max(100000), startMs: z.number().int().min(0), endMs: z.number().int().min(0),
+      }).strict().refine(segment => segment.endMs >= segment.startMs)).max(10000) }).strict().parse(args)
+      if (parsed.segments.reduce((count, segment) => count + segment.text.length, 0) > 1000000) throw new ToolArgsError(['Practice transcript exceeds the analysis limit.'])
+      return Promise.resolve({ analysis: json(analyzeTranscript(parsed.segments, parsed.durationMs)) })
+    },
+    presentCall: () => ({ card: 'generic', title: 'Analyze practice transcript', kind: 'read' }),
+  })), 'employment-interview: analysis')
   const store = ctx.interviewStore
   const preparation = (id: string | undefined) => {
     if (id !== undefined) {
@@ -252,6 +283,7 @@ export function apply(ctx: Context): void {
       return Promise.resolve({ result: json({ preparation: scope, imports: store.core.importViews(scope) }) })
     },
   }))
+
   ctx.tools.register(defineTool({
     name: INTERVIEW_TOOL_NAMES.practice, environment: 'independent', timeoutMs: 15_000,
     description: 'Start, answer, complete or inspect an interview practice session linked to the active preparation, DSH Session, role and employer. Answers persist inside the Interview domain with optional transcript and recording references; nothing is written to main memory.',

@@ -8,6 +8,7 @@
   "files": [
     "src/episodes.ts",
     "src/index.ts",
+    "src/analysis.ts",
     "src/practice.ts",
     "src/store/core.ts",
     "src/store/domain.ts",
@@ -15,15 +16,35 @@
     "src/types.ts"
   ],
   "references": [
-    { "path": "../../../vendor/cordis" },
-    { "path": "../../../vendor/schemastery" },
-    { "path": "../../core/tools" },
-    { "path": "../../storage/storage-domain" },
-    { "path": "../../util/brand" },
-    { "path": "../../util/values" },
-    { "path": "../employment-memory" },
-    { "path": "../employment-apply/tsconfig.host.json" },
-    { "path": "../employment-outbound" },
-    { "path": "../../typert/protocol" }
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../util/values"
+    },
+    {
+      "path": "../employment-memory"
+    },
+    {
+      "path": "../employment-apply/tsconfig.host.json"
+    },
+    {
+      "path": "../employment-outbound"
+    },
+    {
+      "path": "../../typert/protocol"
+    }
   ]
 }

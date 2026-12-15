@@ -188,6 +188,46 @@
       }
     },
     {
+      "name": "interview_analyze",
+      "description": "Measure a supplied practice transcript: words per minute, estimated speech and pause time, filler phrases and timestamped intervals. Uses only the supplied recording context. Segmented transcription can omit fillers or approximate timing; these metrics do not assess personality, emotions or factual truth.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "durationMs": {
+            "type": "integer",
+            "description": "Recording duration in milliseconds."
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "startMs": {
+                  "type": "integer"
+                },
+                "endMs": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "text",
+                "startMs",
+                "endMs"
+              ]
+            }
+          }
+        },
+        "required": [
+          "durationMs",
+          "segments"
+        ]
+      }
+    },
+    {
       "name": "interview_context",
       "description": "Read the active preparation scope and its imported snapshots. Each import reports whether the source has moved on since the snapshot and whether it still falls inside the current scope. Practice context comes from supplied materials, this practice session and these imports; use this result instead of assuming access to the rest of main memory.",
       "parameters": {

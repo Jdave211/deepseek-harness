@@ -15,6 +15,7 @@ function mediaStream(): MediaStream {
 const idle: InterviewState = { phase: 'idle', recordings: [] }
 
 function room(): {
+  readonly controller: InterviewController
   readonly start: ReturnType<typeof vi.fn>
   readonly stop: ReturnType<typeof vi.fn>
   readonly view: ReturnType<typeof render>
@@ -23,7 +24,7 @@ function room(): {
   const stop = vi.fn(async () => {})
   const controller = { start, stop, liveStream: undefined } as unknown as InterviewController
   const view = render(<InterviewRoom controller={controller} state={idle} variant="home" t={t} />)
-  return { start, stop, view }
+  return { controller, start, stop, view }
 }
 
 function media(): { getUserMedia: ReturnType<typeof vi.fn> } {
@@ -153,10 +154,18 @@ it('adds an interviewer, links an interview application and removes the intervie
 })
 
 
-it('renders the conversation rail in a session room', () => {
+it('renders the conversation rail during an active session recording', () => {
   const controller = { start: vi.fn(async () => {}), stop: vi.fn(async () => {}), liveStream: undefined } as unknown as InterviewController
-  render(<InterviewRoom controller={controller} state={idle} variant="session"
+  render(<InterviewRoom controller={controller} state={{ ...idle, phase: 'recording', recordingKind: 'audio', startedAt: 0 }} variant="session"
     messages={[{ role: 'assistant', text: 'Tell me about yourself.' }]} t={t} />)
   expect(screen.getByText(en.chatRail)).toBeTruthy()
   expect(screen.getByText('Tell me about yourself.')).toBeTruthy()
+})
+
+
+it('restores the Meet pre-join screen for an existing interview session before recording', () => {
+  const { controller, view } = room()
+  view.rerender(<InterviewRoom controller={controller} state={idle} variant="session" t={t} />)
+  expect(screen.getByText(en.readyTitle)).toBeTruthy()
+  expect(screen.getByRole('button', { name: en.addInterviewer })).toBeTruthy()
 })

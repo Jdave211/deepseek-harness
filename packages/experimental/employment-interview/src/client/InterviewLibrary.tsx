@@ -25,7 +25,8 @@ export function InterviewLibrary({ subject, controller, useInterview, t }: Props
   return <div className={css.library}>
     <h3>{t('library')}</h3>
     {state.recordings.length === 0 ? <p>{t('empty')}</p>
-      : <RecordingLibrary recordings={state.recordings} controller={controller} t={t} transcribing={state.transcribing} />}
+      : <RecordingLibrary recordings={state.recordings} controller={controller} t={t}
+        transcribing={state.transcribing} analyzing={state.analyzing} />}
     {state.failure === 'delete' ? <p role="alert">{t('deleteFailed')}</p> : null}
   </div>
 }

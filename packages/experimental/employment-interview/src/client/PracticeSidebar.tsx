@@ -39,7 +39,8 @@ export function PracticeSidebar({ controller, useInterview, useSessionPartition,
       : null}
     <p className={css.practiceHint}>{t('recordStatus')}</p>
     <ContextDrawer context={state.context} failed={state.contextFailure} t={t} />
-    <RecordingLibrary recordings={state.recordings} controller={controller} t={t} transcribing={state.transcribing} />
+    <RecordingLibrary recordings={state.recordings} controller={controller} t={t}
+      transcribing={state.transcribing} analyzing={state.analyzing} />
     {state.failure === 'transcribe' ? <p role="alert">{t('transcriptFailed')}</p> : null}
   </div>
 }

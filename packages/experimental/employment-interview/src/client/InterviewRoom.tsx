@@ -188,12 +188,12 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
   const start = (override?: InterviewKind): void => {
     if (state.phase !== 'idle' || cameraRequesting) return
     const nextKind: InterviewKind = override ?? (cameraOn ? 'video' : 'audio')
-    const modeTitle = nextKind === 'video' ? 'Video interview' : 'Voice interview'
+    const modeTitle = nextKind === 'video' ? t('videoInterview') : t('voiceInterview')
     const title = choice === undefined
       ? modeTitle
       : choice.job === undefined
         ? `${choice.interviewer.name} · ${modeTitle}`
-        : `${choice.interviewer.name} · ${choice.job.role} at ${choice.job.company}`
+        : `${choice.interviewer.name} · ${choice.job.role} ${t('titleAt')} ${choice.job.company}`
     replacePreview(null)
     setCameraOn(false)
     void controller.start(title, nextKind, {
@@ -277,7 +277,7 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
     {muted ? <p className={css.joinWarning}>{t('mutedHint')}</p> : null}
   </>
 
-  if (variant === 'home') {
+  if (variant === 'home' || (!recording && !saving)) {
     return <div className={css.meetRoom}>
       <header className={css.meetHeader}>
         <MeetMark size={32} />
