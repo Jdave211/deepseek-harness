@@ -25,6 +25,10 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+Apply 和 Outbound 还允许有限的本地表格、演示文稿、报告和 OCR 工具。明确列出的云文件编辑及连接器登录操作可执行；Microsoft 邮件/日历写入、GitHub 写入、Drive 共享权限修改及通用 Graph 批处理仍被拒绝。Calendly 可创建单次预约链接，但不能预订或取消会议。Interviewing 允许转录分析，不允许文件或关联账号访问。
+
+Apply 与 Outbound 允许 `pdf_read`、`document_read`、`document_edit` 和 Office 渲染、转换、重算工具；Apply 还允许 `resume_import`。文档路径沿用文件系统读取权限，上传文件必须在当前会话中有引用。编辑通过文件系统写入权限和 Session 当前的隔离策略创建新的 PDF 或 DOCX，不提供 shell 或任意文件写入。Firecrawl 仅允许明确列出的搜索、抓取、目录、职位和人员查询工具，浏览器交互和创建监控仍被拒绝。Interviewing 不允许这些文档或连接器工具。
+
 [Employment 组合](../../bundle/employment/README.zh.md)会为每个预设插入一行，`config.preset` 指定 `apply`、`outbound` 或 `interviewing`。仍加载 `@deepseek-ai/dsh-employment-apply-protected` 的旧配置通过兼容行继续使用 Apply 清单。
 
 <a id="understand-the-implementation"></a>
@@ -40,6 +44,9 @@ kind: "package-reference"
 </details>
 
 <a id="further-exploration"></a>
+
+Apply 与 Outbound 允许保守识别的 Apollo 读取操作和五个已发布的 Perplexity 研究操作。Apollo 写入操作仍被拒绝，Interviewing 不允许这两个集成。
+
 ## 进一步探索
 
 - [Employment](../../bundle/employment/README.zh.md)

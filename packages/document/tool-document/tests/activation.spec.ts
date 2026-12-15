@@ -67,6 +67,7 @@ async function harness(script: StreamChunk[][] = [], options: {
   ptc?: boolean
   root?: string
   skills?: string[]
+  availability?: 'always'
   officeFirst?: boolean
 } = {}) {
   const ctx = new Context()
@@ -79,7 +80,8 @@ async function harness(script: StreamChunk[][] = [], options: {
   await ctx.plugin(SkillRegistry)
   for (const name of [...SKILLS, 'office-docx', 'other', 'custom-office']) ctx.skills.register({ name, source: 'runtime', description: name, content: `${name} instructions` })
   if (!options.officeFirst) await ctx.plugin(ToolSkill)
-  const fiber = await ctx.plugin(ToolDocument, options.skills === undefined ? {} : { activationSkills: options.skills })
+  const fiber = await ctx.plugin(ToolDocument, { ...options.skills === undefined ? {} : { activationSkills: options.skills },
+    ...options.availability === undefined ? {} : { availability: options.availability } })
   if (options.officeFirst) await ctx.plugin(ToolSkill)
   const adapter = new ScriptedAdapter(script)
   ctx.llm.registerAdapter(['fixture'], adapter)
@@ -305,4 +307,11 @@ describe('Office skill admission', () => {
     await executeToolFixture(ctx, { name: 'skill', arguments: { name: 'office' }, agent, callId: brandString<ToolCallId>('reload'), signal })
     expect(admitted(ctx, agent)).toEqual(NAMES)
   })
+})
+
+
+it('advertises Office tools on the first request when the deployment enables immediate availability', async () => {
+  const { agent, adapter } = await harness([response()], { availability: 'always' })
+  await turn(agent)
+  expect(names(adapter.requests[0])).toEqual(expect.arrayContaining(NAMES))
 })

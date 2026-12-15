@@ -1,4 +1,5 @@
 /** Encrypted Apply passwords, standing grants and dispatch journal owned by Electron Main. @module */
+import type { ImportedBrowserLogin } from './browser-password-import.ts'
 import { ApplyOperationError } from './employment-errors.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -7,8 +8,9 @@ import { z } from 'zod'
 import type { ApplyAction, ApplyGrant, ApplySecretRef, ApplyState } from '@deepseek-ai/dsh-employment-apply/types'
 
 const action = z.enum(['create_account', 'apply', 'captcha'])
+/** Imported usernames are optional in vault generation 1; older password records remain readable. */
 const secretRecord = z.object({
-  id: z.string(), label: z.string(), origin: z.string(), kind: z.enum(['password', 'captcha-key']), ciphertext: z.string() })
+  id: z.string(), label: z.string(), origin: z.string(), kind: z.enum(['password', 'captcha-key']), ciphertext: z.string(), username: z.string().optional() })
 const grantRecord = z.object({ id: z.string(), origin: z.string(), actions: z.array(action), expiresAt: z.number(),
   maxActions: z.number().int(),
   maxCaptchaAttempts: z.number().int(), usedActions: z.number().int(), usedCaptchaAttempts: z.number().int() })
@@ -47,7 +49,7 @@ export class EmploymentVault {
 
   /** @returns A credential-free view for the user and model tools. */
   state(): ApplyState {
-    return { resumes: [], secrets: this.data.secrets.map(({ ciphertext: _ciphertext, ...ref }) => ref),
+    return { resumes: [], secrets: this.data.secrets.map(({ ciphertext: _ciphertext, username: _username, ...ref }) => ref),
       grants: this.data.grants.map(grant => ({ ...grant, actions: [...grant.actions] })),
       actions: this.data.actions.map(item => ({ ...item })) }
   }
@@ -58,6 +60,39 @@ export class EmploymentVault {
     const ref = { id: randomUUID(), label, origin: applyOrigin(origin), kind }
     const ciphertext = this.encryption.seal(value)
     return this.commit(() => { this.data.secrets.push({ ...ref, ciphertext }); return ref })
+  }
+
+  /**
+   * Encrypt a complete browser import before committing; existing origin/username pairs stay unchanged.
+   * @param logins - Main-only decrypted reader output.
+   * @returns counts without plaintext or ciphertext.
+   */
+  importLogins(logins: readonly ImportedBrowserLogin[]): { added: number; skipped: number } {
+    const seen = new Set(this.data.secrets.filter(item => item.kind === 'password').map(item => `${item.origin}\n${item.label}`))
+    const additions: Disk['secrets'] = []
+    let skipped = 0
+    for (const login of logins) {
+      let origin: string
+      try { origin = applyOrigin(login.url) }
+      catch (_unsupportedOrigin) { skipped++; continue }
+      const label = login.username || new URL(origin).hostname
+      const identity = `${origin}\n${label}`
+      if (seen.has(identity) || label.length > 120 || login.password.length === 0 || login.password.length > 4096) { skipped++; continue }
+      additions.push({ id: randomUUID(), label, origin, kind: 'password', username: login.username, ciphertext: this.encryption.seal(login.password) })
+      seen.add(identity)
+    }
+    if (additions.length === 0) return { added: 0, skipped }
+    return this.commit(() => { this.data.secrets.push(...additions); return { added: additions.length, skipped } })
+  }
+
+  /**
+   * Read origin-matched login metadata inside Main; legacy password labels are not treated as usernames.
+   * @param origin - current browser origin.
+   * @returns credential references with an optional imported username.
+   */
+  browserLogins(origin: string): readonly (ApplySecretRef & { readonly username?: string })[] {
+    return this.data.secrets.filter(item => item.kind === 'password' && item.origin === applyOrigin(origin))
+      .map(({ ciphertext: _ciphertext, username, ...login }) => ({ ...login, ...username === undefined ? {} : { username } }))
   }
 
   /** Remove one saved credential reference. */
@@ -81,7 +116,8 @@ export class EmploymentVault {
     let result = value
     for (const secret of this.data.secrets) {
       const plaintext = this.encryption.open(secret.ciphertext)
-      const variants = new Set([plaintext, encodeURIComponent(plaintext), new URLSearchParams({ value: plaintext }).toString().slice(6)])
+      const form = new URLSearchParams({ value: plaintext }).toString().slice(6)
+      const variants = new Set([plaintext, JSON.stringify(plaintext).slice(1, -1), encodeURIComponent(plaintext), form])
       for (const variant of variants) result = result.split(variant).join('[protected]')
     }
     return result

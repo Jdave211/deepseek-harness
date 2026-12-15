@@ -8,6 +8,10 @@
     "src"
   ],
   "references": [
+    { "path": "../../skill/tool-workspace-dependencies" },
+    { "path": "../../sandbox/sandbox-policy" },
+    { "path": "../../fs/fs" },
+    { "path": "../../session/working-directory" },
     {
       "path": "../../../vendor/cordis"
     },

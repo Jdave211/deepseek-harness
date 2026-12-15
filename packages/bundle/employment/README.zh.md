@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-Employment 在原桌面中提供 Apply、Outbound 与 Interviewing 会话。源码启动器在 base 与 Web 层之后加载此私有组合包。内置账号引导、供应商计费提示、推荐与托管供应商路由均被禁用。Apply 与 Outbound 共享一个在组合层挂载的版本化主记忆存储；每个预设保留自己的指令与能力清单。Host 动作存储负责预留、预算、派发租约与对账。Interviewing 挂载独立的准备服务以及主记忆的只读选择器。
+Employment 在原桌面中提供 Apply、Outbound 与 Interviewing 会话。源码启动器在 base 与 Web 层之后加载此私有组合包。内置账号引导、供应商计费提示、推荐与托管供应商路由均被禁用。Apply 与 Outbound 共享一个在组合层挂载的版本化主记忆存储；每个预设保留自己的指令与能力清单。Host 动作存储负责预留、预算、派发租约与对账。Interviewing 挂载独立的准备服务以及主记忆的只读选择器。部署组合包通过 `listedByDefault: false` 隐藏在主插件目录之外，高级组合包管理仍可使用。
 
 ## 目录
 
@@ -22,6 +22,8 @@ Employment 在原桌面中提供 Apply、Outbound 与 Interviewing 会话。源�
 
 <a id="use-this-package"></a>
 ## 使用本包
+
+Apply 与 Outbound 挂载直接读取 PDF、DOCX 和文本的工具，并立即提供 Office 渲染与转换工具。无需打开插件页，即可读取提供的路径和当前聊天附件；Apply 可在定制前通过 `resume_import` 暂存 PDF。Interviewing 保留独立的导入上下文权限，并为新建和空闲的已有会话使用 Meet 加入前界面。
 
 从仓库根目录构建后运行 `pnpm run start:employment`。启动器将此源码组合包加入独立桌面配置并保留用户补丁。先决条件与状态路径参见[部署指南](../../../employment/README.zh.md)。此私有包不承诺注册表安装。
 

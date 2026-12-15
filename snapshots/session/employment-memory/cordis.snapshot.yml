@@ -23,6 +23,9 @@
         maxJdChars: 100
         maxSearchResults: 8
 
+    - id: employment-document-tools
+      name: '@deepseek-ai/dsh-employment-resume/documents'
+
     - id: employment-policy
       name: '@deepseek-ai/dsh-employment-policy'
       config:

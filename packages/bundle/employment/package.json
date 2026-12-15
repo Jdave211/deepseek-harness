@@ -26,6 +26,7 @@
   },
   "dsh": {
     "bundle": {
+      "listedByDefault": false,
       "patch": "./cordis.patch.yml"
     }
   },

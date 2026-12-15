@@ -485,12 +485,18 @@ export class ActionCore {
       .sort((left, right) => left.attempt - right.attempt)
   }
 
-  /** Count local outbox records, including in-doubt ones. */
+  /**
+   * Count local outbox records, including in-doubt ones.
+   * @returns stored outbox records.
+   */
   outboxCount(): number {
     return this.domain.table('outbox').size
   }
 
-  /** Count claimed idempotency keys. */
+  /**
+   * Count claimed idempotency keys.
+   * @returns stored idempotency keys.
+   */
   idempotencyKeyCount(): number {
     return this.domain.table('idempotency').size
   }

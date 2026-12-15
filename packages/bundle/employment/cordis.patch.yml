@@ -42,7 +42,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. At the start of application work, call memory_context with task=apply and the exact role when known, and rely on the returned revisions instead of remembered values.
+              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. Read supplied PDF and Word paths directly with pdf_read or document_read; use resume_import to stage a PDF for tailoring. At the start of application work, call memory_context with task=apply and the exact role when known, and rely on the returned revisions instead of remembered values.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -159,6 +159,12 @@
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-document
             name: '@deepseek-ai/dsh-tool-document'
+            config:
+              availability: always
+          - id: employment-documents
+            name: '@deepseek-ai/dsh-employment-resume/documents'
+            config:
+              primaryRuntime: !!js process.env.DSH_PRIMARY_RUNTIME || ''
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
             disabled: !!js "!ctx.get('profileContext')"
@@ -193,7 +199,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. At the start of outreach work, call memory_context with task=outbound and the exact role when known, and rely on the returned revisions instead of remembered values.
+              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. Read supplied PDF and Word paths directly with pdf_read or document_read. At the start of outreach work, call memory_context with task=outbound and the exact role when known, and rely on the returned revisions instead of remembered values.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -312,6 +318,12 @@
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-document
             name: '@deepseek-ai/dsh-tool-document'
+            config:
+              availability: always
+          - id: employment-documents
+            name: '@deepseek-ai/dsh-employment-resume/documents'
+            config:
+              primaryRuntime: !!js process.env.DSH_PRIMARY_RUNTIME || ''
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
             disabled: !!js "!ctx.get('profileContext')"

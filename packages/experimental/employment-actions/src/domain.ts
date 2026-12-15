@@ -112,7 +112,12 @@ export const actionsDomain = defineDomain({
   },
 })
 
-/** Storage key of one attempt. */
+/**
+ * Storage key of one attempt.
+ * @param id - action identity.
+ * @param attempt - attempt number within the action.
+ * @returns stable key for this attempt record.
+ */
 export function attemptKey(id: ActionId, attempt: number): string {
   return `${id}#${String(attempt)}`
 }

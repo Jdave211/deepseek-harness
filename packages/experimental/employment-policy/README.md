@@ -25,6 +25,10 @@ Each Career Harness preset mounts this private policy inside its own agent scope
 <a id="use-this-package"></a>
 ## Use this package
 
+Apply and Outbound also admit bounded local spreadsheet, presentation, report and OCR tools. Named cloud-file edits and connector sign-in operations are allowed explicitly; Microsoft mail/calendar writes, GitHub writes, Drive sharing changes and generic Graph batch requests remain denied. Calendly can create a single-use scheduling link but cannot book or cancel meetings. Interviewing admits transcript analysis without file or connected-account access.
+
+Apply and Outbound permit `pdf_read`, `document_read`, `document_edit` and the Office render/convert/recalculate tools. Apply also permits `resume_import`. Document paths use filesystem read authority; uploaded files must have a reference in the current Session. Edits create new PDF or DOCX files through filesystem write authority and the Session's current confinement policy, without exposing a shell or arbitrary file writes. Firecrawl admission is limited to the named search, scrape, catalogue, job and people lookup tools; browser interaction and monitor creation stay denied. Interviewing admits none of these document or connector tools.
+
 The [Employment bundle](../../bundle/employment/README.md) inserts one row per preset with `config.preset` naming `apply`, `outbound` or `interviewing`. Existing profiles that still mount `@deepseek-ai/dsh-employment-apply-protected` keep the Apply manifest through a compatibility row.
 
 <a id="understand-the-implementation"></a>
@@ -33,13 +37,16 @@ The [Employment bundle](../../bundle/employment/README.md) inserts one row per p
 <details>
 <summary>Implementation internals</summary>
 
-`CAPABILITY_MANIFESTS` is the single catalog for the three presets. Apply admits the browser broker, Apply ledger, main-memory tools, resume tools, research and read-only connected-service operations. Outbound admits shared memory, outreach and research tools plus read-only connected services. Interviewing admits only preparation, search, import, context and question tools; it admits no connector operation. A mutation verb in an MCP operation name always refuses that call, even when the same name also names a read.
+`CAPABILITY_MANIFESTS` is the single catalog for the three presets. Apply admits the browser broker, Apply ledger, main-memory tools, resume tools, research and read-only connected-service operations. Outbound admits shared memory, outreach and research tools plus read-only connected services. Interviewing admits only preparation, search, import, context and question tools; it admits no connector operation. An MCP mutation is denied unless its exact operation is explicitly admitted.
 
 The guard runs after pre-execute policy and is attached to the preset scope, so a delegated agent inherits the decision through its parent scope. Because the guard runs at dispatch rather than registration, a dynamically loaded tool cannot escape the manifest. A denial returns the preset's structured error code (`APPLY_CAPABILITY_DENIED`, `OUTBOUND_CAPABILITY_DENIED` or `INTERVIEW_CAPABILITY_DENIED`).
 
 </details>
 
 <a id="further-exploration"></a>
+
+Apply and Outbound admit conservatively named Apollo read operations and the five published Perplexity research operations. Apollo mutations remain denied. Interviewing admits neither integration.
+
 ## Further Exploration
 
 - [Employment](../../bundle/employment/README.md)

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Employment opens the original desktop with Apply, Outbound, and Interviewing sessions. The source launcher adds this private bundle after the base and Web layers. Stock account onboarding, vendor billing prompts, recommendations, and hosted vendor routes are disabled. Apply and Outbound share one versioned main-memory store mounted at composition level; each preset keeps its own instructions and capability manifest. A Host action store owns reservations, budgets, dispatch leases and reconciliation. Interviewing mounts a separate preparation service and a read-only selector over main memory.
+Employment opens the original desktop with Apply, Outbound, and Interviewing sessions. The source launcher adds this private bundle after the base and Web layers. Stock account onboarding, vendor billing prompts, recommendations, and hosted vendor routes are disabled. Apply and Outbound share one versioned main-memory store mounted at composition level; each preset keeps its own instructions and capability manifest. A Host action store owns reservations, budgets, dispatch leases and reconciliation. Interviewing mounts a separate preparation service and a read-only selector over main memory. The deployment bundle stays out of the primary Plugins catalogue through `listedByDefault: false`; advanced package management remains available.
 
 ## Table of Contents
 
@@ -22,6 +22,8 @@ Employment opens the original desktop with Apply, Outbound, and Interviewing ses
 
 <a id="use-this-package"></a>
 ## Use this package
+
+Apply and Outbound mount direct PDF/DOCX/text readers and immediately available Office render/convert tools. Supplied paths and current-chat attachments can be read without opening Plugins; Apply can stage a PDF with `resume_import` before tailoring. Interviewing retains its separate imported-context access and uses the Meet pre-join screen for both new and idle existing Sessions.
 
 Run `pnpm run start:employment` after building from the repository root. The launcher adds this source-only bundle to its isolated desktop profile and preserves user patches. See the [deployment guide](../../../employment/README.md) for prerequisites and state paths. This private package has no registry installation promise.
 

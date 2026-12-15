@@ -13,7 +13,11 @@ export type {
   OutboundSuppression, OutboundThread, OutboundThreadInput,
 } from './domain.ts'
 
-/** Normalize an address for suppression and identity matching. */
+/**
+ * Normalize an address for suppression and identity matching.
+ * @param address - email address to normalize.
+ * @returns trimmed, lower-case address.
+ */
 export function normalizeAddress(address: string): string {
   const value = address.trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value)) throw new Error(`invalid email address: ${address}`)

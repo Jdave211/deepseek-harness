@@ -25,9 +25,11 @@ After an Office skill loads, the model gains three tools. `document_render` retu
 <a id="use-this-package"></a>
 ## Use this package
 
+`availability` defaults to `after-skill`, preserving skill activation. Deployments may choose `always` to advertise all three tools from the first model request, including newly created or resumed Agents. Employment Apply and Outbound use this mode; conversion and rendering still require the Office service and their existing file-read permissions.
+
 The [Web bundle](../../bundle/web-app/README.md) and the [SDK bundle](../../bundle/sdk-app/README.md) mount this plugin with `office-kit` in Desktop, ordinary `dsh web`, and the SDK; in the Web bundle the `standard` and `ptc` agent presets include it and the `minimal` preset does not. Loading any configured [Office skill](../../skill/skill-office/README.md) activates all three tools from the next model step, whether loaded by a model `skill` call, a nested PTC call, or direct user invocation such as `/office`. Failed loads and other skills do not activate them. Calls before activation return `UNKNOWN_TOOL`.
 
-Activation matches only the skill names listed in `activationSkills`, so mount [`@deepseek-ai/dsh-skill-office`](../../skill/skill-office/README.md) or another provider that registers skills with those names; without one, the three tools never appear.
+In `after-skill` mode, activation matches only the skill names listed in `activationSkills`, so mount [`@deepseek-ai/dsh-skill-office`](../../skill/skill-office/README.md) or another provider that registers skills with those names; without one, the three tools never appear.
 
 The tools read the Office kit service at each call. When Kit is missing, calls fail with the service's `unavailable` message; while the service is absent, calls fail with `The document converter is unavailable.` Every `unavailable` failure tells the model to inform the user, or to retry later when the cause may be temporary, such as a full output store or a service being unloaded, without substituting system soffice, npx, or another converter. When the call named `renderer: poppler`, the hint instead says `Omit renderer, or choose libreoffice.`
 
@@ -40,6 +42,7 @@ The tools read the Office kit service at each call. When Kit is missing, calls f
 
 | Field | Default | Meaning |
 |---|---|---|
+| `availability` | `after-skill` | Use `always` for immediate first-turn availability; otherwise load a configured skill |
 | `activationSkills` | `[office]` | Nonempty list of kebab-case skill names whose successful loading activates all three tools |
 | `maxImages` | `20` | Maximum images one render returns, including worksheet fragments |
 | `maxImagePixels` | `8388608` | Maximum pixels of each image |
@@ -94,7 +97,7 @@ The three declarations are documented in the [tool catalog](../../../docs/tool-c
 
 #### Token effect
 
-No Office declarations before activation; three fixed tool schemas afterward, represented as program bindings in PTC mode. Each render adds its summary, one short label per image, and the images, bounded by the configured and attachment image limits; image tokens depend on the route's image pricing. Conversions add two lines.
+In default `after-skill` mode, no Office declarations appear before activation; three fixed tool schemas afterward, represented as program bindings in PTC mode. Each render adds its summary, one short label per image, and the images, bounded by the configured and attachment image limits; image tokens depend on the route's image pricing. Conversions add two lines.
 
 #### KV Cache effect
 
@@ -109,8 +112,8 @@ In native mode, activation during a conversation appends one `developer/message`
 - **Render saves no image file** — `document_render` returns images only for the model to view and writes no PNG or other image file. A user who needs the pages as a file gets a PDF through `document_convert` with `format: "pdf"`.
 - **Web GUI does not display rendered images** — the [ui-tool](../../client/ui-tool/README.md) Office row shows the text blocks of an `document_render` result and omits its images, so the user does not see the pages the model inspected. The model still receives every image.
 - **Native engine in the Host process** — rendering, conversion, and recalculation that the model starts run the native LibreOffice Kit engine inside the Host process, and Poppler renders PDF in subprocesses of the subprocess provider, through `ctx.officeKit`, so the shell sandbox and PTC permissions do not confine them. Inputs remain subject to the filesystem backend's read authority. The native parser processes an untrusted document with the Host user's permissions.
-- **PTC activation does not survive resume or fork** — the PTC request header records only `run_code`, so a resumed or forked PTC Agent offers no Office bindings until the model loads an Office skill again; the removal and the re-addition each rewrite the system prompt, with the cache effect described under KV Cache effect.
-- **Plugin reload clears activation** — hot reload, or disabling and re-enabling the plugin, clears the in-memory Agent sets; on load the plugin restores only Agents whose latest request header lists an Office tool. If a step runs in the meantime, its request header omits the three tools, and the model must load an Office skill again to restore them.
+- **Skill-gated PTC activation does not survive resume or fork** — the PTC request header records only `run_code`, so a resumed or forked PTC Agent offers no Office bindings until the model loads an Office skill again; the removal and the re-addition each rewrite the system prompt, with the cache effect described under KV Cache effect.
+- **Reload clears skill-gated activation** — hot reload, or disabling and re-enabling the plugin, clears the in-memory Agent sets; on load the plugin restores only Agents whose latest request header lists an Office tool. If a step runs in the meantime, its request header omits the three tools, and the model must load an Office skill again to restore them.
 - **Direct invocation activates from the next step** — a step captures its tools before the content of a user-invoked skill such as `/office` is injected, so the first model request after the invocation declares no Office tools. The tools appear from the next model step.
 - Rendering fidelity, fonts, and pagination follow LibreOffice Kit and can differ from Microsoft Office. PDF pages rendered by Poppler can differ from the same pages rendered by LibreOffice.
 

@@ -1,6 +1,6 @@
 /**
  * Model-facing Office tools render document pages, convert documents, and recalculate workbooks through the shared
- * `officeKit` service. Tools are added for an Agent after an Office skill loads; a missing service makes their calls fail
+ * `officeKit` service. Tools activate after a skill by default, or immediately when configured; a missing service makes calls fail
  * as `unavailable`. Reads use the filesystem backend's read authority; each call reads
  * one source byte before the service runs, so a cached result never answers a call that cannot read the source.
  * Converted files stay in the Office kit's private output store; the model copies them into the workspace with the
@@ -42,6 +42,8 @@ export const inject = ['tools', 'fs', 'workingDirectory', 'agents']
 
 /** Activation skills and render bounds; lower deployment attachment limits take precedence. */
 export interface Config {
+  /** Whether Office tools require skill activation or are available immediately. */
+  availability: 'after-skill' | 'always'
   /** Skill names whose successful loading admits all three tools from the following step. */
   activationSkills: string[]
   /** Maximum images one render returns, including worksheet fragments. */
@@ -56,6 +58,7 @@ export interface Config {
 
 /** Validated activation skills and render bounds. */
 export const Config: z<Partial<Config>, Config> = z.object({
+  availability: z.union(['after-skill', 'always']).default('after-skill'),
   activationSkills: z.array(z.string().pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)).min(1)
     .default(['office']),
   maxImages: z.natural().min(1).max(10_000).default(20),
@@ -175,6 +178,7 @@ export function apply(ctx: Context, config: Config): void {
   // a resumed PTC agent must load an Office skill again. The header is read from the log, where a seeded or
   // malformed header may carry no schema list, as the user-questions projection also allows.
   const restore = (agent: Agent): void => {
+    if (config.availability === 'always') { add(agent); return }
     const tools: unknown = agent.session.requestHeader()?.tools
     if (Array.isArray(tools) && tools.some((tool: unknown) => typeof tool === 'object' && tool !== null
       && 'name' in tool && typeof tool.name === 'string' && DECLARED_TOOL_NAMES.includes(tool.name))) add(agent)

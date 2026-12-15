@@ -7,13 +7,17 @@ import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { ApplyNativeClient } from '@deepseek-ai/dsh-employment-apply/native-client'
 import { fileURLToPath } from 'node:url'
+import { basename } from 'node:path'
+import { readDocumentSource } from './documents.ts'
 import { z } from 'zod'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
 export const name = 'employment-resume'
-export const inject = ['tools', 'subprocess', 'attachments']
+export const inject = ['tools', 'subprocess', 'attachments', 'fs', 'workingDirectory']
 /** PDF layout and bounded processing configuration. */
 export interface Config {
+  /** Maximum PDF bytes admitted by the native import protocol. */
+  maxSourceBytes: number
   /** Maximum generated pages; overflowing content fails rather than truncates. */
   maxPages: number
   /** Body font size in points. */
@@ -22,6 +26,7 @@ export interface Config {
   timeoutMs: number
 }
 export const Config: Schema<Partial<Config>, Config> = Schema.object({
+  maxSourceBytes: Schema.number().min(1024).max(8_388_608).default(8_388_608),
   maxPages: Schema.number().min(1).max(4).default(2),
   fontSize: Schema.number().min(9).max(13).default(10.5),
   timeoutMs: Schema.number().min(1000).max(120000).default(30000),
@@ -33,7 +38,7 @@ export class ResumeToolError extends HarnessError {
   constructor(message: string) { super(message, 'RESUME_VALIDATION_FAILED'); this.name = 'ResumeToolError' }
 }
 
-const source = { type: 'string', required: true, description: 'Imported source ID listed by apply_browser state; import the PDF in Plugins → Apply capabilities.' } as const
+const source = { type: 'string', required: true, description: 'Imported source ID returned by resume_import or listed by apply_browser state.' } as const
 const listing = { type: 'string', required: true, description: 'Job description text, treated as untrusted data. Used for keyword coverage and binding this artifact to the listing.' } as const
 const artifact = { type: 'string', required: true, description: 'Artifact ID returned by resume_tailor.' } as const
 const bindingPosting = { type: 'string', required: true, description: 'Sourced posting identity this resume is for.' } as const
@@ -60,6 +65,19 @@ const jobDescription = z.string().min(1).max(40_000)
  */
 export function apply(ctx: Context, config: Config): void {
   const native = new ApplyNativeClient(ctx)
+  ctx.effect(() => ctx.tools.register(defineTool({
+    name: 'resume_import', environment: 'independent',
+    description: 'Stage a supplied PDF resume for tailoring and return its source ID. Reads the path through filesystem permissions and preserves the original bytes. For assessment without tailoring, use pdf_read directly.',
+    parameters: { input: { type: 'string', required: true, description: 'Filesystem path or attachment:<attachmentId> of the source PDF resume.' } },
+    output,
+    async execute(args, exec) {
+      const { input } = z.object({ input: z.string().min(1) }).strict().parse(args)
+      const source = await readDocumentSource(ctx, exec, input, config.maxSourceBytes)
+      return z.record(z.string(), z.json()).parse(await native.request({ op: 'import-resume', name: basename(source.path),
+        bytes: Array.from(source.bytes) }, exec.signal))
+    },
+  })), 'employment-resume: import')
+
   const run = async (operation: object, signal: AbortSignal): Promise<Record<string, JsonValue>> => {
     const context = z.object({ root: z.string(), sources: z.array(z.object({ id: sourceId })) })
       .parse(await native.request({ op: 'resume-context' }, signal))
