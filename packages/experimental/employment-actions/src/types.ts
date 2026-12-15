@@ -157,6 +157,8 @@ export interface ActionWakeup {
   readonly scheduleId: string
   /** Last observed delivery time, so one delivery is handled once. */
   readonly lastDeliveryAt?: string | undefined
+  /** Deliveries handled in the current pending recovery episode. */
+  readonly handledDeliveries?: number | undefined
   /** Last change time. */
   readonly updatedAt: number
   /** Monotonic revision. */

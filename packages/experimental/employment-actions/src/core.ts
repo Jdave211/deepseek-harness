@@ -381,7 +381,9 @@ export class ActionCore {
   }
 
   /**
-   * Reconcile an unknown action into a confirmed or failed outcome.
+   * Reconcile an unknown action into a confirmed or failed outcome, or turn a
+   * previously released failed action into confirmed when receipt evidence
+   * proves the external work succeeded.
    * @param input - action and resolved evidence.
    * @returns the reconciled intent.
    */
@@ -391,12 +393,15 @@ export class ActionCore {
     }
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const intent = this.requireIntent(input.actionId)
-      if (intent.state !== 'unknown') throw new Error(`action ${intent.id} is ${intent.state}, not unknown`)
+      const releasedFailed = intent.state === 'failed'
+      if (intent.state !== 'unknown' && !(releasedFailed && input.outcome === 'confirmed')) {
+        throw new Error(`action ${intent.id} is ${intent.state}, not unknown${releasedFailed ? ' or confirmable failed' : ''}`)
+      }
       const attemptNumber = intent.attemptCount
       const attemptRecord = this.domain.table('attempts').get(attemptKey(intent.id, attemptNumber))
       if (attemptRecord === undefined) throw new Error(`action ${intent.id} has no attempt ${String(attemptNumber)}`)
       const outbox = this.domain.table('outbox').get(intent.id)
-      if (outbox === undefined) throw new Error(`action ${intent.id} has no outbox record`)
+      if (!releasedFailed && outbox === undefined) throw new Error(`action ${intent.id} has no outbox record`)
       const now = this.now()
       const updated: ActionIntent = {
         ...intent,
@@ -412,7 +417,7 @@ export class ActionCore {
       for (const id of intentBudgetIds(intent)) {
         const budget = this.getBudget(id)
         if (budget === undefined) throw new Error(`action ${intent.id} names a missing budget ${id}`)
-        if (budget.reserved <= 0) throw new Error(`budget ${budget.id} has no reservation to reconcile`)
+        if (!releasedFailed && budget.reserved <= 0) throw new Error(`budget ${budget.id} has no reservation to reconcile`)
         budgets.push(budget)
       }
       const nextBudgets = budgets.map(budget => ({
@@ -422,7 +427,7 @@ export class ActionCore {
           ...budget,
           attemptLimit: budgetAttemptLimit(budget),
           attempted: budgetAttempted(budget),
-          reserved: budget.reserved - 1,
+          reserved: releasedFailed ? budget.reserved : budget.reserved - 1,
           confirmed: input.outcome === 'confirmed' ? budget.confirmed + 1 : budget.confirmed,
           revision: budget.revision + 1,
           updatedAt: now,
@@ -433,7 +438,7 @@ export class ActionCore {
           { table: 'intents', key: intent.id, value: intent },
           { table: 'attempts', key: attemptKey(intent.id, attemptNumber), value: attemptRecord },
           ...budgets.map(budget => ({ table: 'budgets' as const, key: budget.id, value: budget })),
-          { table: 'outbox', key: intent.id, value: outbox },
+          { table: 'outbox', key: intent.id, value: outbox ?? null },
         ],
         writes: [
           { table: 'intents', key: intent.id, value: updated },
@@ -517,15 +522,24 @@ export class ActionCore {
    * @param key - recovery key.
    * @param scheduleId - owned Schedule task identity.
    * @param lastDeliveryAt - last handled delivery timestamp, when any.
+   * @param handledDeliveries - deliveries handled in the current episode; defaults to the existing count.
    * @returns the durable record.
    */
-  async saveWakeup(key: string, scheduleId: string, lastDeliveryAt?: string): Promise<ActionWakeup> {
+  async saveWakeup(
+    key: string,
+    scheduleId: string,
+    lastDeliveryAt?: string,
+    handledDeliveries?: number,
+  ): Promise<ActionWakeup> {
     if (key.trim().length === 0 || scheduleId.trim().length === 0) throw new Error('a wakeup needs a key and scheduleId')
+    const deliveries = handledDeliveries ?? this.getWakeup(key)?.handledDeliveries ?? 0
+    if (!Number.isInteger(deliveries) || deliveries < 0) throw new Error('a wakeup delivery count must be a non-negative integer')
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const existing = this.getWakeup(key)
       const record: ActionWakeup = {
         key,
         scheduleId,
+        handledDeliveries: deliveries,
         ...lastDeliveryAt === undefined ? {} : { lastDeliveryAt },
         updatedAt: this.now(),
         revision: (existing?.revision ?? 0) + 1,

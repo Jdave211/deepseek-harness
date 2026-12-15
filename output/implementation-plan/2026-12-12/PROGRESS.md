@@ -12,7 +12,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 3 — one complete Apply workflow | Complete: slices 3.1–3.4, verified submission, reconciliation and keyless Apply replay | No live portal |
 | 4 — Outbound | Local code path complete: durable state, action-ledger send seam, reconciliation, contained recovery and keyless Outbound replay. Production adapter and live tests pending | No live provider |
 | 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
-| 6 — integration scaffolding and pre-realtime readiness | Slice 6.1 complete: scaffolding committed, provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, catalogs and four keyless replays green. Slices 6.2–6.7 remain | No live account or provider |
+| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.2 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening and four keyless replays green. Slices 6.3–6.7 remain | No live account or provider |
 | 7 — realtime Interview | Not started | — |
 | 8 — evaluation and releases | Not started; baseline suites only | — |
 
@@ -336,7 +336,14 @@ corepack pnpm run constraints
 corepack pnpm run verify-client-ui-i18n
 ```
 
-Result: focused Employment suite passes 18 files and 113 tests, including concurrent per-run and weekly submission-cap refusals, CAPTCHA refusal before any broker request, stale prepared-manifest refusal, dispatched-without-receipt reconciliation, restart reconciliation from a Schedule delivery, and version 1 action-domain compatibility; all four Employment keyless snapshots pass; build reports 10 gates passing and 454 client artifacts; `doc-sync` reports 43 of 43 gates; `constraints` and the client UI i18n gate pass.
+Result: focused Employment suite passes 18 files and 117 tests, including concurrent per-run and weekly submission-cap refusals, CAPTCHA refusal before any broker request, stale prepared-manifest refusal, dispatched-without-receipt reconciliation, restart reconciliation from a Schedule delivery, version 1 action-domain compatibility, bounded wakeup backoff, and receipt reconciliation of dispatched and previously failed actions; all four Employment keyless snapshots pass; build reports 10 gates passing and 454 client artifacts; `doc-sync` reports 43 of 43 gates; `constraints` and the client UI i18n gate pass.
+
+Review follow-up folded into this phase:
+
+- Weekly submission and CAPTCHA settings copy now says UTC weeks (Monday to Sunday) and matches the UTC Monday bucket implementation; the automation settings comments and README state the same rule.
+- `RecoveryWakeup` now doubles the delay for each follow-up wakeup up to `recoveryMaxDelayMs` and stops after `recoveryMaxDeliveries` deliveries per pending episode, persisted in the wakeup record; a new episode starts once pending work clears. Apply journal and Outbound recovery validate both bounds in their `Config` schemas, with bundle defaults explicit.
+- `apply_submit reconcile` now confirms a `dispatched` action through its lease owner and fencing token, or turns a previously released `failed` action into `confirmed` with receipt evidence, incrementing the budget's confirmed count; other action states report a clear recovery instruction.
+- The Schedule dependency is verified and documented: `@deepseek-ai/dsh-web-app` and `@deepseek-ai/dsh-sdk-app` mount `schedule`, and the Employment desktop deployment layers after Web app; headless compositions without Schedule still run startup recovery once while follow-up wakeups remain inert.
 
 Changed files added or updated in this slice:
 

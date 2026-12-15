@@ -421,3 +421,27 @@ describe('domain version compatibility', () => {
     expect(pool.versions.get('employment_actions')).toBe(2)
   })
 })
+
+describe('late receipt reconciliation', () => {
+  it('confirms a previously failed action from receipt evidence and counts it once', async () => {
+    const { core } = await open()
+    await core.ensureBudget('weekly', 1)
+    const reserved = await core.reserve(input('late-receipt'))
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    const claim = await core.claim({ actionId: reserved.intent.id, owner: 'host-1', leaseMs: 1_000 })
+    await core.settle({
+      actionId: reserved.intent.id, owner: 'host-1', fencingToken: claim.intent.fencingToken,
+      outcome: 'failed', error: 'journal missing',
+    })
+    expect(core.getBudget('weekly')).toMatchObject({ attempted: 1, reserved: 0, confirmed: 0 })
+    const reconciled = await core.reconcile({
+      actionId: reserved.intent.id, outcome: 'confirmed', providerId: 'provider-late', receipt: 'receipt-late',
+    })
+    expect(reconciled).toMatchObject({ state: 'confirmed', providerId: 'provider-late', receipt: 'receipt-late' })
+    expect(core.getBudget('weekly')).toMatchObject({ attempted: 1, reserved: 0, confirmed: 1 })
+    expect(core.listAttempts(reserved.intent.id)).toEqual([expect.objectContaining({ state: 'confirmed' })])
+    await expect(core.reconcile({
+      actionId: reserved.intent.id, outcome: 'failed', error: 'too late',
+    })).rejects.toThrow('not unknown')
+  })
+})

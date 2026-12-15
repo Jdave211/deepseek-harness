@@ -105,6 +105,7 @@ const wakeupSchema: z.ZodType<ActionWakeup> = z.object({
   key: z.string().min(1),
   scheduleId: z.string().min(1),
   lastDeliveryAt: z.string().min(1).optional(),
+  handledDeliveries: z.number().int().nonnegative().optional(),
   updatedAt: z.number().int().nonnegative(),
   revision: z.number().int().positive(),
 }).strict()

@@ -68,7 +68,7 @@ None; the instruction is one user message per Session and adds no reusable reque
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools derive weekly, per-run and CAPTCHA budgets from it and the action ledger enforces them atomically at dispatch before provider or page spend. A composition without the automation policy leaves dispatch budgets uncapped. Grants, postings and answers belong to the Apply packages.
+- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools derive weekly, per-run and CAPTCHA budgets from it and the action ledger enforces them atomically at dispatch before provider or page spend. Weekly submission and CAPTCHA budgets use UTC Monday-to-Sunday weeks, and per-run caps are keyed to the executing Session. A composition without the automation policy leaves dispatch budgets uncapped. Grants, postings and answers belong to the Apply packages.
 - Runs happen only while the Host is running, and only when a model and the needed browser grants are available.
 - One managed task exists per Host. Switching to review deletes it; a task you created yourself is left alone.
 - A full-send mode does not create browser grants or model credentials.

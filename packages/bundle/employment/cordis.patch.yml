@@ -24,6 +24,8 @@
       name: '@deepseek-ai/dsh-employment-apply/journal'
       config:
         recoveryIntervalMs: 60000
+        recoveryMaxDelayMs: 3600000
+        recoveryMaxDeliveries: 3
 - insert:
     - id: employment-outbound-store
       name: '@deepseek-ai/dsh-employment-outbound/store'
@@ -31,6 +33,8 @@
       name: '@deepseek-ai/dsh-employment-outbound/recovery'
       config:
         recoveryIntervalMs: 60000
+        recoveryMaxDelayMs: 3600000
+        recoveryMaxDeliveries: 3
 - insert:
     - id: employment-interview-store
       name: '@deepseek-ai/dsh-employment-interview/store'

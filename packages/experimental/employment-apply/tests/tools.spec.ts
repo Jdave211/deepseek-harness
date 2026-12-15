@@ -154,6 +154,52 @@ const submitCall = (fixture: Awaited<ReturnType<typeof submissionFixture>>, id: 
   draftId: fixture.draft.id, fitId: fixture.fit.id, applicationId: fixture.application.id,
 })
 
+/** Prepare one manifest and put its action into a dispatched or failed ledger state. */
+async function preparedSubmission(
+  ctx: Context,
+  fixture: Awaited<ReturnType<typeof submissionFixture>>,
+  state: 'dispatched' | 'failed',
+) {
+  const actions = ctx.employmentActions.core
+  const submission = await fixture.core.prepareSubmission({
+    applicationId: fixture.application.id,
+    draftId: fixture.draft.id,
+    fitId: fixture.fit.id,
+    postingId: fixture.posting.id,
+    roleId: fixture.role.id,
+    accountId: fixture.account.id,
+    jdSha256: fixture.draft.jdSha256,
+    resumeArtifactId: 'resume-1',
+    resumeSha256: 'b'.repeat(64),
+    answerIds: fixture.draft.answerIds,
+    factRevisions: fixture.draft.factRevisions,
+    formRevision: fixture.draft.formRevision,
+    fieldsSha256: fixture.draft.fieldsSha256,
+    idempotencyKey: `manual-submission:${fixture.draft.id}:${fixture.fit.id}`,
+  })
+  await actions.ensureBudget('manual-budget', null)
+  const actionId = brandString<ActionId>(submission.id)
+  const reserved = await actions.reserve({
+    actionId,
+    idempotencyKey: submission.idempotencyKey,
+    kind: 'apply_submission',
+    target: { roleId: fixture.role.id, accountId: fixture.account.id, origin: fixture.origin },
+    budgetId: 'manual-budget',
+    payloadSha256: submission.fieldsSha256,
+    attachmentSha256s: [submission.resumeSha256],
+  })
+  if (reserved.kind !== 'reserved') throw new Error('manual submission reservation failed')
+  const claim = await actions.claim({ actionId, owner: 'apply-submit', leaseMs: 60_000 })
+  await fixture.core.markSubmissionDispatched(submission.id, submission.id)
+  if (state === 'failed') {
+    await actions.settle({
+      actionId, owner: claim.intent.leaseOwner ?? 'apply-submit',
+      fencingToken: claim.intent.fencingToken, outcome: 'failed', error: 'journal missing',
+    })
+  }
+  return { submission, actionId, claim }
+}
+
 /** Build a portal receipt response for one accepted click. */
 function receiptResponse(): Record<string, unknown> {
   const text = 'Thank you. Your application was submitted.'
@@ -581,6 +627,30 @@ it('refuses a submission whose prepared manifest is no longer current', async ()
     .catch((error: unknown) => error)
   expect(String(stale)).toContain('draft is stale')
   expect(broker.requests).toHaveLength(0)
+})
+
+it.each(['dispatched', 'failed'] as const)('reconciles a %s action from receipt evidence', async (state) => {
+  const { ctx, agent } = await harness({ policy: submissionPolicy })
+  const fixture = await submissionFixture(ctx, '1')
+  const prepared = await preparedSubmission(ctx, fixture, state)
+  const broker = installNativeBroker(async (request) => {
+    if (request.op === 'evidence') return receiptResponse().evidence
+    throw new Error(`unexpected broker operation ${String(request.op)}`)
+  })
+  const actions = ctx.employmentActions.core
+  if (state === 'failed') {
+    expect(actions.getBudget('manual-budget')).toMatchObject({ attempted: 1, reserved: 0, confirmed: 0 })
+  } else {
+    expect(actions.getIntent(prepared.actionId)?.state).toBe('dispatched')
+  }
+  const reconciled = await call(ctx, agent, 'apply_submit', {
+    op: 'reconcile', id: prepared.submission.id, lease: 'tab-1', receiptSelector: '#receipt',
+  }, `reconcile-${state}`)
+  expect(reconciled.submission).toMatchObject({ state: 'confirmed' })
+  expect(reconciled.application).toMatchObject({ id: fixture.application.id, status: 'submitted' })
+  expect(actions.getIntent(prepared.actionId)?.state).toBe('confirmed')
+  expect(actions.getBudget('manual-budget')).toMatchObject({ attempted: 1, reserved: 0, confirmed: 1 })
+  expect(broker.requests.map(request => request.op)).toEqual(['evidence'])
 })
 
 it('keeps a click without receipt text uncertain and reconciles it from page evidence', async () => {

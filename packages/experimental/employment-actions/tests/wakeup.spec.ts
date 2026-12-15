@@ -81,6 +81,8 @@ function options(overrides: Partial<RecoveryWakeupOptions> = {}): RecoveryWakeup
     title: 'Apply action recovery',
     prompt: 'Reconcile in-doubt Apply actions without assuming completion.',
     delaySeconds: 60,
+    maxDelaySeconds: 3_600,
+    maxDeliveries: 3,
     preset: 'apply',
     hasPending: () => true,
     recover: async () => undefined,
@@ -127,30 +129,68 @@ describe('recovery wakeups', () => {
     wakeup.stop()
   })
 
-  it('handles one delivery once and replaces an ended task while work remains pending', async () => {
+  it('backs off, caps deliveries, and resets after pending work clears', async () => {
     const context = new Context()
     const schedule = fakeSchedule(context)
     const clock = { now: 1_000 }
     const { core } = await open(context, new MemoryMediaPool(), clock)
+    let pending = true
     const recover = vi.fn(async () => undefined)
-    const wakeup = new RecoveryWakeup(context, core, options({ recover }))
+    const wakeup = new RecoveryWakeup(context, core, options({
+      hasPending: () => pending,
+      recover,
+      maxDelaySeconds: 200,
+      maxDeliveries: 3,
+    }))
+    const deliver = (id: string, deliveredAt: string): void => {
+      const task = schedule.tasks.get(id)
+      if (task === undefined) throw new Error(`task ${id} was not stored`)
+      schedule.tasks.set(id, { ...task, status: 'ended', lastDelivery: { deliveredAt } })
+    }
     wakeup.start()
     await wakeup.refresh()
-    const delivered = schedule.tasks.get('schedule-1')
-    if (delivered === undefined) throw new Error('wakeup task was not stored')
-    schedule.tasks.set('schedule-1', { ...delivered, status: 'ended', lastDelivery: { deliveredAt: '2026-12-15T00:00:00.000Z' } })
+    expect(schedule.create).toHaveBeenCalledTimes(1)
+    expect(schedule.create.mock.calls[0]?.[0].timing).toEqual({ kind: 'after', after_seconds: 60 })
+    expect(core.getWakeup('apply')).toMatchObject({ scheduleId: 'schedule-1', handledDeliveries: 0 })
+
+    deliver('schedule-1', '2026-12-15T00:00:00.000Z')
     await wakeup.onScheduleChanged()
     expect(recover).toHaveBeenCalledTimes(1)
-    expect(core.getWakeup('apply')).toMatchObject({ scheduleId: 'schedule-2' })
+    expect(schedule.create.mock.calls[1]?.[0].timing).toEqual({ kind: 'after', after_seconds: 120 })
+    expect(core.getWakeup('apply')).toMatchObject({
+      scheduleId: 'schedule-2', handledDeliveries: 1, lastDeliveryAt: '2026-12-15T00:00:00.000Z',
+    })
     expect(schedule.tasks.has('schedule-1')).toBe(false)
 
     await wakeup.onScheduleChanged()
     expect(recover).toHaveBeenCalledTimes(1)
 
-    schedule.tasks.delete('schedule-2')
+    deliver('schedule-2', '2026-12-15T00:02:00.000Z')
     await wakeup.refresh()
-    expect(core.getWakeup('apply')).toMatchObject({ scheduleId: 'schedule-3' })
-    expect(schedule.view).toHaveBeenCalledWith({ id: 'schedule-2' })
+    expect(recover).toHaveBeenCalledTimes(2)
+    expect(schedule.create.mock.calls[2]?.[0].timing).toEqual({ kind: 'after', after_seconds: 200 })
+    expect(core.getWakeup('apply')).toMatchObject({ scheduleId: 'schedule-3', handledDeliveries: 2 })
+
+    deliver('schedule-3', '2026-12-15T00:05:20.000Z')
+    await wakeup.refresh()
+    expect(recover).toHaveBeenCalledTimes(3)
+    expect(schedule.create).toHaveBeenCalledTimes(3)
+    expect(schedule.tasks.size).toBe(0)
+    expect(core.getWakeup('apply')).toMatchObject({
+      scheduleId: 'schedule-3', handledDeliveries: 3, lastDeliveryAt: '2026-12-15T00:05:20.000Z',
+    })
+    await wakeup.refresh()
+    expect(schedule.create).toHaveBeenCalledTimes(3)
+    expect(recover).toHaveBeenCalledTimes(3)
+
+    pending = false
+    await wakeup.refresh()
+    expect(core.getWakeup('apply')).toBeUndefined()
+    pending = true
+    await wakeup.refresh()
+    expect(schedule.create).toHaveBeenCalledTimes(4)
+    expect(schedule.create.mock.calls[3]?.[0].timing).toEqual({ kind: 'after', after_seconds: 60 })
+    expect(core.getWakeup('apply')).toMatchObject({ scheduleId: 'schedule-4', handledDeliveries: 0 })
     wakeup.stop()
   })
 

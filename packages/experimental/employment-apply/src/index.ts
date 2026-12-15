@@ -872,8 +872,23 @@ export function apply(ctx: Context): void {
           })
           return { result: json({ submission: pending }) }
         }
-        await actions.reconcile({ actionId: brandString<ActionId>(submission.actionId), outcome: 'confirmed',
-          providerId: submission.journalId ?? submission.actionId, receipt: evidence.receiptText })
+        const actionId = brandString<ActionId>(submission.actionId)
+        const intent = actions.getIntent(actionId)
+        if (intent === undefined) throw new Error(`unknown action ${submission.actionId}`)
+        const providerId = submission.journalId ?? submission.actionId
+        if (intent.state === 'unknown' || intent.state === 'failed') {
+          await actions.reconcile({ actionId, outcome: 'confirmed', providerId, receipt: evidence.receiptText })
+        } else if (intent.state === 'dispatched') {
+          if (intent.leaseOwner === undefined) {
+            throw new Error(`action ${submission.actionId} is dispatched without a lease owner; run recover before confirming`)
+          }
+          await actions.settle({
+            actionId, owner: intent.leaseOwner, fencingToken: intent.fencingToken,
+            outcome: 'confirmed', providerId, receipt: evidence.receiptText,
+          })
+        } else if (intent.state !== 'confirmed') {
+          throw new Error(`action ${submission.actionId} is ${intent.state}; run recover before reconciling submission ${submission.id}`)
+        }
         const confirmed = await core.settleSubmission(submission.id, {
           state: 'confirmed', actionId: submission.actionId,
           receipt: { kind: 'portal', evidence: evidence.receiptText, at: evidence.capturedAt }, evidence,

@@ -15,9 +15,9 @@ export interface ApplyAutomationSettings {
   cadenceDays: number
   /** Applications attempted per run. */
   perRun: number
-  /** Applications allowed in a rolling seven-day window. */
+  /** Applications allowed in one UTC Monday-to-Sunday week. */
   weeklyCap: number
-  /** CAPTCHA attempts allowed in a rolling seven-day window. */
+  /** CAPTCHA attempts allowed in one UTC Monday-to-Sunday week. */
   captchaBudget: number
 }
 

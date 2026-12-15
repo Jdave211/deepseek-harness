@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi, type Mock } from 'vitest'
 import { AutomationSectionView } from '../src/client/AutomationSection.tsx'
-import { en, type AutomationLocaleKey } from '../src/client/locales.ts'
+import { en, zh, type AutomationLocaleKey } from '../src/client/locales.ts'
 import { DEFAULT_APPLY_AUTOMATION, type ApplyAutomationSettings } from '../src/automation-settings.ts'
 
 const t = (key: AutomationLocaleKey): string => en[key]
@@ -64,6 +64,14 @@ it('ignores a limit outside its range', () => {
   const { save } = view()
   fireEvent.change(screen.getByLabelText(en.automationPerRun), { target: { value: '40' } })
   expect(save).not.toHaveBeenCalled()
+})
+
+it('describes weekly limits as UTC weeks rather than rolling seven days', () => {
+  expect(en.automationWeeklyCapHint).toContain('UTC week')
+  expect(en.automationCaptchaBudgetHint).toContain('UTC week')
+  expect(en.automationWeeklyCapHint).not.toContain('any seven days')
+  expect(zh.automationWeeklyCapHint).toContain('UTC 周')
+  expect(zh.automationCaptchaBudgetHint).toContain('UTC 周')
 })
 
 it('reports a failed save', async () => {

@@ -23,9 +23,9 @@ export interface AttemptBudgetSpec {
 }
 
 /**
- * Resolve the UTC week bucket identity for one instant.
+ * Resolve the UTC Monday-to-Sunday week bucket identity for one instant.
  * @param now - epoch milliseconds.
- * @returns the ISO date of the Monday that starts this seven-day bucket.
+ * @returns the ISO date of the Monday that starts this UTC week.
  */
 export function weekBucket(now: number): string {
   const bucket = Math.floor((now + 3 * DAY_MS) / WEEK_MS)

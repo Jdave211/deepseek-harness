@@ -22,8 +22,12 @@ export interface RecoveryWakeupOptions {
   readonly title: string
   /** Instruction delivered by the wakeup; it must not claim work completed. */
   readonly prompt: string
-  /** Delay before the one-shot wakeup remains due. */
+  /** Delay before the first one-shot wakeup becomes due. */
   readonly delaySeconds: number
+  /** Upper bound for the exponential delay between wakeups. */
+  readonly maxDelaySeconds: number
+  /** Maximum deliveries allowed in one pending recovery episode. */
+  readonly maxDeliveries: number
   /** Agent preset used when the wakeup creates its session. */
   readonly preset: string
   /** Whether recoverable work still exists. */
@@ -104,7 +108,12 @@ export class RecoveryWakeup {
     if ('code' in view || view.lastDelivery === undefined) return
     if (view.lastDelivery.deliveredAt === record.lastDeliveryAt) return
     await this.options.recover()
-    await this.core.saveWakeup(this.options.key, record.scheduleId, view.lastDelivery.deliveredAt)
+    await this.core.saveWakeup(
+      this.options.key,
+      record.scheduleId,
+      view.lastDelivery.deliveredAt,
+      (record.handledDeliveries ?? 0) + 1,
+    )
   }
 
   /** Create or remove the wakeup task from the current pending state. */
@@ -120,21 +129,33 @@ export class RecoveryWakeup {
       }
       return
     }
+    let handled = 0
+    let lastDeliveryAt: string | undefined
     if (record !== undefined) {
       const view = await schedule.view({ id: brandString<ScheduleId>(record.scheduleId) })
       if (!('code' in view) && view.status !== 'ended') return
       if (!('code' in view)) {
         await schedule.edit({ id: brandString<ScheduleId>(record.scheduleId), action: 'delete' })
       }
+      handled = record.handledDeliveries ?? 0
+      lastDeliveryAt = record.lastDeliveryAt
+      if (handled >= this.options.maxDeliveries) return
       await this.core.deleteWakeup(this.options.key)
     }
     const created = await schedule.create({
       title: this.options.title,
       prompt: this.options.prompt,
-      timing: { kind: 'after', after_seconds: this.options.delaySeconds },
+      timing: { kind: 'after', after_seconds: this.nextDelaySeconds(handled) },
       target: { kind: 'new', create: { agentPreset: this.options.preset } },
     })
-    await this.core.saveWakeup(this.options.key, created.id)
+    await this.core.saveWakeup(this.options.key, created.id, lastDeliveryAt, handled)
+  }
+
+  /** Exponential delay for the next delivery, capped by the configured maximum. */
+  private nextDelaySeconds(handled: number): number {
+    const maximum = Math.max(1, Math.floor(this.options.maxDelaySeconds))
+    const base = Math.max(1, Math.min(Math.floor(this.options.delaySeconds), maximum))
+    return Math.max(1, Math.min(maximum, base * 2 ** Math.min(handled, 30)))
   }
 
   /** Run one pass after earlier passes settle, containing observer failures. */

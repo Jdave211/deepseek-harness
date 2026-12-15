@@ -29,13 +29,19 @@ export function outboundRecoveryPrompt(): string {
 
 /** Recovery wakeup configuration. */
 export interface Config {
-  /** Milliseconds before the scheduled recovery wakeup becomes due. */
+  /** Milliseconds before the first scheduled recovery wakeup becomes due. */
   recoveryIntervalMs: number
+  /** Maximum milliseconds between follow-up wakeups. */
+  recoveryMaxDelayMs: number
+  /** Maximum Schedule wakeups in one pending recovery episode. */
+  recoveryMaxDeliveries: number
 }
 
-/** Loader validation for the recovery wakeup delay. */
-export const Config: Schema<Config> = Schema.object({
+/** Loader validation for the recovery wakeup delay, backoff cap and attempt cap. */
+export const Config: Schema<Partial<Config>, Config> = Schema.object({
   recoveryIntervalMs: Schema.number().step(1).min(1_000).max(3_600_000).default(60_000),
+  recoveryMaxDelayMs: Schema.number().step(1).min(1_000).max(86_400_000).default(3_600_000),
+  recoveryMaxDeliveries: Schema.number().step(1).min(1).max(20).default(3),
 })
 
 /**
@@ -65,11 +71,20 @@ export class OutboundRecovery extends Service {
   static Config = Config
 
   private readonly delaySeconds: number
+  private readonly maxDelaySeconds: number
+  private readonly maxDeliveries: number
 
   /** @param ctx - Host services carrying the outbound store and action ledger. */
-  constructor(ctx: Context, config: Config = { recoveryIntervalMs: 60_000 }) {
+  constructor(ctx: Context, config: Config = {
+    recoveryIntervalMs: 60_000,
+    recoveryMaxDelayMs: 3_600_000,
+    recoveryMaxDeliveries: 3,
+  }) {
     super(ctx, 'outboundRecovery')
-    this.delaySeconds = Math.max(1, Math.ceil(Config(config).recoveryIntervalMs / 1_000))
+    const resolved = Config(config)
+    this.delaySeconds = Math.max(1, Math.ceil(resolved.recoveryIntervalMs / 1_000))
+    this.maxDelaySeconds = Math.max(this.delaySeconds, Math.ceil(resolved.recoveryMaxDelayMs / 1_000))
+    this.maxDeliveries = resolved.recoveryMaxDeliveries
   }
 
   protected [Service.init](): void {
@@ -78,6 +93,8 @@ export class OutboundRecovery extends Service {
       title: OUTBOUND_RECOVERY_TITLE,
       prompt: outboundRecoveryPrompt(),
       delaySeconds: this.delaySeconds,
+      maxDelaySeconds: this.maxDelaySeconds,
+      maxDeliveries: this.maxDeliveries,
       preset: 'outbound',
       hasPending: () => hasPendingOutboundRecovery(this.ctx),
       recover: async () => { await this.recover() },

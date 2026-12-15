@@ -30,9 +30,9 @@ export interface Config {
   readonly cadenceDays: Volatile<number>
   /** Applications attempted per run. */
   readonly perRun: Volatile<number>
-  /** Applications allowed in a rolling seven-day window. */
+  /** Applications allowed in one UTC Monday-to-Sunday week. */
   readonly weeklyCap: Volatile<number>
-  /** CAPTCHA attempts allowed in a rolling seven-day window. */
+  /** CAPTCHA attempts allowed in one UTC Monday-to-Sunday week. */
   readonly captchaBudget: Volatile<number>
 }
 
