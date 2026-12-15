@@ -8,11 +8,12 @@ import type { ConnectorsLocaleKey } from './locales.ts'
 import { ServerDetail } from './ServerDetail.tsx'
 import { draftFromEntry, emptyDraft, type ServerDraft } from '../server-form.ts'
 import css from './CustomServers.module.css'
+import { presetDraft, type IntegrationPreset } from './integration-presets.ts'
 
 /** What the section shows: its list, the form of a new server, or the page of the server row `id` names. */
 export type CustomServersView =
   | { readonly kind: 'list' }
-  | { readonly kind: 'new' }
+  | { readonly kind: 'new'; readonly preset?: IntegrationPreset }
   | { readonly kind: 'server'; readonly id: string }
 
 /** What the Connectors tab passes: the view it shows, and the change the section asks for. */
@@ -111,10 +112,14 @@ export function CustomServersSection(props: CustomServersSectionProps): ReactNod
     }
     // The manager holds only a server that is on, so only that one has an account and a connection to test.
     const running = open?.state === 'on' ? open : undefined
+    const initial = open !== undefined && raw !== undefined ? draftFromEntry(open.name, raw)
+      : view.kind === 'new' && view.preset !== undefined ? presetDraft(view.preset) : emptyDraft()
     return (
       <section className={css.page} data-custom-servers>
         {notices}
-        <ServerDetail key={open?.id ?? ''} initial={open === undefined || raw === undefined ? emptyDraft() : draftFromEntry(open.name, raw)}
+        {view.kind === 'new' && (view.preset === 'google-workspace' || view.preset === 'microsoft-365')
+          ? <p className={css.notice}>{t(`${view.preset}.setup`)}</p> : null}
+        <ServerDetail key={open?.id ?? (view.kind === 'new' ? view.preset : undefined) ?? ''} initial={initial}
           status={open} entry={raw} taken={state.servers.filter(server => server !== open).map(server => server.name)}
           saving={state.saving} t={t}
           account={running === undefined || raw?.oauth === undefined

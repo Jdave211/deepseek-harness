@@ -52,7 +52,6 @@ it('reads each connector as missing, installed, or on, once, and only after the 
   expect(listBundles).toHaveBeenCalledOnce()
   expect(face.hooks.connectors.getSnapshot().connectors).toEqual({
     '@deepseek-ai/dsh-agentmail': 'missing', '@deepseek-ai/dsh-gmail': 'missing', '@deepseek-ai/dsh-google-calendar': 'missing',
-    '@deepseek-ai/dsh-feishu': 'missing', '@deepseek-ai/dsh-wecom': 'missing', '@deepseek-ai/dsh-dingtalk': 'missing',
     '@deepseek-ai/dsh-tencent-meeting': 'missing', [NOTION]: 'enabled', [TENCENT_DOCS]: 'installed',
     '@deepseek-ai/dsh-linear': 'missing',
   })

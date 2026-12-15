@@ -1,0 +1,25 @@
+/* Shared tiles balance transparent marks and full-bleed app artwork. */
+.logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-primary);
+}
+
+.artwork, .monochrome { display: block; flex: none; width: 24px; height: 24px; object-fit: contain; }
+.padded .artwork { width: 32px; height: 32px; }
+.monochrome { background: currentColor; mask-size: contain; mask-repeat: no-repeat; mask-position: center; }
+.agentmail .artwork { width: 100%; height: 100%; }
+.apollo { background: #f8ff2c; }
+.compact { width: 20px; height: 20px; border-radius: var(--dsw-radius-sm); background: none; }
+.compact .artwork, .compact .monochrome { width: 16px; height: 16px; }
+.compact.padded .artwork { width: 22px; height: 22px; }
+.compact.agentmail .artwork { width: 20px; height: 20px; }
+.compact.apollo { background: #f8ff2c; }
+.compact.apollo .artwork { width: 14px; height: 14px; }

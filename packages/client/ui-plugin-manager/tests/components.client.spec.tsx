@@ -33,7 +33,7 @@ const resolveTerms = <T extends Record<PluginManagerLocaleKey, string>>(dictiona
     .replaceAll('{productShortName}', DEFAULT_LOCALE_TERMS.productShortName ?? '')])) as T
 const en = resolveTerms(rawEn)
 const zh = resolveTerms(rawZh)
-import type { PluginActivationOwnerProps, PluginAddActionsProps, PluginDetailProps, PluginTabProps, PluginsSubject } from '../src/client/slot-contract.ts'
+import type { PluginActivationOwnerProps, PluginAddActionsProps, PluginDetailProps, PluginTabProps, PluginCatalogueProps, PluginsSubject } from '../src/client/slot-contract.ts'
 
 /** The renderer's portal into this test document, as a mounted Slot receives it. */
 const Portal = createDocumentPortal(document)
@@ -213,6 +213,7 @@ function renderTab(
       return bodies[`settings.section:${factoryProps.id}`]?.('page', { close: factoryProps.close }) ?? null
     }) as PluginManagerPageProps['renderFactorySlot'],
     renderSlot: (name, owner, opts) => {
+      if (name === 'plugins.catalogue') return bodies['plugins.catalogue:']?.('tab', owner) ?? opts?.fallback ?? null
       const body = bodies[`${name}:${opts?.only ?? opts?.entryKey ?? ''}`]
       if (body === undefined) return null
       if (name === 'plugins.bundle.activation') return body('activation', owner)
@@ -254,6 +255,20 @@ function renderTab(
     },
   }
 }
+
+it('opens the primary catalogue and keeps built-in settings behind its advanced action', () => {
+  renderTab({}, {}, { 'plugins.catalogue:': (_view, owner) => {
+    const catalogue = owner as PluginCatalogueProps
+    return <div data-primary-catalogue><button type="button" onClick={catalogue.openAdvanced}>Advanced settings</button><button type="button" onClick={catalogue.addPlugin}>Add package</button></div>
+  } })
+  expect(document.querySelector('[data-primary-catalogue]')).not.toBeNull()
+  expect(document.querySelector('[data-plugin-bar]')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Advanced settings' }))
+  expect(document.querySelector('[data-primary-catalogue]')).toBeNull()
+  expect(document.querySelector('[data-plugin-bar]')).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.backToList }))
+  expect(document.querySelector('[data-primary-catalogue]')).not.toBeNull()
+})
 
 describe('PluginManagerPage', () => {
   it('reports this page\'s client plugin synchronization on every view and retries it', () => {

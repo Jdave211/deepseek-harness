@@ -125,14 +125,29 @@ export interface PluginTabProps {
   /** The key of the tab's own page that is open, as the tab passed it to `openPage`; `undefined` on the tab's main content. */
   readonly page: string | undefined
   /**
-   * Open a page the tab draws itself: the Plugins page replaces its header and tabs with a crumb that names the tab,
-   * keeps rendering the entry, and passes the key back as `page`. The page closes through the crumb or `closePage`,
+   * Open a page the contribution draws itself. For a tab, the Plugins page replaces its header and tabs with a crumb,
+   * keeps rendering the entry, and passes the key back as `page`. A catalogue supplies its own navigation.
+   * The page closes through the crumb or `closePage`,
    * when `openPackage` opens a bundle's page, and when the person leaves the Plugins page.
    * @param page - a key the tab chooses for the page.
    */
   readonly openPage: (page: string) => void
   /** Return to the tab's main content, as the crumb does. */
   readonly closePage: () => void
+}
+
+/** Catalogue actions reuse the manager's install dialogs and package details. */
+export interface PluginCatalogueProps extends PluginTabProps {
+  /** Open the unconfigured package installer. */
+  readonly addPlugin: () => void
+  /** Open the advanced package and built-in configuration view. */
+  readonly openAdvanced: () => void
+  /** Refresh package availability. */
+  readonly refresh: () => void
+  /** Whether package availability is being refreshed. */
+  readonly refreshing: boolean
+  /** User-installed packages, excluding the profile's built-in bundles. */
+  readonly installed: readonly { readonly name: string; readonly title: string }[]
 }
 
 /** Add-plugin menu actions, independent of any selected bundle or Session. */
@@ -152,6 +167,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * owner's `openPage`, the page renders the entry under a crumb named by `label` instead.
      */
     'plugins.tab': { kind: 'list'; scope: 'root'; owner: PluginTabProps }
+    /** Optional primary catalogue; profiles without one retain the package manager. */
+    'plugins.catalogue': { kind: 'single'; scope: 'root'; owner: PluginCatalogueProps }
     /** Optional guidance after the user enables a bundle from the list, keyed by npm package name. */
     'plugins.bundle.activation': { kind: 'keyed'; scope: 'root'; owner: PluginActivationOwnerProps }
     /**
