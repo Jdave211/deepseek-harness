@@ -243,9 +243,7 @@ function unfoldModels(): void {
 
 /** Open the editor of one configured row as it first appears: advanced settings and stored model rows folded. */
 function openRow(provider: string): void {
-  const row = screen.getByText(provider).closest('li')
-  if (row === null) throw new Error(`no row for ${provider}`)
-  fireEvent.click(within_(row, en.edit))
+  fireEvent.click(screen.getByRole('button', { name: providerCopy(en.editProvider, { provider, displayName: provider }) }))
 }
 
 /** Open the editor of one configured row with its advanced fold and every model row unfolded. */
@@ -1208,7 +1206,7 @@ describe('provider rows', () => {
     })
 
     const rowOf = (provider: string): HTMLElement => {
-      const row = screen.getByText(provider).closest('li')
+      const row = screen.getByRole('button', { name: providerCopy(en.editProvider, { provider, displayName: provider }) }).closest('li')
       if (row === null) throw new Error(`no row for ${provider}`)
       return row
     }

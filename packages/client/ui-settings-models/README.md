@@ -28,6 +28,8 @@ Desktop product events use the optional [product analytics service](../product-a
 <a id="use-this-package"></a>
 ## Use this package
 
+Providers groups connected routes and available routes into separate cards with row dividers. Opening a provider expands its editor in place. Models retains its searchable, collapsible provider catalogs. Both pages inherit the full-window Settings layout and theme colors.
+
 The section title and introduction form one group above the provider list. Expanded model fields separate adjacent field groups more than labels from their controls, and model-list actions follow the shared control-radius scale.
 
 Saving credentials or a custom provider preserves the selected model. The user can select an available model from the composer.
@@ -77,7 +79,7 @@ Empty pi-ai capacity fields display `1M` for the context window and `128K` for m
 <a id="provider-and-model-visibility"></a>
 ### Provider and model visibility
 
-The Providers page is the provider manager: **Connected providers** keeps the rows for routes that any layer configures, with key/account state, **Edit**, **Delete**, and one editor card at a time. **Popular providers** lists the dormant configurable-provider directory entries the add card could adopt, in directory order, with **Connect** opening that card on the chosen provider. The first five are shown until **Show more providers** reveals the rest; **Show fewer providers** folds them again. The page keeps the existing **Add model provider** card, whose catalog and custom modes are unchanged.
+The Providers page is the provider manager: **Connected providers** keeps the rows for routes that any layer configures, with key/account state, **Edit**, **Delete**, and one editor card at a time. **Popular providers** lists the dormant configurable-provider directory entries the add card could adopt, with Anthropic, Claude Agent, OpenAI, GPT Agent, Grok, GitHub Copilot, Google, OpenRouter and Ollama in that order. Provider marks use bundled, monochrome brand vectors, including the remaining catalog providers; custom routes retain a neutral fallback. **Connect** opens the installed account sign-in whenever the route offers OAuth, API-key configuration otherwise, and the built-in local `ollama` route without asking for any credential. GPT Agent uses the installed `openai-codex` ChatGPT subscription route, with credentials separate from the OpenAI API-key route. **Show more providers** reveals other catalog entries; **Show fewer providers** folds them again. The page keeps the existing **Add model provider** card, whose catalog and custom modes are unchanged.
 
 The Models page joins the shared snapshot's connected rows with the Host model catalog. Each connected provider whose catalog has models becomes a collapsible group, starting open, with one switch per catalog model and a count of enabled models. **Enabled** means the model appears in the composer model seat and the `/model` popup; the seat still sets exactly one model for the next prompt. Search matches model names and ids fuzzily and descriptions as substrings across groups. The selection is stored per provider in `localStorage` by [util-model-visibility](../../util/model-visibility/README.md), which the model selector reads too; an absent or empty selection means every model is enabled, so the settings page keeps at least one enabled model per provider. The saved model remains visible in the picker even after its switch is turned off, so the trigger keeps naming the model a prompt will use.
 

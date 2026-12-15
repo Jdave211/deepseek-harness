@@ -36,6 +36,9 @@ kind: "package-reference"
 -----
 
 <a id="configuration"></a>
+
+提供商账户登录使用 `credentials.signIn(provider, method)`、`signInStatus(id)`、`signInAnswer(id, promptId, value)` 和 `signInCancel(id)`。每次尝试使用不透明标识，十五分钟后过期，控制器销毁时会中止。发起登录的设置对话框接收通知和待回答的问题；答案仅传入主机，不会出现在状态响应或会话事件中。已安装的授权注册表必须提供所请求的 OAuth 方法。关闭对话框会取消此次尝试。
+
 ## 配置
 
 | 字段 | 默认值 | 含义 |

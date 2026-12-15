@@ -36,6 +36,9 @@ Mount this package as a Loader entry in a profile that serves browser configurat
 -----
 
 <a id="configuration"></a>
+
+Provider account sign-in uses `credentials.signIn(provider, method)`, `signInStatus(id)`, `signInAnswer(id, promptId, value)` and `signInCancel(id)`. Attempts have opaque identities, expire after fifteen minutes, and abort on controller disposal. Only the initiating settings dialog receives its notices and pending questions; answers travel inbound and never appear in status responses or Session events. The installed authorization registry must offer the requested OAuth method. Closing the dialog cancels its attempt.
+
 ## Configuration
 
 | Field | Default | Meaning |

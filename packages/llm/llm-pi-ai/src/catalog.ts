@@ -38,6 +38,25 @@ import type {
  */
 const NO_COST: ModelCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
+/** Built-in Ollama route served over its OpenAI-compatible local API. */
+export const OLLAMA_PROVIDER_ID = 'ollama'
+/** Default local Ollama OpenAI-compatible endpoint. */
+export const OLLAMA_BASE_URL = 'http://localhost:11434/v1'
+/** Wire protocol served by the built-in Ollama route. */
+export const OLLAMA_API = 'openai-completions'
+
+/** Catalog routes whose pi-ai OAuth login the harness does not offer. */
+const UNSERVED_OAUTH: ReadonlySet<string> = new Set(['openai'])
+
+/**
+ * Whether the harness offers the installed OAuth login for one provider.
+ * @param provider - installed or synthesized catalog provider.
+ * @returns true only when a login exists and the harness serves it.
+ */
+export function providerOffersOAuth(provider: Provider | undefined): boolean {
+  return provider !== undefined && provider.auth.oauth !== undefined && !UNSERVED_OAUTH.has(provider.id)
+}
+
 /** One request modality a pi-ai model may accept. */
 export type PiAiModality = Model<Api>['input'][number]
 
@@ -211,6 +230,25 @@ function servesChat(provider: Provider): boolean {
  */
 function catalogProviders(): Map<string, Provider> {
   providerIndex ??= new Map(builtinProviders().filter(servesChat).map(provider => [provider.id, provider]))
+  const anthropic = providerIndex.get('anthropic')
+  if (!providerIndex.has('claude-agent') && anthropic?.auth.oauth !== undefined) {
+    // A separate route keeps Claude plan grants independent from Anthropic API-key credentials.
+    providerIndex.set('claude-agent', { ...anthropic, id: 'claude-agent', name: 'Claude Agent', auth: { oauth: anthropic.auth.oauth } })
+  }
+  if (!providerIndex.has(OLLAMA_PROVIDER_ID)) {
+    // A local server needs no account or key; the OpenAI-compatible protocol
+    // still requires a non-empty key, so an internal placeholder satisfies it.
+    const ollama: Provider = {
+      id: OLLAMA_PROVIDER_ID,
+      name: 'Ollama',
+      baseUrl: OLLAMA_BASE_URL,
+      auth: { apiKey: { name: 'Ollama', resolve: () => Promise.resolve({ auth: { apiKey: 'ollama' }, source: 'Local Ollama' }) } },
+      getModels: () => [],
+      stream: () => { throw new Error('llm-pi-ai: Ollama streams through the OpenAI-compatible protocol') },
+      streamSimple: () => { throw new Error('llm-pi-ai: Ollama streams through the OpenAI-compatible protocol') },
+    }
+    providerIndex.set(OLLAMA_PROVIDER_ID, ollama)
+  }
   return providerIndex
 }
 
@@ -241,8 +279,9 @@ export function catalogProviderIds(): readonly string[] {
  */
 export function catalogModels(provider: string): Map<string, Model<Api>> {
   if (!catalogProviders().has(provider)) return new Map()
-  const models = getBuiltinModels(provider as BuiltinProvider) as Model<Api>[]
-  return new Map(models.map(model => [model.id, model]))
+  if (provider === OLLAMA_PROVIDER_ID) return new Map()
+  const models = getBuiltinModels((provider === 'claude-agent' ? 'anthropic' : provider) as BuiltinProvider) as Model<Api>[]
+  return new Map(models.map(model => [model.id, provider === 'claude-agent' ? { ...model, provider } : model]))
 }
 
 /**
@@ -994,7 +1033,7 @@ export function resolveRouteModels(
     invalid(provider, 'resolves no models; the installed catalog does not describe this route, so its models'
       + ' must be listed in configuration')
   }
-  const routeApi = sharedCatalogApi(defaults)
+  const routeApi = sharedCatalogApi(defaults) ?? (provider === OLLAMA_PROVIDER_ID ? OLLAMA_API : undefined)
   // Vocabulary before protocols: a withheld or undeclared switch is refused
   // wherever it is written, so it cannot look applied on a route whose models
   // never reach the protocol that would have taken it.

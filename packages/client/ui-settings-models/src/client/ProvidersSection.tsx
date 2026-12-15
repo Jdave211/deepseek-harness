@@ -4,7 +4,7 @@
  * card at a time. **Connected providers** lists the rows that any layer
  * configures; **Popular providers** lists the dormant directory entries with a
  * Connect action that opens the same add card preselecting that provider, and
- * Show more providers reveals the entries past the first five. Rows retain
+ * Show more providers reveals the entries outside the curated providers. Rows retain
  * the account-first order supplied by the store
  * and expose only confirmed API-key state: a solid dot when the key is
  * configured, and a dot beside its wording when it is missing. A row whose
@@ -40,6 +40,7 @@ import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor, type ProviderEditorProps } from './ProviderEditor.tsx'
+import { ProviderSignIn } from './ProviderSignIn.tsx'
 import { ProviderMark } from './ProviderMark.tsx'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
@@ -84,16 +85,53 @@ export type ProvidersSectionProps = Partial<InjectFace<ProvidersSectionInjected>
 type ProvidersSectionFace = InjectFace<ProvidersSectionInjected>
 
 /** Curated popular providers, in the reference order; unknown rows follow. */
-const POPULAR_IDS = ['anthropic', 'claude-agent', 'claude-code', 'github-copilot', 'google', 'openrouter', 'vercel', 'vercel-ai-gateway'] as const
+const POPULAR_IDS = ['anthropic', 'claude-agent', 'openai', 'openai-codex', 'xai', 'github-copilot', 'google', 'openrouter', 'ollama'] as const
 
-/** Human name for a dormant route whose directory label is its raw id. */
-function providerLabel(provider: string, displayName: string): string {
-  if (displayName !== provider) return displayName
-  return provider.split(/[-_]/g).map(part => part === '' ? part : `${part[0]?.toUpperCase() ?? ''}${part.slice(1)}`).join(' ')
+/** Localized product names for curated routes whose directory label is their raw id. */
+const PROVIDER_NAME_KEYS: Readonly<Record<string, keyof typeof en>> = {
+  anthropic: 'provider.name.anthropic',
+  'claude-agent': 'provider.name.claude-agent',
+  'github-copilot': 'provider.name.github-copilot',
+  google: 'provider.name.google',
+  openrouter: 'provider.name.openrouter',
+  openai: 'provider.name.openai',
+  'openai-codex': 'provider.name.openai-codex',
+  xai: 'provider.name.xai',
+  ollama: 'provider.name.ollama',
 }
 
-/** Dormant providers shown before "Show more providers". */
-const POPULAR_PROVIDER_LIMIT = 5
+/**
+ * Human name for a route whose directory label is its raw id; custom display names pass through.
+ * @param provider - stable route id.
+ * @param displayName - directory label.
+ * @param translate - locale lookup for curated product names.
+ * @returns the name this surface shows.
+ */
+function providerLabel(provider: string, displayName: string, translate: (key: keyof typeof en) => string): string {
+  const name = PROVIDER_NAME_KEYS[provider]
+  if (name !== undefined) return translate(name)
+  if (displayName !== provider) return displayName
+  return provider.split(/[-_]/gu).map(part => `${part.charAt(0).toUpperCase()}${part.slice(1)}`).join(' ')
+}
+
+/** Whether connecting this provider should open the account sign-in flow. */
+function connectOpensSignIn(row: ProviderRow, operations: ModelsOperations): boolean {
+  return row.entry.nativeAuth?.oauth === true && operations.providerSignIn !== undefined
+}
+
+/** Whether the provider's OAuth-only route still needs a sign-in implementation mounted. */
+function needsSignInUnavailable(row: ProviderRow, operations: ModelsOperations): boolean {
+  const auth = row.entry.nativeAuth
+  return auth?.oauth === true && auth.env.length === 0 && auth.keyless !== true && operations.providerSignIn === undefined
+}
+
+/** Whether the editor fallback can store an API key for this provider. */
+function supportsApiKey(row: ProviderRow): boolean {
+  const auth = row.entry.nativeAuth
+  /* v8 ignore next -- the dialog opens only for an OAuth route, which ships native auth */
+  if (auth === undefined) return false
+  return auth.env.length > 0
+}
 
 /** Provider identity shared by row actions and confirmation copy. */
 export interface ProviderIdentity {
@@ -333,6 +371,9 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
   const [savedTarget, setSavedTarget] = useState<ProviderIdentity | undefined>(undefined)
   const [dismissedSetup, setDismissedSetup] = useState<ReadonlySet<string>>(() => new Set())
   const [showAllPopular, setShowAllPopular] = useState(false)
+  const [signIn, setSignIn] = useState<ProviderRow>()
+  const closeSignIn = useCallback(() => { setSignIn(undefined) }, [])
+  const authorizedSignIn = useCallback(() => { setSignIn(undefined); void controller.load() }, [controller])
 
   const announceSaved = useCallback((target: ProviderIdentity): void => {
     // Announced only once the refreshed directory is in the snapshot the
@@ -379,6 +420,13 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
     setVisited(new Set(['catalog']))
     setAddOpen(true)
   }, [controller])
+
+  const useApiKeyForSignIn = useCallback((): void => {
+    /* v8 ignore next -- the fallback action exists only while the dialog has a row */
+    if (signIn === undefined) return
+    setSignIn(undefined)
+    connectProvider(signIn)
+  }, [connectProvider, signIn])
 
   const changeAddMode = useCallback((next: AddMode): void => {
     setAddMode(next)
@@ -443,10 +491,17 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
     const li = POPULAR_IDS.indexOf(left.row.entry.provider as typeof POPULAR_IDS[number])
     const ri = POPULAR_IDS.indexOf(right.row.entry.provider as typeof POPULAR_IDS[number])
     if (li !== -1 || ri !== -1) return (li === -1 ? POPULAR_IDS.length : li) - (ri === -1 ? POPULAR_IDS.length : ri)
-    return providerLabel(left.row.entry.provider, left.row.entry.displayName)
-      .localeCompare(providerLabel(right.row.entry.provider, right.row.entry.displayName))
+    return providerLabel(left.row.entry.provider, left.row.entry.displayName, t)
+      .localeCompare(providerLabel(right.row.entry.provider, right.row.entry.displayName, t))
   })
-  const popular = showAllPopular ? ranked : ranked.slice(0, POPULAR_PROVIDER_LIMIT)
+  const curated = POPULAR_IDS.flatMap((id) => {
+    const candidate = addable.find(item => item.row.entry.provider === id)?.row
+    return candidate === undefined ? [] : [{ row: candidate, id }]
+  })
+  const popular = showAllPopular
+    ? [...curated, ...ranked.filter(item => !POPULAR_IDS.some(id => id === item.row.entry.provider))
+      .map(item => ({ row: item.row, id: item.row.entry.provider }))]
+    : curated
   const showAllLabel = showAllPopular ? t('showFewerProviders') : t('showMoreProviders')
   // Hand-declared routes live in the pi-ai namespace, which is also the only
   // one whose schema names the protocols one may speak; without it mounted
@@ -571,7 +626,7 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
                 <div className={styles['rowHead']}>
                   <span className={styles['rowIdentity']}>
                     <ProviderMark provider={row.entry.provider} displayName={row.entry.displayName} />
-                    <span className={styles['rowName']}>{row.entry.displayName}</span>
+                    <span className={styles['rowName']}>{providerLabel(row.entry.provider, row.entry.displayName, t)}</span>
                     {/* The open card edits this route, so it names the id its settings are stored under. */}
                     {open && row.entry.provider !== row.entry.displayName
                       ? <span className={styles['editorRoute']}>{row.entry.provider}</span>
@@ -689,18 +744,20 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
           ? <p className={styles['groupEmpty']}>{t('popularProvidersEmpty')}</p>
           : (
             <ul className={styles['popularRows']}>
-              {popular.map(({ row }) => {
+              {popular.map(({ row, id }) => {
                 const target = targetOf(row)
                 return (
-                  <li key={row.entry.provider} className={styles['popularRow']}>
-                    <ProviderMark provider={row.entry.provider} displayName={row.entry.displayName} />
-                    <span className={styles['popularName']}>{providerLabel(row.entry.provider, row.entry.displayName)}</span>
+                  <li key={id} className={styles['popularRow']}>
+                    <ProviderMark provider={id} displayName={providerLabel(id, row.entry.displayName, t)} />
+                    <span className={styles['popularCopy']}><span className={styles['popularName']}>{providerLabel(id, row.entry.displayName, t)}</span>
+                      {POPULAR_IDS.some(provider => provider === id) && <span className={styles['popularDescription']}>{t(`provider.description.${id}` as keyof typeof en)}</span>}
+                    </span>
                     <button
                       type="button"
                       className={`${styles['secondaryButton']} ${styles['connectButton']}`}
-                      aria-label={providerCopy(t('connectProvider'), target)}
-                      disabled={!state.writable || state.status !== 'ready'}
-                      onClick={() => { connectProvider(row) }}
+                      aria-label={providerCopy(t('connectProvider'), { ...target, displayName: providerLabel(id, row.entry.displayName, t) })}
+                      disabled={!state.writable || state.status !== 'ready' || needsSignInUnavailable(row, operations)}
+                      onClick={() => { if (connectOpensSignIn(row, operations)) setSignIn(row); else connectProvider(row) }}
                     >
                       <IconPlusOutlineRegular size={12} />
                       {t('connect')}
@@ -710,7 +767,7 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
               })}
             </ul>
           )}
-        {addable.length > POPULAR_PROVIDER_LIMIT
+        {ranked.some(item => !POPULAR_IDS.some(id => id === item.row.entry.provider))
           ? (
             <button
               type="button"
@@ -722,6 +779,9 @@ function Loaded({ injected, renderSlot }: { injected: ProvidersSectionFace; rend
           )
           : null}
       </section>
+      {signIn !== undefined && operations.providerSignIn !== undefined && <ProviderSignIn row={signIn} operations={operations} t={t}
+        apiKeyAvailable={supportsApiKey(signIn)} onUseApiKey={useApiKeyForSignIn}
+        onClose={closeSignIn} onAuthorized={authorizedSignIn} />}
       <div className={styles['addBlock']}>
         {addOpen
           && (

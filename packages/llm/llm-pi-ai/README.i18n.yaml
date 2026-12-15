@@ -21,14 +21,17 @@
   en: f3b761c7c7ecb82f
   zh: e10d999aa348ef86
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/configure-provider-routes:
-  en: dfbaeaca5a43e3af
-  zh: 9c852c203d0d3b2f
+  en: 5f2e3298066947a2
+  zh: 0166148523454073
+/deepseek-ai-dsh-llm-pi-ai/use-this-package/use-models-on-your-device-with-ollama:
+  en: c2ff035342143b6a
+  zh: d66198c2598880be
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/add-a-route-from-another-composition-layer:
   en: 78c8cd4f901dedbc
   zh: ea57ceceb461f934
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/sign-in-to-a-provider:
-  en: c36f66438638ae08
-  zh: 066a2fc4cb97c86f
+  en: 75dbe4e11cd697c8
+  zh: 8fe84a1a37f93df4
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/resolve-the-model-catalog:
   en: 376f83206858b601
   zh: 38bb6993609c96a6
@@ -96,8 +99,8 @@
   en: b6bd570c0159ba08
   zh: 7d2d91eea6a8d830
 /deepseek-ai-dsh-llm-pi-ai/known-limitations-and-deferred-work:
-  en: e087ebdc28b0c3f7
-  zh: 7fe71c84c3c89556
+  en: 90078d645f7718b4
+  zh: 62cfe587b7026dec
 /deepseek-ai-dsh-llm-pi-ai/known-limitations-and-deferred-work/dev-note:
   en: 3678dd0f6642c2a5
   zh: 75cbdd064cc64282

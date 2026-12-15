@@ -22,13 +22,13 @@ describe('provider mark mapping', () => {
 
   it('keeps routes without artwork on the neutral provider glyph', () => {
     expect(providerMark('team-gateway', 'Team Gateway')).toBeUndefined()
-    expect(providerMark('openai', 'OpenAI')).toBeUndefined()
-    expect(providerMark('groq', 'Groq')).toBeUndefined()
+    expect(providerMark('openai', 'OpenAI')?.title).toBe('OpenAI')
+    expect(providerMark('openai-codex', 'GPT Agent')?.title).toBe('OpenAI')
   })
 
-  it('uses a brand fill only where it reads on both themes', () => {
-    expect(markFill(siDeepseek)).toBe(`#${siDeepseek.hex}`)
-    expect(markFill(siClaude)).toBe(`#${siClaude.hex}`)
+  it('uses theme-aware monochrome ink for every provider', () => {
+    expect(markFill(siDeepseek)).toBeUndefined()
+    expect(markFill(siClaude)).toBeUndefined()
     // Near-black marks and a neutral gray mark follow the label color instead.
     expect(markFill(siAnthropic)).toBeUndefined()
     expect(markFill(siOpenrouter)).toBeUndefined()
@@ -39,7 +39,7 @@ describe('ProviderMark', () => {
   it('draws the catalog artwork at the row size', () => {
     const { container } = render(<ProviderMark provider="deepseek" displayName="DeepSeek" />)
     const svg = container.querySelector('svg')
-    expect(svg?.getAttribute('width')).toBe('18')
+    expect(svg?.getAttribute('width')).toBe('16')
     expect(container.querySelector('path')?.getAttribute('d')).toBe(siDeepseek.path)
   })
 
@@ -55,3 +55,13 @@ describe('ProviderMark', () => {
     expect(container.querySelector('span')?.getAttribute('style')).toBeNull()
   })
 })
+
+it.each(['amazon-bedrock', 'ant-ling', 'azure', 'baseten', 'cerebras', 'fireworks', 'groq', 'radius', 'together', 'typesafe', 'xai', 'zai', 'zai-coding-cn'])(
+  'uses bundled brand artwork for %s without a remote image request', (provider) => {
+    const { container } = render(<ProviderMark provider={provider} displayName={provider} />)
+    const mask = container.querySelector<HTMLElement>('[style]')
+    expect(mask?.style.maskImage).toContain('data:image/svg+xml')
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('svg')).toBeNull()
+  },
+)

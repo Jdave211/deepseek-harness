@@ -9,6 +9,7 @@ import { bindSnapshotSelector, RemoteError } from '@deepseek-ai/dsh-client-test-
 import type {
   CredentialInfo, RemoteResult, SettingsNamespaceView,
 } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ProviderSignInId, ProviderSignInPromptId, ProviderSignInView } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import {
   ProvidersSection, needsSetup, providerCopy, providerTargetLabel, removeProviderProfile,
@@ -217,7 +218,11 @@ function scriptedFace(overrides: {
   mutate?: ReturnType<typeof vi.fn>
   set?: ReturnType<typeof vi.fn>
   unset?: ReturnType<typeof vi.fn>
-  extraProviders?: readonly { provider: string; displayName: string }[]
+  extraProviders?: readonly {
+    provider: string
+    displayName: string
+    nativeAuth?: { env: readonly string[]; oauth: boolean; keyless?: boolean }
+  }[]
 } = {}) {
   const providerNamespace = wireNamespaces().find(view => view.ns === 'llm-pi-ai')!
   const update = overrides.update ?? vi.fn(() => Promise.resolve(remoteOk(providerNamespace)))
@@ -256,6 +261,14 @@ function scriptedFace(overrides: {
       mutate,
     },
     credentials: {
+      signIn: vi.fn((): Promise<RemoteResult<ProviderSignInView>> => Promise.resolve(remoteOk({
+        id: 'fixture-sign-in' as ProviderSignInId, status: 'pending', notice: { message: 'Sign in to your plan' },
+      }))),
+      signInStatus: vi.fn((): Promise<RemoteResult<ProviderSignInView>> => Promise.resolve(remoteOk({
+        id: 'fixture-sign-in' as ProviderSignInId, status: 'pending',
+      }))),
+      signInAnswer: vi.fn(async (): Promise<RemoteResult<void>> => remoteOk(undefined)),
+      signInCancel: vi.fn(async (): Promise<RemoteResult<void>> => remoteOk(undefined)),
       // Typed as the Remote answer rather than the success branch alone: a
       // case that scripts a refusal replaces this mock.
       describe: vi.fn((refs: string[]): Promise<RemoteResult<Record<string, CredentialInfo>>> =>
@@ -702,7 +715,7 @@ describe('ProvidersSection', () => {
       act(() => { refreshing = controller.load() })
       expect(add.disabled).toBe(true)
       expect(remove.disabled).toBe(true)
-      expect(screen.getByText('openai')).toBeTruthy()
+      expect(screen.getByText('OpenAI')).toBeTruthy()
       fireEvent.click(add)
       fireEvent.click(remove)
       expect(screen.queryByLabelText(en.provider)).toBeNull()
@@ -897,7 +910,7 @@ describe('ProvidersSection', () => {
     // no stored apiKey → setup card.
     expect(screen.getByText('DeepSeek')).toBeTruthy()
     expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
-    expect(screen.getByText('openai')).toBeTruthy()
+    expect(screen.getByText('OpenAI')).toBeTruthy()
     expect(screen.queryByText('Active')).toBeNull()
     expect(screen.queryByText('Inactive')).toBeNull()
     expect(screen.getByText(en.add)).toBeTruthy()
@@ -911,7 +924,7 @@ describe('ProvidersSection', () => {
     const configured = screen.getByRole('img', { name: en.credentialConfigured })
     expect(configured.getAttribute('title')).toBe(en.credentialConfigured)
     expect(configured.className).toContain('credentialDotConfigured')
-    expect(configured.closest('li')?.textContent).toContain('openai')
+    expect(configured.closest('li')?.textContent).toContain('OpenAI')
     // A missing key is worded beside its dot; the dot alone carries no name.
     const missing = screen.getByText(en.credentialMissing)
     expect(missing.closest('li')?.textContent).toContain('DeepSeek')
@@ -940,9 +953,9 @@ describe('ProvidersSection', () => {
 
     const missing = screen.getByText(en.credentialMissing)
     expect(missing.querySelector('[aria-hidden="true"]')?.className).toContain('credentialDotMissing')
-    expect(missing.closest('li')?.textContent).toContain('openai')
+    expect(missing.closest('li')?.textContent).toContain('OpenAI')
     expect(screen.queryByRole('img', { name: en.credentialConfigured })).toBeNull()
-    const unmarked = screen.getByText('zombie').closest('li')
+    const unmarked = screen.getByText('Zombie').closest('li')
     expect(unmarked?.querySelector('[role="img"]')).toBeNull()
     expect(unmarked?.textContent).not.toContain(en.credentialMissing)
   })
@@ -2083,7 +2096,7 @@ describe('ProvidersSection', () => {
     const row = screen.getByRole('button', { name: openaiCopy(en.editProvider) }).closest('li')!
     fireEvent.click(within(row).getByRole('button', { name: openaiCopy(en.editProvider) }))
     expect(within(row).getByRole('button', { name: en.keyReplace })).toBeTruthy()
-    expect(within(row).getAllByText('openai')).toHaveLength(1)
+    expect(within(row).getAllByText('OpenAI')).toHaveLength(1)
     expect(within(row).queryByRole('button', { name: openaiCopy(en.editProvider) })).toBeNull()
     expect(within(row).getByRole('button', { name: openaiCopy(en.removeProvider) })).toBeTruthy()
   })
@@ -3194,15 +3207,35 @@ it('renders the localized account row as signed in without an edit action', asyn
 })
 
 it('lists dormant providers under Popular providers and connects one through the catalog card', async () => {
-  await mountSection()
+  await mountSection({ extraProviders: [{ provider: 'openrouter', displayName: 'openrouter' }] })
   expect(screen.getByRole('heading', { name: en.connectedProviders })).toBeTruthy()
   expect(screen.getByRole('heading', { name: en.popularProviders })).toBeTruthy()
-  const connect = providerCopy(en.connectProvider, { provider: 'anthropic', displayName: 'anthropic' })
+  const connect = providerCopy(en.connectProvider, { provider: 'openrouter', displayName: 'OpenRouter' })
   fireEvent.click(screen.getByRole('button', { name: connect }))
   const provider = screen.getByRole('combobox', { name: en.provider })
-  expect((provider as HTMLSelectElement).value).toBe('anthropic')
+  expect((provider as HTMLSelectElement).value).toBe('openrouter')
   // The custom-provider entry stays available beside the per-provider Connect actions.
   expect(screen.queryByText(en.add)).toBeNull()
+})
+
+it('connects the built-in Ollama route without a credential', async () => {
+  await mountSection({ extraProviders: [{ provider: 'ollama', displayName: 'ollama', nativeAuth: { env: [], oauth: false, keyless: true } }] })
+  expect(screen.getByText(en['provider.description.ollama'])).toBeTruthy()
+  const connect = providerCopy(en.connectProvider, { provider: 'ollama', displayName: 'Ollama' })
+  fireEvent.click(screen.getByRole('button', { name: connect }))
+  const provider = screen.getByRole('combobox', { name: en.provider })
+  expect((provider as HTMLSelectElement).value).toBe('ollama')
+  expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+})
+
+it('opens account sign-in for every OAuth-capable provider and offers API-key fallback', async () => {
+  const { face } = await mountSection()
+  const connect = providerCopy(en.connectProvider, { provider: 'anthropic', displayName: 'Anthropic' })
+  fireEvent.click(screen.getByRole('button', { name: connect }))
+  await waitFor(() => { expect(face.credentials.signIn).toHaveBeenCalledWith('anthropic', 'oauth') })
+  fireEvent.click(screen.getByRole('button', { name: en['provider.signIn.useApiKey'] }))
+  const provider = screen.getByRole('combobox', { name: en.provider })
+  expect((provider as HTMLSelectElement).value).toBe('anthropic')
 })
 
 it('reveals the remaining dormant providers through Show more providers', async () => {
@@ -3230,4 +3263,61 @@ it.each([es, fr, de, ru, pt])('keeps capacity examples in translated validation 
       expect(parseCapacity(token!)).toBeGreaterThan(0)
     }
   }
+})
+
+it('connects GPT Agent through the Codex account flow instead of asking for an OpenAI API key', async () => {
+  const { face, view } = await mountSection({ extraProviders: [{ provider: 'openai-codex', displayName: 'GPT Agent', nativeAuth: { env: [], oauth: true } }] })
+  fireEvent.click(screen.getByRole('button', { name: 'Connect GPT Agent (openai-codex)' }))
+  await waitFor(() => { expect(face.credentials.signIn).toHaveBeenCalledWith('openai-codex', 'oauth') })
+  expect(await screen.findByText('Sign in to your plan')).toBeTruthy()
+  expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+  view.unmount()
+  expect(face.credentials.signInCancel).toHaveBeenCalledWith('fixture-sign-in')
+})
+
+it('offers no API-key fallback for an account-only route', async () => {
+  await mountSection({ extraProviders: [{ provider: 'openai-codex', displayName: 'GPT Agent', nativeAuth: { env: [], oauth: true } }] })
+  fireEvent.click(screen.getByRole('button', { name: 'Connect GPT Agent (openai-codex)' }))
+  await screen.findByText('Sign in to your plan')
+  expect(screen.queryByRole('button', { name: en['provider.signIn.useApiKey'] })).toBeNull()
+})
+
+it('closes the account dialog without connecting', async () => {
+  await mountSection()
+  fireEvent.click(screen.getByRole('button', { name: providerCopy(en.connectProvider, { provider: 'anthropic', displayName: 'Anthropic' }) }))
+  await screen.findByText('Sign in to your plan')
+  fireEvent.click(screen.getByRole('button', { name: en.cancel }))
+  await waitFor(() => { expect(screen.queryByText(en['provider.signIn.title'])).toBeNull() })
+})
+
+it('closes the dialog and refreshes the directory after the account authorizes', async () => {
+  const { face, controller } = await mountSection()
+  face.credentials.signIn.mockResolvedValueOnce(remoteOk({
+    id: 'fixture-attempt' as ProviderSignInId, status: 'authorized',
+  }))
+  const load = vi.spyOn(controller, 'load')
+  fireEvent.click(screen.getByRole('button', { name: providerCopy(en.connectProvider, { provider: 'anthropic', displayName: 'Anthropic' }) }))
+  await waitFor(() => { expect(load).toHaveBeenCalled() })
+  expect(screen.queryByText(en['provider.signIn.title'])).toBeNull()
+})
+
+it('binds every account sign-in step to its Remote and surfaces a refusal', async () => {
+  const { face } = scriptedFace()
+  const operations = operationsWith(face).providerSignIn!
+  const view: ProviderSignInView = { id: 'fixture-attempt' as ProviderSignInId, status: 'pending' }
+  face.credentials.signIn.mockResolvedValueOnce(remoteOk(view))
+  expect(await operations.begin('anthropic')).toEqual(view)
+  face.credentials.signInStatus.mockResolvedValueOnce(remoteOk(view))
+  expect(await operations.read(view.id)).toEqual(view)
+  await operations.answer(view.id, 'fixture-question' as ProviderSignInPromptId, 'synthetic')
+  expect(face.credentials.signInAnswer).toHaveBeenCalledWith(view.id, 'fixture-question', 'synthetic')
+  await operations.cancel(view.id)
+  expect(face.credentials.signInCancel).toHaveBeenCalledWith(view.id)
+  face.credentials.signIn.mockResolvedValueOnce(remoteFail('account refused'))
+  await expect(operations.begin('anthropic')).rejects.toThrow('account refused')
+  face.credentials.signInStatus.mockResolvedValueOnce(remoteFail('status refused'))
+  await expect(operations.read(view.id)).rejects.toThrow('status refused')
+  face.credentials.signInAnswer.mockResolvedValueOnce(remoteFail('answer refused'))
+  await expect(operations.answer(view.id, 'fixture-question' as ProviderSignInPromptId, 'synthetic'))
+    .rejects.toThrow('answer refused')
 })

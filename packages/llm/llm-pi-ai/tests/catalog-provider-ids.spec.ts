@@ -20,7 +20,7 @@ import { catalogModels, catalogProvider, catalogProviderIds } from '../src/catal
 
 describe('catalog provider ids', () => {
   it('drops a provider that lists only non-chat models and keeps one that lists none', () => {
-    expect(catalogProviderIds()).toEqual(['chat-provider', 'uncataloged-provider'])
+    expect(catalogProviderIds()).toEqual(['chat-provider', 'uncataloged-provider', 'ollama'])
   })
 
   it('answers no catalog provider or models for the provider it drops', () => {
@@ -28,5 +28,13 @@ describe('catalog provider ids', () => {
     expect(catalogModels('classifier-provider').size).toBe(0)
     expect(catalogProvider('uncataloged-provider')).toEqual({ id: 'uncataloged-provider' })
     expect([...catalogModels('chat-provider').keys()]).toEqual(['chat-model'])
+    expect(catalogProvider('ollama')).toMatchObject({ id: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434/v1' })
+    const ollama = catalogProvider('ollama')!
+    expect(ollama.getModels()).toEqual([])
+    // The adapter streams this route through the protocol table; these pi-ai
+    // members exist only because the Provider interface requires a body.
+    expect(() => ollama.stream(undefined!, undefined!)).toThrow(/streams through the OpenAI-compatible protocol/)
+    expect(() => ollama.streamSimple(undefined!, undefined!)).toThrow(/streams through the OpenAI-compatible protocol/)
+    expect(catalogModels('ollama').size).toBe(0)
   })
 })

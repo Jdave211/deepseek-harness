@@ -41,7 +41,7 @@ import { FoldSection } from './FoldSection.tsx'
 import { ModelListEditor } from './ModelListEditor.tsx'
 import { validateReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import type { ReasoningEffortsFailure } from './ModelReasoningEfforts.tsx'
-import { deriveKeyRef, protocolChoices, reasoningLevelChoices } from './store.ts'
+import { deriveKeyRef, OLLAMA_PROVIDER_ID, protocolChoices, reasoningLevelChoices } from './store.ts'
 import { useInvalidFocus } from './useInvalidFocus.ts'
 import { protocolLabel } from './protocol-label.ts'
 import { protocolNeedsKey, protocolReasoningLevels } from './protocol-rules.ts'
@@ -442,7 +442,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     </Tooltip>
   )
   // A provider with no native key authentication has no key for this field to store.
-  const keylessNativeAuth = nativeAuth?.env.length === 0 && nativeAuth.oauth
+  const keylessNativeAuth = nativeAuth?.keyless === true || (nativeAuth?.env.length === 0 && nativeAuth.oauth)
   const keyPlaceholder = keyHint === undefined || props.credentialRequired === true
     ? t('keyPlaceholder')
     : t('keyPlaceholderFallback').replace('{hint}', () => keyHint)
@@ -574,7 +574,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                 : (
                   <ModelListEditor
                     {...catalogProps}
-                    catalogProvider={props.declared === true ? undefined : props.provider}
+                    catalogProvider={props.declared === true || props.provider === OLLAMA_PROVIDER_ID ? undefined : props.provider}
                     reasoningLevels={reasoning.levels}
                     reasoningLevelsOnly={reasoning.levelsOnly}
                     defaultInput={Array.isArray(defaultInput) ? defaultInput : undefined}

@@ -54,8 +54,8 @@ describe('ModelsSection theme styles', () => {
 
   it('uses the shared settings card material around the nested editor', () => {
     expect(block('.editor')).toContain('background: var(--dsw-alias-bg-module-platform)')
-    expect(block('.rowCard')).toContain('border: 0.5px solid var(--dsw-alias-settings-card-stroke)')
-    expect(block('.rowCard')).toContain('background: var(--dsw-alias-settings-card-fill)')
+    expect(block('.rows')).toContain('border: 0.5px solid var(--dsw-alias-settings-card-stroke)')
+    expect(block('.rows')).toContain('background: var(--dsw-alias-settings-card-fill)')
   })
 
   it('gives every dropdown the shared chevron instead of the OS arrow', () => {

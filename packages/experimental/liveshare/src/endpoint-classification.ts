@@ -127,6 +127,10 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'sessionStatus/follow': 'owner-only', // owner reading reminders
   'sessionStatus/mark': 'owner-only', // owner reading reminders
   'credentials/describe': 'owner-only', // owner credentials; secrets never reach a reader
+  'credentials/signIn': 'owner-only', // account authorization belongs to the owner
+  'credentials/signInAnswer': 'owner-only', // account authorization belongs to the owner
+  'credentials/signInCancel': 'owner-only', // account authorization belongs to the owner
+  'credentials/signInStatus': 'owner-only', // account authorization belongs to the owner
   'credentials/set': 'owner-only', // owner credentials; secrets never reach a reader
   'credentials/unset': 'owner-only', // owner credentials; secrets never reach a reader
   'settings/describe': 'owner-only', // owner settings
@@ -189,6 +193,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'connectorAccounts/start': 'owner-only', // owner connector accounts on the Plugins page
   'connectorAccounts/watch': 'owner-only', // owner connector accounts on the Plugins page
   'connectors/removeServer': 'owner-only', // owner custom MCP servers in the Connectors tab
+  'integrationSignIn/run': 'owner-only', // owner account authorization through local connector helpers
   'connectors/saveServer': 'owner-only', // owner custom MCP servers in the Connectors tab
   'connectors/setServerEnabled': 'owner-only', // owner custom MCP servers in the Connectors tab
   'connectors/watchServers': 'owner-only', // owner custom MCP servers in the Connectors tab

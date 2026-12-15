@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { CredentialInfo } from '@deepseek-ai/dsh-credentials/types'
+import { credentialKey } from '@deepseek-ai/dsh-credentials'
+import AuthorizationService from '@deepseek-ai/dsh-authorization'
 import { remoteErrorOf, remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import CredentialsController from '../src/credentials.ts'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
@@ -48,6 +50,10 @@ describe('the credentials Remote namespace a configuration surface calls', () =>
       { method: 'describe', invocation: { kind: 'direct' } },
       { method: 'set', invocation: { kind: 'direct' } },
       { method: 'unset', invocation: { kind: 'direct' } },
+      { method: 'signIn', invocation: { kind: 'direct' } },
+      { method: 'signInStatus', invocation: { kind: 'direct' } },
+      { method: 'signInAnswer', invocation: { kind: 'direct' } },
+      { method: 'signInCancel', invocation: { kind: 'direct' } },
     ])
   })
 
@@ -135,5 +141,29 @@ describe('the credentials Remote namespace a configuration surface calls', () =>
     const controller = await boot({}, LiteralRejectingCredentials)
     const failure = await controller.set('DEEPSEEK_API_KEY', 'sk-live').catch((error: unknown) => error)
     expect(remoteErrorOf(failure)?.message).toBe('the store refused')
+  })
+
+  it('drives one account sign-in attempt through the credentials namespace', async () => {
+    const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    await ctx.plugin(MemoryCredentials)
+    await ctx.plugin(AuthorizationService)
+    await ctx.plugin(CredentialsController)
+    const key = credentialKey('llm-pi-ai', 'anthropic')
+    ctx.effect(() => ctx.authorization.registerFlow({ key, label: 'Claude', methods: [{ id: 'oauth', label: 'Claude plan' }],
+      async run(session) {
+        const code = await session.prompt({ kind: 'text', message: 'Code' })
+        await ctx.credentials.modifyRecord(key, () => Promise.resolve({ kind: 'grant', payload: { token: code } }))
+      },
+    }))
+    const controller = ctx.credentialsController
+    const started = controller.signIn('anthropic', 'oauth')
+    await vi.waitFor(() => { expect(controller.signInStatus(started.id).prompt).toBeDefined() })
+    const prompt = controller.signInStatus(started.id).prompt!
+    expect(() => { controller.signInAnswer(started.id, 'stale-question' as typeof prompt.id, 'synthetic') }).toThrow('no longer pending')
+    controller.signInAnswer(started.id, prompt.id, 'SYNTHETIC')
+    await vi.waitFor(() => { expect(controller.signInStatus(started.id).status).toBe('authorized') })
+    controller.signInCancel(started.id)
+    expect(() => controller.signInStatus(started.id)).toThrow('expired')
   })
 })
