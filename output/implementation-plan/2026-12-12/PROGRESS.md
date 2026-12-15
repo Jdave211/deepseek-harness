@@ -272,54 +272,16 @@ Not verified: a rendered context drawer, practice/rubric persistence, and episod
 - `interview_search` returns bounded episodes beside facts; `interview_import` imports resume and correspondence snapshots by source identity and version.
 - `InterviewStore` exposes the active preparation and import views through an Interview Remote; the Interviewing Session panel renders a context drawer with kind, title, summary, freshness and scope status.
 - Suppression blocks future outreach only: drafts and failed sends stay hidden, while previously sent correspondence remains searchable and importable after a contact opts out. Unbound resumes and correspondence count as general, matching fact selection, so they stay visible inside a role or employer preparation.
-- `snapshots/session/employment-interview/` records the Interviewing composition over the OpenAI route and replays keylessly, pinning all six Interview tool schemas plus the `InterviewCapabilityDenied` denial text.
+- `snapshots/session/employment-interview/` records the Interviewing composition over the OpenAI route and replays keylessly, pinning all seven Interview tool schemas (including `interview_analyze`) plus the `InterviewCapabilityDenied` denial text.
 - Checks: `practice.spec.ts` covers resume/correspondence selection, import, reply staleness, refresh, drawer projection, suppression history, unbound records, an invalid draft import and out-of-scope refusal; `context.client.spec.tsx` covers drawer rendering, loading/empty/failure states and controller refresh failures. The new `employment-interview` snapshot scenario replays keylessly at committed HEAD.
 
-
-## Verification run for this slice
-
-```sh
-corepack pnpm exec vitest run \
-  packages/storage/storage-domain/tests \
-  packages/storage/storage-json/tests \
-  packages/storage/storage-sqlite/tests \
-  packages/experimental/employment-actions/tests \
-  packages/experimental/employment-apply/tests/apply-core.spec.ts \
-  packages/experimental/employment-apply/tests/postings.spec.ts \
-  packages/experimental/employment-apply/tests/tools.spec.ts \
-  packages/experimental/employment-apply/tests/account-draft.spec.ts \
-  packages/experimental/employment-apply/tests/submission.spec.ts \
-  packages/experimental/employment-resume/tests/worker.spec.ts \
-  packages/experimental/employment-resume/tests/tool.spec.ts \
-  packages/experimental/employment-outbound/tests \
-  packages/experimental/employment-apply-protected/tests/guard.spec.ts \
-  packages/experimental/employment-automation/tests/runner.spec.ts \
-  packages/experimental/employment-memory/tests/memory.spec.ts \
-  packages/experimental/employment-memory/tests/tools.spec.ts \
-  packages/experimental/employment-interview/tests/practice.spec.ts \
-  packages/experimental/employment-interview/tests/context.client.spec.tsx \
-  packages/experimental/employment-policy/tests/policy.spec.ts \
-  packages/bundle/employment/tests/composition.spec.ts \
-  packages/bundle/employment/tests/preset-composition.spec.ts \
-  packages/bundle/employment/tests/application-boot.spec.ts \
-  apps/desktop/tests/employment-vault.spec.ts \
-  apps/desktop/tests/employment-apply-browser.spec.ts \
-  apps/desktop/tests/employment-action-recovery.spec.ts \
-  apps/desktop/tests/employment-phase2-gate.spec.ts
-```
-
-Snapshot replays: `corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-memory`, `-t employment-apply`, `-t employment-outbound` and `-t employment-interview` (pinned scenarios with `session.v4.jsonl`, `system-prompt.expected.md` and `tool-schemas.expected.json`).
-
-Result: 30 files, 285 tests passed across the storage, action, Main broker and Employment suites, including the real resume worker and the accessibility browser flow. On Node 24.22.3 (the declared range), the repository host aggregate (`tsc -b tsconfig.host.json`), `build:artifacts` and `build:check`, `verify-cordis-catalog`, `verify-doc-graphs`, `verify-tsconfig-paths`, `verify-concrete-terms`, `verify-package-readme-limitations`, `test:docs`, package translation pairing and targeted `oxlint` pass. `verify-config-catalog` now includes the Outbound Config section and is stale only for the concurrent uncommitted Interview/resume Config; those regenerated rows were left unstaged. The keyless `employment-apply`, `employment-outbound` and `employment-interview` replays pass at committed HEAD; in the concurrent dirty tree the added Interview analysis tool changes the Interviewing schema and concurrent document tools change the memory schema. `pnpm run constraints` now includes the Outbound allowlist entry and still rejects only the concurrent uncommitted `packages/client/ui-settings-models` and `employment-resume` package manifests; those files are outside this slice. A reviewer run used Node 24.14.0, outside the declared `^24.22.3 || >=26.13.1` range; the recorded pass above is on 24.22.3, and release verification should rerun on a declared version.
-
-Not verified: a booted desktop application, a real scheduled run, a live portal, a connected account, an external send, or any paid provider.
 
 ## Phase 6.1 — integration scaffolding landed
 
 Landed in six reviewable slices: connectors and LinkedIn sign-in, provider sign-in and Ollama, document/productivity tools and resume import, Interview media analysis, settings workspace/browser controls/home preset, and catalogs/integration gates.
 
 - Provider sign-in is generic for installed OAuth routes, the models UI uses one Connect flow with an API-key fallback, and the built-in keyless `ollama` route discovers local models from `/api/tags`.
-- Apply and Outbound admit the document, spreadsheet, presentation, report and OCR tools; the memory fixture pins their schemas. Interviewing pins `interview_analyze` beside the six practice tools.
+- Apply and Outbound admit the document, spreadsheet, presentation, report and OCR tools; the memory fixture pins their schemas. The Apply fixture also pins `resume_import`, `resume_inspect`, `resume_tailor`, `resume_verify` and `resume_preview` beside the document tools. Interviewing pins `interview_analyze` beside the six practice tools.
 - The connector catalogue, LinkedIn/Unipile authorization fixture, settings workspace, browser password import/login fill/interruption classification and interview room UI are committed.
 - The notices gate records the narrowly scoped MuPDF AGPL use in the private document editing worker; package manifests publish their third-party notices.
 - The former compiler outputs under `employment-actions/src`, the stale catalogs and the unclassified `integrationSignIn` endpoint are gone.
@@ -339,7 +301,7 @@ corepack pnpm exec vitest run --config vitest.web.config.ts \
   apps/web/tests/interview-meet.e2e.ts apps/web/tests/linkedin-connection.e2e.ts
 ```
 
-Result: typecheck includes Host Typert, host and client compilers and both aggregate checks; `build` reports all 10 gates passing and records 454 client artifacts; `doc-sync` reports 43 of 43 gates passing; `constraints` and the client UI i18n gate pass; all four keyless preset replays pass; the new Web scenarios pass. The focused Employment suite passed 1541 of 1542 tests in one concurrent-order run, and the single affected Apply file passed 45 of 45 when rerun alone; no product behavior is waiting on that ordering.
+Result: typecheck includes Host Typert, host and client compilers and both aggregate checks; `build` reports all 10 gates passing and records 454 client artifacts; `doc-sync` reports 43 of 43 gates passing; `constraints` and the client UI i18n gate pass; all four keyless preset replays pass; the new Web scenarios pass. The full keyless snapshot suite passes 327 tests with 2 skipped. One concurrent Employment run had one failure in the Apply package that did not reproduce in repeated isolated or parallel runs (45 of 45 passed); if it recurs, capture the failing test name and assertion and treat the repeat as a blocker.
 
 Not verified: a booted desktop application, a live portal, a connected account, an external send, a real scheduled run or any paid provider.
 

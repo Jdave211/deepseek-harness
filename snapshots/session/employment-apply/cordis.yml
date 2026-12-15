@@ -46,6 +46,12 @@
     - id: employment-apply-tools
       name: '@deepseek-ai/dsh-employment-apply'
 
+    - id: employment-document-tools
+      name: '@deepseek-ai/dsh-employment-resume/documents'
+
+    - id: employment-resume-tools
+      name: '@deepseek-ai/dsh-employment-resume'
+
     - id: employment-policy
       name: '@deepseek-ai/dsh-employment-policy'
       config:
