@@ -85,10 +85,14 @@ export interface DesktopBookmarkSource {
   readonly id: string
   /** Installed browser's display name, such as `Dia` or `Safari`. */
   readonly browser: string
+  /** Native application icon from the installed bundle; no remote image request. */
+  readonly icon?: string
   /** The browser profile's own display name, when the browser names one. */
   readonly profile?: string
   /** Readable HTTP(S) bookmarks in this profile's bookmark file. */
   readonly count: number
+  /** Whether the profile has a Chromium login database; unlocking happens only on import. */
+  readonly passwords?: boolean
   /** Why the bookmark file could not be read, when it exists but access was denied or failed. */
   readonly unavailable?: 'permission' | 'read'
 }
@@ -125,4 +129,16 @@ export interface DesktopBookmarkImportBridge {
   importSource(source: string): Promise<DesktopBookmarkImportResult>
   /** @returns every bookmark employment imported, newest source first. */
   imported(): Promise<readonly DesktopImportedBookmark[]>
+  /** @param source - main-issued browser profile id. @returns password import counts; never secret values. */
+  importPasswords?(source: string): Promise<DesktopPasswordImportResult>
+  /** @returns counts after a native CSV file selection, or undefined when cancelled. */
+  importPasswordFile?(): Promise<DesktopPasswordImportResult | undefined>
+}
+
+/** Password import metadata; decrypted values never leave Electron Main. */
+export interface DesktopPasswordImportResult {
+  /** Newly encrypted logins. */
+  readonly added: number
+  /** Existing or unsupported login entries left unchanged. */
+  readonly skipped: number
 }

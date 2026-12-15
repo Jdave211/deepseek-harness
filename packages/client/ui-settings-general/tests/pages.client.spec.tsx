@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -73,17 +73,7 @@ describe('Browser page', () => {
   function mount(options: {
     readonly imported?: readonly { title: string; url: string; browser: string }[]
     readonly available?: boolean
-    readonly bookmarks?: {
-      sources(): Promise<readonly {
-        id: string
-        browser: string
-        profile?: string
-        count: number
-        unavailable?: 'permission' | 'read'
-      }[]>
-      importSource(source: string): Promise<{ source: string; added: number; skipped: number; total: number }>
-      imported(): Promise<readonly { title: string; url: string; browser: string }[]>
-    }
+    readonly bookmarks?: import('../src/types.ts').DesktopBookmarkImportBridge
   } = {}) {
     const link = createSnapshotStore<'sidebar' | 'new-tab'>('sidebar')
     const available = createSnapshotStore(options.available ?? true)
@@ -134,6 +124,24 @@ describe('Browser page', () => {
     expect(importSource).toHaveBeenCalledExactlyOnceWith('dia:Default')
     expect(await screen.findByText(/Imported from Dia Personal: 2/u)).toBeTruthy()
     expect(await screen.findByText('Imported bookmarks: 1')).toBeTruthy()
+  })
+
+  it('retains native browser logos and imports passwords from the selected profile or CSV chooser', async () => {
+    const importPasswords = vi.fn(async () => ({ added: 2, skipped: 1 }))
+    const importPasswordFile = vi.fn(async () => undefined)
+    mount({ bookmarks: {
+      sources: async () => [{ ...dia, count: 0, passwords: true, icon: 'data:image/png;base64,fixture' }],
+      importSource: async source => ({ source, added: 0, skipped: 0, total: 0 }),
+      imported: async () => [], importPasswords, importPasswordFile,
+    } })
+    await screen.findByText('Personal')
+    expect(document.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,fixture')
+    fireEvent.click(screen.getByRole('button', { name: en['browser.passwords.action'] }))
+    await waitFor(() => { expect(importPasswords).toHaveBeenCalledWith('dia:Default') })
+    expect(await screen.findByText('Imported 2 passwords · 1 existing or unsupported entries skipped')).toBeTruthy()
+    const csv = screen.getByText(en['browser.passwords.csv']).closest('div')!.parentElement!
+    fireEvent.click(within(csv).getByRole('button', { name: en['browser.import.action'] }))
+    await waitFor(() => { expect(importPasswordFile).toHaveBeenCalledOnce() })
   })
 
   it('states when a browser file needs Full Disk Access', async () => {

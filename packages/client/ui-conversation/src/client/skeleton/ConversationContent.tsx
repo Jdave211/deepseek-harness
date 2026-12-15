@@ -6,6 +6,9 @@ import type { ConversationContentProps, ConversationViewsProps, InputZone } from
 import { HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
 import css from './ConversationRoot.module.css'
 
+/** Absent default selection for compositions without a home preset provider. */
+const useNoHomePreset: NonNullable<ConversationContentProps['useHomePreset']> = selector => selector(undefined)
+
 function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
   return renderSlot('conversation.session', {})
 }
@@ -27,6 +30,7 @@ export function ConversationContent(props: ConversationContentProps) {
   } = props
   const session = useSession(snapshot => snapshot)
   const preset = useProjection('agentPreset')
+  const homePreset = (props.useHomePreset ?? useNoHomePreset)(value => value)
   const Views = useFactorySlot('views', ConversationSessionView)
   const WidthControls = useFactorySlot('widthControls', NoConversationWidthControls)
   const [body, setBody] = useState<HTMLDivElement | null>(null)
@@ -192,7 +196,7 @@ export function ConversationContent(props: ConversationContentProps) {
   // deployment-owned chain entry may swap them for its own surface without
   // touching the resident composer below.
   const heroHome = hero
-    ? renderSlotChain('conversation.hero.home', { preset: preset ?? undefined }, {
+    ? renderSlotChain('conversation.hero.home', { preset: (sessionId === undefined ? homePreset : preset) ?? undefined }, {
       fallback: (
         <>
           <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} />

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import type { SyntheticEvent, ReactNode } from 'react'
 import {
   Button,
+  IconShieldOutlineRegular,
   IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular,
   IconLinkOutlineRegular,
@@ -76,8 +77,10 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const initialUrl = useRef(tab.navigation.params?.url)
   const viewportId = useId()
   const [mountEpoch, setMountEpoch] = useState(0)
+  const [loginStatus, setLoginStatus] = useState<'idle' | 'busy' | 'filled' | 'empty' | 'failed'>('idle')
   const state = useBrowserState(tab.id)
   const frame = state?.frame ?? EMPTY_FRAME
+  useEffect(() => { setLoginStatus('idle') }, [frame.target?.url])
   const restoreTarget = state === undefined ? currentBrowserTarget(initial.current) : state.restoreTarget
   const target = frame.target ?? restoreTarget
   const [draft, setDraft] = useBrowserDraft(target?.url ?? initialUrl.current, state?.addressRevision ?? 0)
@@ -125,6 +128,13 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
         <button type="button" className={css.tool} aria-label={t('external')} title={t('external')} disabled={externalUrl === undefined}
           onClick={externalUrl === undefined ? undefined : () => { window.open(externalUrl, '_blank', 'noopener,noreferrer') }}
         ><IconRightUpOutlineRegular size={14} /></button>
+        {frame.savedLoginAvailable === true && props.fillSavedLogin !== undefined && <button type="button" className={css.tool}
+          aria-label={t('login.fill')} title={t('login.fill')} disabled={frame.address !== 'observed' || frame.loading || loginStatus === 'busy'}
+          onClick={() => {
+            setLoginStatus('busy')
+            void props.fillSavedLogin?.(tab.id).then((result) => { setLoginStatus(result === 'cancelled' ? 'idle' : result) },
+              () => { setLoginStatus('failed') })
+          }}><IconShieldOutlineRegular size={14} /></button>}
         {sandboxed !== undefined && <button
           type="button"
           className={[css.tool, sandboxed ? '' : css.sandboxOff].join(' ')}
@@ -134,6 +144,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
           onClick={() => { setSandbox(tab.id, !sandboxed) }}
         ><SandboxPolicyIcon sandboxed={sandboxed} /></button>}
       </form>
+      {loginStatus !== 'idle' && <div className={css.failure} role="status">{t(`login.${loginStatus}`)}</div>}
       {sandboxed === false && <div className={css.sandboxWarning} role="status">{t('sandbox.warning')}</div>}
       {error !== undefined && <div className={css.failure} role="status">{error.code !== undefined && error.description !== undefined
         ? t('load.failed.detail', { code: String(error.code), description: error.description })

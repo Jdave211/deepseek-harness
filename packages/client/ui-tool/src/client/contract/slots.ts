@@ -14,10 +14,7 @@ import type { ToolFileInjected } from '../tool/file-menu.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
-    /**
-     * Key by wire name, including custom tools; a typo never renders. Unclaimed keys use the generic row.
-     * Use `key: '<tool name>'` to replace the view; phase data has `name` and lazy, possibly partial `args`.
-     */
+    /** Key by wire name; unclaimed keys use the generic row. Use `key: '<tool name>'` to replace it; phase data has lazy, partial args. */
     'tool.call.toolview': {
       kind: 'keyed'
       scope: 'session'

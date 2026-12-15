@@ -118,7 +118,7 @@ function layout(
 }
 
 /** A ribbon path with a soft horizontal neck. */
-function ribbon(link: FlowLink, nodeWidth: number): string {
+function ribbon(link: FlowLink, nodeWidth: number) {
   const x0 = link.source.x + nodeWidth
   const x1 = link.target.x
   const y0 = link.sourceY

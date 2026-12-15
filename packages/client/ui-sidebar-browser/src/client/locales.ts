@@ -1,5 +1,10 @@
 /** Locale-owned Browser tab copy. */
 export const zh = {
+  'login.fill': '已保存的登录信息',
+  'login.busy': '请选择登录信息…',
+  'login.filled': '已填充登录信息',
+  'login.empty': '此网站没有已保存的登录信息。请在设置 → 浏览器中导入密码。',
+  'login.failed': '无法填充。请使用只有一个可见密码字段的登录表单。',
   'type.label': '浏览器',
   'guide.title': '浏览器',
   'guide.description': '浏览网页',
@@ -34,6 +39,11 @@ export type SidebarBrowserKey = keyof typeof zh
 
 /** English dictionary with the same keys. */
 export const en = {
+  'login.fill': 'Saved login',
+  'login.busy': 'Choose a saved login…',
+  'login.filled': 'Login filled',
+  'login.empty': 'No saved login for this site. Import passwords in Settings → Browser.',
+  'login.failed': 'Could not fill this page. Use a login form with one visible password field.',
   'type.label': 'Browser',
   'guide.title': 'Browser',
   'guide.description': 'Browse web pages',
@@ -72,6 +82,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  'login.fill': '保存済みログイン',
+  'login.busy': 'ログインを選択…',
+  'login.filled': 'ログインを入力しました',
+  'login.empty': 'このサイトの保存済みログインはありません。設定 → ブラウザーで読み込んでください。',
+  'login.failed': '入力できません。表示中のパスワード欄が1つのログインフォームを使用してください。',
   'type.label': 'ブラウザ',
   'guide.title': 'ブラウザ',
   'guide.description': 'Webページを閲覧',
@@ -103,6 +118,11 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  'login.fill': 'Acceso guardado',
+  'login.busy': 'Elige un acceso guardado…',
+  'login.filled': 'Acceso rellenado',
+  'login.empty': 'No hay acceso guardado para este sitio. Importa contraseñas en Ajustes → Navegador.',
+  'login.failed': 'No se pudo rellenar. Usa un formulario con un solo campo de contraseña visible.',
   'type.label': 'Navegador',
   'guide.title': 'Navegador',
   'guide.description': 'Navegar por páginas web',
@@ -134,6 +154,11 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  'login.fill': 'Identifiant enregistré',
+  'login.busy': 'Choisissez un identifiant…',
+  'login.filled': 'Identifiant renseigné',
+  'login.empty': 'Aucun identifiant pour ce site. Importez les mots de passe dans Paramètres → Navigateur.',
+  'login.failed': 'Remplissage impossible. Utilisez un formulaire avec un seul champ de mot de passe visible.',
   'type.label': 'Navigateur',
   'guide.title': 'Navigateur',
   'guide.description': 'Parcourir les pages Web',
@@ -165,6 +190,11 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  'login.fill': 'Gespeicherte Anmeldung',
+  'login.busy': 'Anmeldung auswählen…',
+  'login.filled': 'Anmeldung ausgefüllt',
+  'login.empty': 'Keine Anmeldung für diese Website. Passwörter unter Einstellungen → Browser importieren.',
+  'login.failed': 'Ausfüllen fehlgeschlagen. Ein Formular mit einem sichtbaren Passwortfeld verwenden.',
   'type.label': 'Browser',
   'guide.title': 'Browser',
   'guide.description': 'Durchsuchen Sie Webseiten',
@@ -196,6 +226,11 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  'login.fill': 'Сохранённый вход',
+  'login.busy': 'Выберите сохранённый вход…',
+  'login.filled': 'Данные входа заполнены',
+  'login.empty': 'Для сайта нет сохранённых данных. Импортируйте пароли в Настройки → Браузер.',
+  'login.failed': 'Не удалось заполнить. Используйте форму с одним видимым полем пароля.',
   'type.label': 'Браузер',
   'guide.title': 'Браузер',
   'guide.description': 'Просмотр веб-страниц',
@@ -227,6 +262,11 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  'login.fill': 'Login salvo',
+  'login.busy': 'Escolha um login salvo…',
+  'login.filled': 'Login preenchido',
+  'login.empty': 'Nenhum login para este site. Importe senhas em Configurações → Navegador.',
+  'login.failed': 'Não foi possível preencher. Use um formulário com um único campo de senha visível.',
   'type.label': 'Navegador',
   'guide.title': 'Navegador',
   'guide.description': 'Navegar em páginas da web',

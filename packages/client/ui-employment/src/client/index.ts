@@ -26,7 +26,10 @@ export const inject = ['slots', 'locale', 'layout']
  * service; a composition without it keeps the page hidden.
  */
 export interface ApplyPipelineSource {
-  /** @returns every stored application record, newest first. */
+  /**
+   * List every stored application record.
+   * @returns every stored application record, newest first.
+   */
   list(): Promise<readonly ApplyApplication[]>
 }
 

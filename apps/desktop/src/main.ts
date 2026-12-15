@@ -1,5 +1,5 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
-
+import { readBrowserPasswords, readPasswordCsv } from './browser-password-import.ts'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -500,7 +500,7 @@ async function main(): Promise<void> {
   let hostUrl: string | undefined
   let hostCookie: string | undefined
   const browserGuests = new DesktopBrowserGuests(() => hostUrl, process.env.DSH_DESKTOP_ACCOUNT_ONBOARDING === '0')
-  const bookmarkStore = new DesktopBookmarkStore(app.getPath('userData'))
+  const bookmarkStore = new DesktopBookmarkStore(app.getPath('userData'), async path => (await app.getFileIcon(path, { size: 'small' })).toDataURL())
   const employmentApply = new DesktopEmploymentApply({
     guests: () => {
       if (mainWindow === undefined || mainWindow.isDestroyed()) throw new Error('Apply workspace is unavailable')
@@ -840,7 +840,6 @@ async function main(): Promise<void> {
     // A confirmation on a hidden window would go unseen, so it waits for the next show; the mandatory
     // flow keeps its own taskbar and Dock attention instead.
     if (!isMandatory()) await windowShown()
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A quit can begin while the show is awaited.
     if (quitting) return state
     return updates.install(version, revision)
   }
@@ -921,6 +920,38 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.browserBookmarks, (event) => {
     assertProductSender(event)
     return bookmarkStore.imported()
+  })
+
+  ipcMain.handle(DESKTOP_IPC.browserPasswordImport, async (event, source: unknown) => {
+    assertProductSender(event)
+    if (typeof source !== 'string') throw new Error('BROWSER_PASSWORD_SOURCE')
+    try { return employmentApply.importBrowserLogins(await readBrowserPasswords(await bookmarkStore.passwordSource(source))) }
+    catch (_importFailed) { throw new Error('BROWSER_PASSWORD_IMPORT_FAILED') }
+  })
+  ipcMain.handle(DESKTOP_IPC.browserPasswordFile, async (event) => {
+    assertProductSender(event)
+    const selection = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'CSV', extensions: ['csv'] }] })
+    if (selection.canceled || selection.filePaths[0] === undefined) return undefined
+    try { return employmentApply.importBrowserLogins(await readPasswordCsv(selection.filePaths[0])) }
+    catch (_importFailed) { throw new Error('BROWSER_PASSWORD_IMPORT_FAILED') }
+  })
+  ipcMain.handle(DESKTOP_IPC.browserLoginFill, async (event, lease: unknown) => {
+    assertProductSender(event)
+    if (typeof lease !== 'string') throw new Error('BROWSER_LOGIN_GUEST')
+    const entry = browserGuests.owned(event.sender).find(item => item.lease === lease)
+    if (entry === undefined || entry.guest.isDestroyed()) throw new Error('BROWSER_LOGIN_GUEST')
+    try {
+      const origin = new URL(entry.guest.getURL()).origin
+      const logins = employmentApply.browserLogins(origin)
+      if (logins.length === 0) return 'empty'
+      const chosen = await new Promise<string | undefined>((resolve) => {
+        const menu = Menu.buildFromTemplate(logins.map(login => ({ label: login.label, click: () => { resolve(login.id) } })))
+        menu.popup({ callback: () => { resolve(undefined) } })
+      })
+      if (chosen === undefined) return 'cancelled'
+      await employmentApply.fillBrowserLogin(entry.guest, chosen, origin)
+      return 'filled'
+    } catch (_fillFailed) { throw new Error('BROWSER_LOGIN_FILL_FAILED') }
   })
 
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {

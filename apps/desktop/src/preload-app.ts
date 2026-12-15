@@ -38,6 +38,8 @@ function createProductApi(): DshDesktopProductApi {
     },
     browser: createDesktopBrowserBridge(),
     bookmarks: {
+      importPasswords: source => ipcRenderer.invoke(DESKTOP_IPC.browserPasswordImport, source),
+      importPasswordFile: () => ipcRenderer.invoke(DESKTOP_IPC.browserPasswordFile),
       sources: () => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarkSources) as Promise<readonly DesktopBookmarkSource[]>,
       importSource: source => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarkImport, source) as Promise<DesktopBookmarkImportResult>,
       imported: () => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarks) as Promise<readonly DesktopImportedBookmark[]>,

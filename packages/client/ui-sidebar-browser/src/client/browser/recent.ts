@@ -83,7 +83,7 @@ export function canonicalVisitUrl(raw: string): string | undefined {
 /**
  * Record one committed navigation. A known URL keeps its place and gains the
  * final page title; a new URL joins the front of the list.
- * @param url - committed page URL.
+ * @param raw - committed page URL.
  * @param title - page title, or the host while the title is not known.
  */
 export function rememberVisit(raw: string, title: string): void {

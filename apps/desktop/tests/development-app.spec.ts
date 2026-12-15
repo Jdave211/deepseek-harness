@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
-import { developmentLauncher } from '../scripts/development-app.ts'
+import { developmentLauncher, developmentLaunchCommand } from '../scripts/development-app.ts'
 
 it.skipIf(process.platform === 'win32')('passes literal workspace paths and cold-start settings to Electron', () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-development-app-'))
@@ -21,4 +21,11 @@ it.skipIf(process.platform === 'win32')('passes literal workspace paths and cold
   const result = execFileSync('/bin/sh', [launcher, '--test-launch-argument'], { encoding: 'utf8' })
   expect(result.trimEnd().split('\n')).toEqual([home, '1', '0', primaryRuntime, '--inspect=127.0.0.1:9229',
     '--remote-debugging-port=9222', `--user-data-dir=${join(root, 'browser data')}`, root, '--test-launch-argument'])
+})
+
+it('launches source development directly with inherited folder access and literal paths', () => {
+  const bundle = "/tmp/Harness ' $(false).app"
+  expect(developmentLaunchCommand(`${bundle}/Contents/MacOS/HarnessDev`)).toEqual({
+    command: `${bundle}/Contents/MacOS/HarnessDev`, args: [],
+  })
 })

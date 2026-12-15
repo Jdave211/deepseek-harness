@@ -37,6 +37,8 @@ interface ChromiumBrowser {
   readonly bundles: readonly string[]
   /** Application Support path segments holding profiles and `Local State`. */
   readonly support: readonly string[]
+  /** macOS Keychain service protecting this browser's login database. */
+  readonly keychain?: string
 }
 
 /** A bookmark destination before it is attributed to its source. */
@@ -59,6 +61,8 @@ interface DetectedSource {
   readonly file: string
   /** Bookmark file format. */
   readonly format: 'chromium' | 'safari'
+  readonly loginFile?: string
+  readonly keychain?: string
   /** Readable HTTP(S) bookmarks in the file. */
   readonly count: number
   /** Why an existing file could not be read. */
@@ -89,15 +93,16 @@ interface SafariBookmarkNode {
 
 /** Chromium-family browsers readable from a standard bookmark file. */
 const CHROMIUM_BROWSERS: readonly ChromiumBrowser[] = [
-  { key: 'dia', name: 'Dia', bundles: ['Dia.app'], support: ['Dia', 'User Data'] },
-  { key: 'brave', name: 'Brave', bundles: ['Brave Browser.app'], support: ['BraveSoftware', 'Brave-Browser'] },
-  { key: 'chrome', name: 'Google Chrome', bundles: ['Google Chrome.app'], support: ['Google', 'Chrome'] },
-  { key: 'chrome-beta', name: 'Google Chrome Beta', bundles: ['Google Chrome Beta.app'], support: ['Google', 'Chrome Beta'] },
-  { key: 'chrome-canary', name: 'Google Chrome Canary', bundles: ['Google Chrome Canary.app'], support: ['Google', 'Chrome Canary'] },
-  { key: 'chromium', name: 'Chromium', bundles: ['Chromium.app'], support: ['Chromium'] },
-  { key: 'edge', name: 'Microsoft Edge', bundles: ['Microsoft Edge.app'], support: ['Microsoft Edge'] },
-  { key: 'vivaldi', name: 'Vivaldi', bundles: ['Vivaldi.app'], support: ['Vivaldi'] },
-  { key: 'opera', name: 'Opera', bundles: ['Opera.app'], support: ['com.operasoftware.Opera'] },
+  { keychain: 'Dia Safe Storage', key: 'dia', name: 'Dia', bundles: ['Dia.app'], support: ['Dia', 'User Data'] },
+  { keychain: 'Arc Safe Storage', key: 'arc', name: 'Arc', bundles: ['Arc.app'], support: ['Arc', 'User Data'] },
+  { keychain: 'Brave Safe Storage', key: 'brave', name: 'Brave', bundles: ['Brave Browser.app'], support: ['BraveSoftware', 'Brave-Browser'] },
+  { keychain: 'Chrome Safe Storage', key: 'chrome', name: 'Google Chrome', bundles: ['Google Chrome.app'], support: ['Google', 'Chrome'] },
+  { keychain: 'Chrome Safe Storage', key: 'chrome-beta', name: 'Google Chrome Beta', bundles: ['Google Chrome Beta.app'], support: ['Google', 'Chrome Beta'] },
+  { keychain: 'Chrome Safe Storage', key: 'chrome-canary', name: 'Google Chrome Canary', bundles: ['Google Chrome Canary.app'], support: ['Google', 'Chrome Canary'] },
+  { keychain: 'Chromium Safe Storage', key: 'chromium', name: 'Chromium', bundles: ['Chromium.app'], support: ['Chromium'] },
+  { keychain: 'Microsoft Edge Safe Storage', key: 'edge', name: 'Microsoft Edge', bundles: ['Microsoft Edge.app'], support: ['Microsoft Edge'] },
+  { keychain: 'Vivaldi Safe Storage', key: 'vivaldi', name: 'Vivaldi', bundles: ['Vivaldi.app'], support: ['Vivaldi'] },
+  { keychain: 'Opera Safe Storage', key: 'opera', name: 'Opera', bundles: ['Opera.app'], support: ['com.operasoftware.Opera'] },
 ]
 
 /**
@@ -150,7 +155,7 @@ async function chromiumProfiles(root: string): Promise<readonly { directory: str
     if (cache[directory] !== undefined || /^(Default|Profile \d+|Guest Profile)$/u.test(directory)
       || await exists(join(root, directory, 'Bookmarks'))) candidates.add(directory)
   }
-  return [...candidates].map((directory) => {
+  return [...candidates].filter(directory => directory !== '.' && directory !== '..' && !/[\\/]/u.test(directory)).map((directory) => {
     const name = cache[directory]?.name
     return {
       directory,
@@ -271,6 +276,8 @@ async function detectSources(): Promise<readonly DetectedSource[]> {
         ...profile.name === undefined ? {} : { profile: profile.name },
         file,
         format: 'chromium',
+        ...profile.directory !== '' && await exists(join(root, profile.directory, 'Login Data'))
+          ? { loginFile: join(root, profile.directory, 'Login Data'), keychain: browser.keychain } : {},
         count: 0,
       }
       sources.push({ ...source, ...await countSource(source) })
@@ -296,6 +303,7 @@ function publicSource(source: DetectedSource): DesktopBookmarkSource {
     browser: source.browser,
     ...source.profile === undefined ? {} : { profile: source.profile },
     count: source.count,
+    ...source.loginFile === undefined ? {} : { passwords: true },
     ...source.unavailable === undefined ? {} : { unavailable: source.unavailable },
   }
 }
@@ -305,13 +313,26 @@ export class DesktopBookmarkStore {
   private readonly directory: string
 
   /** @param userData - Electron userData root, which owns the employment directory. */
-  constructor(userData: string) {
+  constructor(userData: string, private readonly icon?: (path: string) => Promise<string>) {
     this.directory = join(userData, 'employment')
   }
 
   /** @returns readable bookmark sources for the settings page. */
   async sources(): Promise<readonly DesktopBookmarkSource[]> {
-    return (await detectSources()).map(publicSource)
+    return Promise.all((await detectSources()).map(async (source) => {
+      const view = publicSource(source)
+      if (this.icon === undefined) return view
+      const bundles = source.format === 'safari' ? ['Safari.app'] : CHROMIUM_BROWSERS.find(browser => source.id.split(':')[0] === browser.key)?.bundles ?? []
+      for (const directory of ['/Applications', '/System/Applications', join(homedir(), 'Applications')]) {
+        for (const bundle of bundles) {
+          const path = join(directory, bundle)
+          if (!await exists(path)) continue
+          try { return { ...view, icon: await this.icon(path) } }
+          catch (_iconUnavailable) { /* Missing artwork does not prevent data import. */ }
+        }
+      }
+      return view
+    }))
   }
 
   /**
@@ -331,6 +352,19 @@ export class DesktopBookmarkStore {
       ...detected.profile === undefined ? {} : { profile: detected.profile },
     }))
     return this.merge(detected.id, incoming)
+  }
+
+  /**
+   * Resolve an installed profile's password database without exposing paths to the renderer.
+   * @param id - source identity from detection.
+   * @returns private database and Keychain service, or rejects unsupported sources.
+   */
+  async passwordSource(id: string): Promise<{ file: string; keychain: string }> {
+    const source = (await detectSources()).find(candidate => candidate.id === id)
+    if (source?.loginFile === undefined || source.keychain === undefined) {
+      throw new HarnessError('No supported password database for this profile', 'BROWSER_PASSWORD_SOURCE')
+    }
+    return { file: source.loginFile, keychain: source.keychain }
   }
 
   /** @returns every bookmark this shell has imported. */

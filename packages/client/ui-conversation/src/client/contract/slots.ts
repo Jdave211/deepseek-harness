@@ -197,6 +197,10 @@ export type UseConversation = SnapshotSelectorHook<ConversationSnapshot>
 export type UseConversationViews = SnapshotSelectorHook<readonly ViewTab[]>
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface GlobalStandardProps {
+    /** Selected preset for a home that has no bound Session; optional without a selection provider. */
+    useHomePreset?: SnapshotSelectorHook<string | undefined>
+  }
   interface SlotFactoryMap {
     /** Parse one original text and render its business nodes through the owned keyed Slot. */
     'conversation.user.text': {
@@ -731,7 +735,7 @@ export interface HeroFrameOwnerProps {
 
 /** Blank-home state exposed to hero replacements. */
 export interface HeroHomeOwnerProps {
-  /** Agent preset recorded by the blank Session, or undefined before the Session carries one. */
+  /** Agent preset recorded by the blank Session, or the selected home preset before a Session exists. */
   readonly preset: string | undefined
 }
 

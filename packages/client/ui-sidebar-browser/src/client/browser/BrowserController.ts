@@ -118,6 +118,15 @@ export class BrowserController implements HostObservable<BrowserControllerState>
     this.command(() => { this.page.frame.loadUrl(parsed.target) })
   }
 
+  /**
+   * Fill the page's saved login from the browser vault.
+   * @returns native saved-login outcome, or unavailable for other carriers.
+   */
+  async fillSavedLogin(): Promise<'filled' | 'empty' | 'cancelled'> {
+    if (this.disposed || this.page.frame.fillSavedLogin === undefined) return 'empty'
+    return this.page.frame.fillSavedLogin()
+  }
+
   /** Delegate Back to the page's navigation provider. */
   goBack(): void { this.command(() => { this.page.frame.goBack() }) }
   /** Delegate Forward to the page's navigation provider. */
@@ -204,6 +213,8 @@ export interface BrowserInjected {
   goForward(tabId: TabId): void
   /** Restore a saved address or reload its page. @param tabId - owning tab. */
   reload(tabId: TabId): void
+  /** @param tabId - owning tab. @returns native login picker outcome. */
+  fillSavedLogin?(tabId: TabId): Promise<'filled' | 'empty' | 'cancelled'>
   /** @param tabId - owning tab. @param enabled - provider's optional sandbox control. */
   setSandbox(tabId: TabId, enabled: boolean): void
 }
@@ -265,6 +276,7 @@ export function createBrowserControllers(actions: BoundActions<BrowserStore>, cr
     restore: (id) => { controller(id)?.restore() },
     goBack: (id) => { controller(id)?.goBack() },
     goForward: (id) => { controller(id)?.goForward() },
+    fillSavedLogin: async id => controller(id)?.fillSavedLogin() ?? 'empty',
     reload: (id) => { controller(id)?.reload() },
     setSandbox: (id, enabled) => { controller(id)?.setSandbox(enabled) },
   }

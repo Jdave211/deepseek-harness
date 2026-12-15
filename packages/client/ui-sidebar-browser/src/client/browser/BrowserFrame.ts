@@ -17,6 +17,8 @@ export interface BrowserFrameState {
   readonly canGoForward: boolean
   readonly error: BrowserLoadError | undefined
   /** Undefined when this provider does not expose a sandbox control. */
+  /** Whether the native password picker is available for this carrier. */
+  readonly savedLoginAvailable?: boolean
   readonly sandboxEnabled: boolean | undefined
 }
 
@@ -29,6 +31,8 @@ export interface BrowserSandboxControl {
 /** Navigation owns page lifetime; mounting and hiding belong to BrowserPresentation. */
 export interface BrowserFrame extends HostObservable<BrowserFrameState> {
   readonly sandbox?: BrowserSandboxControl
+  /** @returns native saved-login selection outcome; unavailable in non-desktop carriers. */
+  fillSavedLogin?(): Promise<'filled' | 'empty' | 'cancelled'>
   /** @param target - validated HTTP(S) address; loading failures are published in state. */
   loadUrl(target: BrowserTarget): void
   /** Move backward when the provider reports an available entry. */

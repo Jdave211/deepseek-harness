@@ -20,13 +20,13 @@ type Props = PropsLocale<'employment.automation'> & InjectFace<AutomationInjecte
 
 /** One numeric limit rendered as a titled row with a number field on the right. */
 const LIMITS = [
-  { field: 'cadenceDays', title: 'automationCadence', hint: 'automationCadenceHint', min: 1, max: 30 },
-  { field: 'perRun', title: 'automationPerRun', hint: 'automationPerRunHint', min: 1, max: 10 },
-  { field: 'weeklyCap', title: 'automationWeeklyCap', hint: 'automationWeeklyCapHint', min: 1, max: 50 },
-  { field: 'captchaBudget', title: 'automationCaptchaBudget', hint: 'automationCaptchaBudgetHint', min: 0, max: 100 },
+  { field: 'cadenceDays', titleKey: 'automationCadence', hint: 'automationCadenceHint', min: 1, max: 30 },
+  { field: 'perRun', titleKey: 'automationPerRun', hint: 'automationPerRunHint', min: 1, max: 10 },
+  { field: 'weeklyCap', titleKey: 'automationWeeklyCap', hint: 'automationWeeklyCapHint', min: 1, max: 50 },
+  { field: 'captchaBudget', titleKey: 'automationCaptchaBudget', hint: 'automationCaptchaBudgetHint', min: 0, max: 100 },
 ] as const satisfies readonly {
   field: 'cadenceDays' | 'perRun' | 'weeklyCap' | 'captchaBudget'
-  title: AutomationLocaleKey
+  titleKey: AutomationLocaleKey
   hint: AutomationLocaleKey
   min: number
   max: number
@@ -137,13 +137,13 @@ export function AutomationSectionView({ settings, save, t, embedded = false }: A
         {LIMITS.map(limit => (
           <div key={limit.field} className={css.row}>
             <label className={css.rowText} htmlFor={`${id}-${limit.field}`}>
-              <span className={css.rowTitle}>{t(limit.title)}</span>
+              <span className={css.rowTitle}>{t(limit.titleKey)}</span>
               <span className={css.rowDescription}>{t(limit.hint)}</span>
             </label>
             <div className={css.rowControl}>
               <Input id={`${id}-${limit.field}`} className={css.number ?? ''} type="number" inputMode="numeric"
                 min={limit.min} max={limit.max} step={1} value={String(settings[limit.field])}
-                aria-label={t(limit.title)}
+                aria-label={t(limit.titleKey)}
                 onChange={changeNumber(limit.field, limit.min, limit.max)} />
             </div>
           </div>

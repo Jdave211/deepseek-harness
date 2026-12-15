@@ -2,6 +2,17 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'browser.passwords.action': '密码',
+  'browser.passwords.title': '已保存的密码',
+  'browser.passwords.csv': '导入密码 CSV',
+  'browser.passwords.help': '支持 Chrome、Safari / Apple 密码和 Firefox 导出。密码在本机加密保存。点击浏览器工具栏中的已保存登录信息即可填充。',
+  'browser.passwords.importing': '正在解锁并加密密码…',
+  'browser.passwords.result': '已导入 {count} 个密码 · 跳过 {skipped} 个已有或不支持的条目',
+  'browser.passwords.error': '无法导入密码。请允许 macOS 钥匙串访问，或从原浏览器导出密码 CSV 后导入。',
+  'backToApp': '返回应用',
+  'navigation.label': '设置页面',
+  'navigation.search': '搜索设置页面',
+  'navigation.empty': '没有匹配的设置页面',
   'desktop.channel.title': '更新渠道',
   'desktop.channel.description': '正式版适合日常使用；开发版可提前体验新功能，但可能不稳定。',
   'desktop.channel.stable': '正式版',
@@ -136,6 +147,17 @@ export type SettingsKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'browser.passwords.action': 'Passwords',
+  'browser.passwords.title': 'Saved passwords',
+  'browser.passwords.csv': 'Import a password CSV',
+  'browser.passwords.help': 'Chrome, Safari / Apple Passwords and Firefox exports. Passwords stay encrypted on this device. Use Saved login in the browser toolbar to fill a login.',
+  'browser.passwords.importing': 'Unlocking and encrypting passwords…',
+  'browser.passwords.result': 'Imported {count} passwords · {skipped} existing or unsupported entries skipped',
+  'browser.passwords.error': 'Could not import passwords. Allow the macOS Keychain prompt, or export passwords from the source browser and import its CSV.',
+  'backToApp': 'Back to app',
+  'navigation.label': 'Settings pages',
+  'navigation.search': 'Search settings pages',
+  'navigation.empty': 'No matching settings pages.',
   'desktop.channel.title': 'Update channel',
   'desktop.channel.description': 'Stable is suitable for everyday use. Development offers early access to new features but may be unstable.',
   'desktop.channel.stable': 'Stable',
@@ -267,6 +289,17 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  'browser.passwords.action': 'パスワード',
+  'browser.passwords.title': '保存したパスワード',
+  'browser.passwords.csv': 'パスワード CSV を読み込む',
+  'browser.passwords.help': 'Chrome、Safari / Apple パスワード、Firefox の書き出しに対応。パスワードはこの端末で暗号化されます。ブラウザーの保存済みログインから入力できます。',
+  'browser.passwords.importing': 'パスワードを解除して暗号化中…',
+  'browser.passwords.result': '{count} 件を読み込み · 既存または未対応の {skipped} 件をスキップ',
+  'browser.passwords.error': '読み込めませんでした。macOS キーチェーンの許可を承認するか、元のブラウザーのパスワード CSV を読み込んでください。',
+  'backToApp': 'アプリに戻る',
+  'navigation.label': '設定ページ',
+  'navigation.search': '設定ページを検索',
+  'navigation.empty': '一致する設定ページがありません。',
   'desktop.channel.title': '更新チャンネル',
   'desktop.channel.description': '安定版は日常的な使用に適しています。開発版では新機能をいち早く試せますが、不安定な場合があります。',
   'desktop.channel.stable': '安定版',
@@ -398,6 +431,17 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  'browser.passwords.action': 'Contraseñas',
+  'browser.passwords.title': 'Contraseñas guardadas',
+  'browser.passwords.csv': 'Importar CSV de contraseñas',
+  'browser.passwords.help': 'Exportaciones de Chrome, Safari / Contraseñas de Apple y Firefox. Las contraseñas se cifran en este dispositivo. Usa Acceso guardado en la barra del navegador.',
+  'browser.passwords.importing': 'Desbloqueando y cifrando contraseñas…',
+  'browser.passwords.result': '{count} contraseñas importadas · {skipped} entradas existentes o no compatibles omitidas',
+  'browser.passwords.error': 'No se pudieron importar. Permite el acceso al llavero de macOS o importa un CSV exportado del navegador.',
+  'backToApp': 'Volver a la aplicación',
+  'navigation.label': 'Páginas de ajustes',
+  'navigation.search': 'Buscar páginas de ajustes',
+  'navigation.empty': 'No hay páginas de ajustes coincidentes.',
   'desktop.channel.title': 'Canal de actualizaciones',
   'desktop.channel.description': 'Estable es adecuado para el uso diario. Desarrollo permite probar nuevas funciones antes, pero puede ser inestable.',
   'desktop.channel.stable': 'Estable',
@@ -529,6 +573,17 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  'browser.passwords.action': 'Mots de passe',
+  'browser.passwords.title': 'Mots de passe enregistrés',
+  'browser.passwords.csv': 'Importer un CSV de mots de passe',
+  'browser.passwords.help': 'Exports Chrome, Safari / Mots de passe Apple et Firefox. Les mots de passe restent chiffrés sur cet appareil. Utilisez Identifiant enregistré dans le navigateur.',
+  'browser.passwords.importing': 'Déverrouillage et chiffrement des mots de passe…',
+  'browser.passwords.result': '{count} mots de passe importés · {skipped} entrées existantes ou non prises en charge ignorées',
+  'browser.passwords.error': 'Import impossible. Autorisez le trousseau macOS ou importez un CSV exporté du navigateur.',
+  'backToApp': 'Retour à l’application',
+  'navigation.label': 'Pages des paramètres',
+  'navigation.search': 'Rechercher des paramètres',
+  'navigation.empty': 'Aucune page correspondante.',
   'desktop.channel.title': 'Canal de mise à jour',
   'desktop.channel.description': 'Stable convient à un usage quotidien. Développement permet de découvrir les nouveautés en avance, mais peut être instable.',
   'desktop.channel.stable': 'Stable',
@@ -660,6 +715,17 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  'browser.passwords.action': 'Passwörter',
+  'browser.passwords.title': 'Gespeicherte Passwörter',
+  'browser.passwords.csv': 'Passwort-CSV importieren',
+  'browser.passwords.help': 'Exporte aus Chrome, Safari / Apple Passwörter und Firefox. Passwörter bleiben auf diesem Gerät verschlüsselt. Im Browser über Gespeicherte Anmeldung ausfüllen.',
+  'browser.passwords.importing': 'Passwörter werden entsperrt und verschlüsselt…',
+  'browser.passwords.result': '{count} Passwörter importiert · {skipped} vorhandene oder nicht unterstützte Einträge übersprungen',
+  'browser.passwords.error': 'Import fehlgeschlagen. macOS-Schlüsselbundzugriff erlauben oder eine Passwort-CSV aus dem Browser importieren.',
+  'backToApp': 'Zurück zur App',
+  'navigation.label': 'Einstellungsseiten',
+  'navigation.search': 'Einstellungen durchsuchen',
+  'navigation.empty': 'Keine passenden Einstellungsseiten.',
   'desktop.channel.title': 'Update-Kanal',
   'desktop.channel.description': 'Stabil eignet sich für den Alltag. Entwicklung bietet frühzeitigen Zugang zu neuen Funktionen, kann aber instabil sein.',
   'desktop.channel.stable': 'Stabil',
@@ -791,6 +857,17 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  'browser.passwords.action': 'Пароли',
+  'browser.passwords.title': 'Сохранённые пароли',
+  'browser.passwords.csv': 'Импортировать CSV с паролями',
+  'browser.passwords.help': 'Экспорты Chrome, Safari / Пароли Apple и Firefox. Пароли шифруются на этом устройстве. Для заполнения используйте Сохранённый вход в браузере.',
+  'browser.passwords.importing': 'Разблокировка и шифрование паролей…',
+  'browser.passwords.result': 'Импортировано паролей: {count} · Пропущено существующих или неподдерживаемых: {skipped}',
+  'browser.passwords.error': 'Не удалось импортировать. Разрешите доступ к Связке ключей macOS или импортируйте CSV из браузера.',
+  'backToApp': 'Вернуться в приложение',
+  'navigation.label': 'Страницы настроек',
+  'navigation.search': 'Поиск страниц настроек',
+  'navigation.empty': 'Подходящих страниц настроек нет.',
   'desktop.channel.title': 'Канал обновлений',
   'desktop.channel.description': 'Стабильный канал подходит для повседневного использования. Канал разработки позволяет раньше попробовать новые функции, но может быть нестабильным.',
   'desktop.channel.stable': 'Стабильный',
@@ -922,6 +999,17 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  'browser.passwords.action': 'Senhas',
+  'browser.passwords.title': 'Senhas salvas',
+  'browser.passwords.csv': 'Importar CSV de senhas',
+  'browser.passwords.help': 'Exportações do Chrome, Safari / Senhas da Apple e Firefox. As senhas ficam criptografadas neste dispositivo. Use Login salvo na barra do navegador.',
+  'browser.passwords.importing': 'Desbloqueando e criptografando senhas…',
+  'browser.passwords.result': '{count} senhas importadas · {skipped} entradas existentes ou incompatíveis ignoradas',
+  'browser.passwords.error': 'Não foi possível importar. Autorize o Acesso às Chaves do macOS ou importe um CSV exportado do navegador.',
+  'backToApp': 'Voltar ao aplicativo',
+  'navigation.label': 'Páginas de configurações',
+  'navigation.search': 'Buscar configurações',
+  'navigation.empty': 'Nenhuma página correspondente.',
   'desktop.channel.title': 'Canal de atualização',
   'desktop.channel.description': 'Estável é adequado para o uso diário. Desenvolvimento oferece acesso antecipado a novos recursos, mas pode ser instável.',
   'desktop.channel.stable': 'Estável',

@@ -172,6 +172,7 @@ function mount({
     view.rerender(<SettingsRoot {...props} />)
   }
   const setWide = (next: boolean) => { view.rerender(<SettingsRoot {...props} wide={next} />) }
+  const remount = () => { view.rerender(<SettingsRoot key="remounted" {...props} />) }
   const setShortcuts = (next: readonly ShortcutCatalogEntry[]) => {
     shortcuts = next
     view.rerender(<SettingsRoot {...props} />)
@@ -185,7 +186,7 @@ function mount({
   }
   return {
     view, renderSlot, renderFactorySlot, bump, listeners, reconnect,
-    setConnectionState, setDesktopUpdate, setShortcuts, setOnboardingActive, setWide,
+    setConnectionState, setDesktopUpdate, setShortcuts, setOnboardingActive, setWide, remount,
   }
 }
 
@@ -330,6 +331,14 @@ describe('SettingsPanel chrome seats', () => {
 })
 
 describe('SettingsPanel close paths', () => {
+  it('returns to the app from the navigation and restores trigger focus', async () => {
+    mount()
+    const trigger = openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to app' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await vi.waitFor(() => { expect(document.activeElement).toBe(trigger) })
+  })
+
   it('closes via the header button and restores trigger focus', async () => {
     mount()
     const trigger = openPanel()
@@ -389,6 +398,37 @@ describe('SettingsPanel close paths', () => {
 })
 
 describe('SettingsPanel navigation', () => {
+  it('retains search across a carrier remount and clears it when settings closes', () => {
+    const { remount } = mount()
+    openPanel()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search settings pages' }), { target: { value: 'models' } })
+    remount()
+    expect(screen.getByRole('searchbox', { name: 'Search settings pages' }).getAttribute('value')).toBe('models')
+    expect(screen.queryByRole('button', { name: 'General' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to app' }))
+    openPanel()
+    expect(screen.getByRole('searchbox', { name: 'Search settings pages' }).getAttribute('value')).toBe('')
+    expect(screen.getByRole('button', { name: 'General' })).toBeTruthy()
+  })
+
+  it('filters localized page names without replacing the active page and can recover from no matches', () => {
+    mount()
+    openPanel()
+    const search = screen.getByRole('searchbox', { name: 'Search settings pages' })
+    fireEvent.change(search, { target: { value: '  MODEL  ' } })
+    expect(screen.queryByRole('button', { name: 'General' })).toBeNull()
+    expect(screen.getByTestId('section-general')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Models' }))
+    expect(screen.getByTestId('section-models')).toBeTruthy()
+    fireEvent.change(search, { target: { value: 'unavailable page' } })
+    expect(screen.getByRole('status').textContent).toBe('No matching settings pages.')
+    expect(screen.getByTestId('section-models')).toBeTruthy()
+    fireEvent.change(search, { target: { value: '' } })
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('button', { name: 'General' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Models' }).getAttribute('aria-current')).toBe('true')
+  })
+
   it('projects rows, marks the first active, and renders only that section', () => {
     mount()
     openPanel()

@@ -1,10 +1,10 @@
 /** Workspace navigation configuration shared by the Host and Client faces; types only. */
 import type { Volatile } from '@deepseek-ai/cordis'
 
-/** One deployment-defined Session partition, backed by a durable Agent preset selection. */
 /** Glyphs a deployment may attach to a Session partition tab. */
 export type PartitionIcon = 'document' | 'paper-plane' | 'microphone'
 
+/** One deployment-defined Session partition, backed by a durable Agent preset selection. */
 export interface SessionPartition {
   /** Agent preset identity recorded by Sessions in this partition. */
   preset: string

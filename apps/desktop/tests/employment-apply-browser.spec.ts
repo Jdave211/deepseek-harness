@@ -177,11 +177,11 @@ it('drives the inline browser through accessibility snapshots and UIDs', async (
     return Number(match[1])
   }
   const signup = z.object({ snapshot: z.string() }).parse(await f.call({ op: 'browser-snapshot', targetId: 'fixture-tab' })).snapshot
-  const emailUid = uidOf(signup, 'textbox', 'Email')
   const passwordUid = uidOf(signup, 'textbox', 'Password')
   await expect(f.call({ op: 'browser-fill', targetId: 'fixture-tab', uid: passwordUid, value: 'never-typed' }))
     .rejects.toThrow('APPLY_PUBLIC_FIELD_REQUIRED')
-  await f.call({ op: 'browser-fill', targetId: 'fixture-tab', uid: emailUid, value: 'candidate@example.test' })
+  const refreshed = z.object({ snapshot: z.string() }).parse(await f.call({ op: 'browser-snapshot', targetId: 'fixture-tab' })).snapshot
+  await f.call({ op: 'browser-fill', targetId: 'fixture-tab', uid: uidOf(refreshed, 'textbox', 'Email'), value: 'candidate@example.test' })
   expect(await f.page.locator('input[name=email]').inputValue()).toBe('candidate@example.test')
 
   // A real submit proves the pointer click; the fixture answers the missing login cookie.
@@ -189,7 +189,8 @@ it('drives the inline browser through accessibility snapshots and UIDs', async (
   expect(f.page.url()).toBe(f.origin + '/apply?requisition=48584')
   const apply = z.object({ snapshot: z.string() }).parse(await f.call({ op: 'browser-snapshot', targetId: 'fixture-tab' })).snapshot
   await f.call({ op: 'browser-fill', targetId: 'fixture-tab', uid: uidOf(apply, 'textbox', 'Email'), value: 'candidate@example.test' })
-  await f.call({ op: 'browser-click', targetId: 'fixture-tab', uid: uidOf(apply, 'button', 'Apply') })
+  const ready = z.object({ snapshot: z.string() }).parse(await f.call({ op: 'browser-snapshot', targetId: 'fixture-tab' })).snapshot
+  await f.call({ op: 'browser-click', targetId: 'fixture-tab', uid: uidOf(ready, 'button', 'Apply') })
   await expect.poll(async () => await f.page.locator('#receipt').textContent()).toBe('Wrong account or requisition')
 
   const evaluated = z.object({ result: z.string() }).parse(await f.call({ op: 'browser-eval', targetId: 'fixture-tab',
@@ -199,3 +200,20 @@ it('drives the inline browser through accessibility snapshots and UIDs', async (
   expect(shot.bytes).toBeGreaterThan(0)
   expect(existsSync(shot.path)).toBe(true)
 }, 30_000)
+
+
+it('pauses a verification page and resumes from a fresh observation in the same tab', async () => {
+  const f = await fixture()
+  f.broker.user({ op: 'grant', origin: f.origin, actions: ['apply'], hours: 1, maxActions: 10, maxCaptchaAttempts: 1 })
+  await f.page.goto(`${f.origin}/application`)
+  await f.page.evaluate(() => { document.querySelector('#receipt')!.textContent = "Let's do a quick security check" })
+  const snapshot = z.object({ interruption: z.object({ kind: z.string() }) }).parse(await f.call({ op: 'snapshot', lease: 'fixture-tab' }))
+  expect(snapshot.interruption.kind).toBe('verification')
+  await expect(f.call({ op: 'fill', lease: 'fixture-tab', selector: 'input[name="email"]', value: 'candidate@example.test', purpose: 'apply' })).rejects.toThrow('VERIFICATION_REQUIRED')
+  expect(await f.page.locator('input[name="email"]').inputValue()).toBe('')
+  await f.page.evaluate(() => { document.querySelector('#receipt')!.textContent = '' })
+  await f.call({ op: 'snapshot', lease: 'fixture-tab' })
+  await f.call({ op: 'fill', lease: 'fixture-tab', selector: await f.field('email'), value: 'candidate@example.test', purpose: 'apply' })
+  expect(await f.page.locator('input[name="email"]').inputValue()).toBe('candidate@example.test')
+  expect(f.submitted.applications).toBe(0)
+})

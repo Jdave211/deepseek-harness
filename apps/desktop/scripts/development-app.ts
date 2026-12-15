@@ -69,6 +69,8 @@ export function developmentLauncher(options: DevelopmentAppOptions, bundle: stri
     DSH_DESKTOP_HOST_INSPECT_PORT: String(options.hostPort),
     DSH_DESKTOP_OPEN_DEVTOOLS: options.openDevtools,
     ELECTRON_ENABLE_LOGGING: '1',
+    PATH: process.env.PATH ?? '/usr/bin:/bin:/usr/sbin:/sbin',
+    DSH_PRODUCT_NAME: process.env.DSH_PRODUCT_NAME ?? 'Employment',
   }
   const args = [
     join(bundle, 'Contents', 'MacOS', 'Electron'),
@@ -84,4 +86,13 @@ export function developmentLauncher(options: DevelopmentAppOptions, bundle: stri
     `exec ${args.map(quote).join(' ')} "$@"`,
     '',
   ].join('\n')
+}
+
+/**
+ * Launch the source checkout with the caller's existing macOS folder access.
+ * @param executable - development executable inside the prepared bundle.
+ * @returns the generated executable and its literal launch arguments.
+ */
+export function developmentLaunchCommand(executable: string): { command: string; args: string[] } {
+  return { command: executable, args: [] }
 }

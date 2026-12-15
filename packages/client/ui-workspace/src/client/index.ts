@@ -196,7 +196,11 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       return () => { stopSelection(); stopPartitions() }
     },
   }
-  ctx.slots.provideRoot({ hooks: { partition: selectedPartitionSource } })
+  const selectedHomePreset: HostObservable<string | undefined> = {
+    getSnapshot: () => selectedPartitionSource.getSnapshot()?.preset,
+    subscribe: listener => selectedPartitionSource.subscribe(listener),
+  }
+  ctx.slots.provideRoot({ hooks: { partition: selectedPartitionSource, homePreset: selectedHomePreset } })
   // Session surfaces follow the preset their own log recorded, so switching the
   // deployment selection never relabels an open Session.
   ctx.uiSession.provide({

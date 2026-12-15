@@ -61,9 +61,10 @@ export type BrowserSectionProps =
   & PropsLocale<'settings'>
   & InjectFace<BrowserSectionInjected>
 
-/** The visible mark for one browser row: its initial in a neutral tile. */
-function browserMark(browser: string) {
-  return <span className={css.mark} aria-hidden>{browser.slice(0, 1).toUpperCase()}</span>
+/** The installed browser's native application logo, with a neutral globe while unavailable. */
+function browserMark(source: DesktopBookmarkSource) {
+  return <span className={css.mark} aria-hidden>{source.icon === undefined
+    ? <IconGlobeOutlineRegular size={16} /> : <img src={source.icon} alt="" width={18} height={18} />}</span>
 }
 
 /** Source name plus its profile, matching how the browser labels itself. */
@@ -72,15 +73,17 @@ function sourceLabel(source: DesktopBookmarkSource): string {
 }
 
 /** One browser profile row: mark, self-given name, readable count, and its Import action. */
-function SourceRow({ source, state, t, onImport }: {
+function SourceRow({ source, state, t, onImport, onPasswords }: {
   readonly source: DesktopBookmarkSource
   readonly state: ImportState
   readonly t: (key: keyof typeof en) => string
   readonly onImport: (source: DesktopBookmarkSource) => void
+  readonly onPasswords?: (source: DesktopBookmarkSource) => void
 }) {
   const unavailable = source.unavailable
   const empty = unavailable === undefined && source.count === 0
   const run = useCallback(() => { onImport(source) }, [onImport, source])
+  const passwords = useCallback(() => { onPasswords?.(source) }, [onPasswords, source])
   const detail = unavailable === 'permission'
     ? t('browser.import.permission')
     : unavailable === 'read'
@@ -90,7 +93,7 @@ function SourceRow({ source, state, t, onImport }: {
         : t('browser.import.count').replace('{count}', String(source.count))
   return (
     <div className={css.sourceRow}>
-      {browserMark(source.browser)}
+      {browserMark(source)}
       <span className={css.sourceCopy}>
         <span className={css.sourceHeading}>
           <span className={css.sourceName}>{source.browser}</span>
@@ -105,6 +108,8 @@ function SourceRow({ source, state, t, onImport }: {
           {state.status === 'failed' ? ` · ${t('browser.import.error')}` : null}
         </span>
       </span>
+      {source.passwords === true && onPasswords !== undefined && <Button variant="outline" size="sm"
+        disabled={state.status === 'importing'} onClick={passwords}>{t('browser.passwords.action')}</Button>}
       <Button
         variant="outline"
         size="sm"
@@ -156,6 +161,8 @@ export function BrowserSection({
   const [imported, setImported] = useState<readonly DesktopImportedBookmark[]>([])
   const [importedOpen, setImportedOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [passwordStatus, setPasswordStatus] = useState('')
+  const [passwordBusy, setPasswordBusy] = useState(false)
 
   const loadSources = useCallback((bridge: DesktopBookmarkImportBridge): void => {
     setSources({ status: 'loading' })
@@ -195,6 +202,24 @@ export function BrowserSection({
     )
   }, [bookmarks])
 
+  const importPasswords = useCallback((source?: DesktopBookmarkSource): void => {
+    const bridge = bookmarks
+    if (bridge === undefined) return
+    const readProfile = bridge.importPasswords?.bind(bridge)
+    const readFile = bridge.importPasswordFile?.bind(bridge)
+    const run = source === undefined
+      ? readFile === undefined ? undefined : () => readFile()
+      : readProfile === undefined ? undefined : () => readProfile(source.id)
+    if (run === undefined || passwordBusy) return
+    setPasswordBusy(true)
+    setPasswordStatus(t('browser.passwords.importing'))
+    void run().then((result) => {
+      setPasswordStatus(result === undefined ? '' : t('browser.passwords.result').replace('{count}', String(result.added)).replace('{skipped}', String(result.skipped)))
+    }, () => { setPasswordStatus(t('browser.passwords.error')) }).finally(() => { setPasswordBusy(false) })
+  }, [bookmarks, passwordBusy, t])
+
+  const importPasswordFile = useCallback(() => { importPasswords() }, [importPasswords])
+
   const retrySources = useCallback((): void => {
     if (bookmarks !== undefined) loadSources(bookmarks)
   }, [bookmarks, loadSources])
@@ -233,7 +258,7 @@ export function BrowserSection({
                 source={source}
                 state={imports[source.id] ?? { status: 'idle' }}
                 t={t}
-                onImport={runImport}
+                onImport={runImport} {...bookmarks?.importPasswords === undefined ? {} : { onPasswords: importPasswords }}
               />
             ))
             : null}
@@ -269,6 +294,16 @@ export function BrowserSection({
             </div>
           )}
       </section>
+
+      {bookmarks?.importPasswordFile !== undefined && <section className={css.group}>
+        <h3 className={css.groupTitle}>{t('browser.passwords.title')}</h3>
+        <div className={css.card}><div className={css.row}>
+          <span className={css.rowCopy}><span className={css.rowTitle}>{t('browser.passwords.csv')}</span>
+            <span className={css.rowDescription}>{t('browser.passwords.help')}</span></span>
+          <Button variant="outline" size="sm" disabled={passwordBusy} onClick={importPasswordFile}>{t('browser.import.action')}</Button>
+        </div></div>
+        {passwordStatus !== '' && <p className={css.groupNote} role="status">{passwordStatus}</p>}
+      </section>}
 
       <section className={css.group} aria-labelledby={`${headingId}-extensions`}>
         <h3 id={`${headingId}-extensions`} className={css.groupTitle}>{t('browser.extensions.title')}</h3>
