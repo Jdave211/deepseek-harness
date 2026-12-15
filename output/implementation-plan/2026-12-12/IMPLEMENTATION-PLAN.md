@@ -147,7 +147,7 @@ Owners: `employment-actions` intents/outcomes, the Main broker click path and `e
 
 Land one slice per PR, in order, each with domain unit tests and its loopback flow. Every slice that changes a model-visible tool schema or denial text updates the keyless recorded-session fixtures (`tool-schemas.expected.json`, system prompt) in the same PR, plus the Apply policy manifest, config/API catalogs and bilingual package docs. Each PR runs the focused Employment and storage suites, `tsc -b tsconfig.host.json`, `doc-sync` for touched docs, and the catalogs; `build:artifacts` plus `build:check` are required once the client face builds.
 
-**Apply-preset snapshot exception.** No recorded-session scenario mounts the Apply preset, so `apply_jobs`, `apply_fit` and `apply_browser` schema changes cannot be recorded without a model key. This is an explicit, tracked exception rather than a silent omission: those schemas are currently covered by the protected-guard tool test and the Main broker gate. Recording a dedicated Apply-preset scenario with `DEEPSEEK_API_KEY` is a release gate before closing Phase 3, and the exception is repeated in `PROGRESS.md` until that scenario exists. Any other preset's model-visible change still follows the same-PR fixture rule.
+**Apply-preset snapshot.** `snapshots/session/employment-apply/` now mounts the real Apply preset (memory, action and Apply stores plus the Apply policy), records Apply tool calls and a protected-tool denial, and replays with no provider key set. It was recorded through the pi-ai `openai` route because no DeepSeek key was available; the replay harness supplies a placeholder for that route. Future Apply schema changes update this scenario in the same PR like any other preset.
 
 Explicitly deferred from Phase 3: monetary CAPTCHA spending policy, broader cross-account concurrency, a fallback execution provider, claim-preserving rewriting or original-layout editing, and live-portal validation. Fixture success is not live-account or live-portal evidence.
 
@@ -177,7 +177,75 @@ Interview tools can write only the Interview domain. Main-memory tools and conte
 
 Acceptance: practice starts with only supplied/allowed/imported context; the model cannot retrieve a seeded unrelated memory; changing the main fact cannot alter an existing import silently; rehearsal and hypothetical answers never enter main facts or main retrieval. Removing a source from an active preparation scope prevents future retrieval; existing logged history remains governed by session retention rather than silently rewritten.
 
-### Phase 6 — live Interview provider and allowance
+### Phase 6 — integration scaffolding and pre-realtime readiness
+
+Diagram: the existing `main`, `mode`, `tools`, `events`, `verify`, `interview` and `ops` support nodes; no new product surface.
+
+Audit at 14 December 2026: Phases 3, 4 and 5 are implemented at their local scope and every preset has a keyless recorded scenario (`snapshots/session/employment-{memory,apply,outbound,interview}`). The cross-cutting scaffolding that the later phases depend on is either uncommitted or not yet enforced, and must land before realtime voice expands the surface again:
+
+- An uncommitted workstream carries document/productivity tools and `resume_import`, native browser password import, login fill, interruption classification and bookmark import, provider sign-in, connector integration templates with LinkedIn/Unipile UI, interview media analysis (`interview_analyze`) and the settings/workspace/plugins UI. It currently leaves the `employment-memory` and `employment-interview` replays, the config catalog, `constraints` and the client build red, and it adds untracked `src/*.js`/`*.d.ts` outputs in `employment-actions`.
+- Scheduled Apply and Outbound dispatch reserve action budgets with no cap (`null`), the weekly and per-run limits count created application records rather than submissions, and the weekly CAPTCHA budget is prompt text only.
+- The scheduled run instruction predates the submitted-application flow and never names `apply_account`, `apply_fit`, `apply_draft`, `apply_submit` or `reconcile`.
+- Action recovery runs on timers rather than DSH Schedule wakeups; browser partitions and tab leases are workspace-scoped rather than task/account-scoped; blocked drafts, unknown sends and scheduled-run outcomes have no user-facing notification.
+- The only web search provider is DeepSeek, so search availability depends on the recorder's key.
+
+#### Slice 6.1 — land the scaffolding workstream and restore gates
+
+Owners: `employment-resume` (documents, editing, productivity), `apps/desktop` browser modules, `settings-controller` provider sign-in, `client-ui-connectors`, `employment-interview` media analysis and client, `ui-settings-*` workspace UI, `snapshots/session`, `scripts`.
+
+Commit the scaffolding in reviewable slices with localized copy and docs. Wire every new tool into the preset manifests (`interview_analyze` in Interviewing, document tools already admitted for Apply/Outbound), add or update the keyless fixtures (`employment-interview` gains `interview_analyze`; `employment-memory` updates for the document tools; new UI scenarios for document editing, interview media, plugins catalogue and settings workspace), remove stray compiler outputs from `src`, and include the automation client spec in the focused suite. Regenerate config/API catalogs once the concurrent Config fields are committed.
+
+Acceptance: clean tree with no untracked build output; host/client build, `test:docs`, `constraints`, catalogs and the four preset replays pass without provider keys; every new tool schema appears in a pinned fixture.
+
+#### Slice 6.2 — dispatch quotas, scheduled instruction and wakeups
+
+Owners: `employment-apply` (`apply_submit`), `employment-outbound` (`outbound_send`), `employment-actions`, `employment-automation`, `employment-apply/journal`.
+
+Rewrite `scheduledRunPrompt` around the current workflow (`apply_jobs`, `apply_account`, `apply_fit`, `apply_draft`, `apply_browser`, `apply_submit`, `reconcile`) and assert in a test that every tool it names is admitted by the Apply manifest. Enforce the weekly and per-run submission caps and the weekly CAPTCHA attempt/spend budget in the action ledger at dispatch with attempted/reserved/confirmed counters, replacing the uncapped `apply-submissions` reservation; count submissions, not created application records, and refuse before any page effect. Deliver Apply and Outbound recovery through DSH Schedule wakeups, keep per-account serialization, and expose blocked checkpoints to the task controller.
+
+Acceptance: two concurrent full-send runs cannot exceed the weekly or per-run submission cap; a CAPTCHA attempt beyond the budget is refused before provider spend; a submission without a current manifest is refused; restart resumes reconciliation from a schedule delivery; the scheduled instruction names only admitted tools.
+
+#### Slice 6.3 — notifications and user attention
+
+Owners: new notification seam over existing DSH surfaces (in-app toast/inbox, optional desktop OS notification, session notice), `employment-automation`, `employment-apply`, `employment-outbound`, `employment-interview` clients.
+
+Define one durable notification seam with event kind, severity, deep link to the owning session/task/record and acknowledgement. Emit for scheduled-run outcomes, unknown submissions and outbound sends awaiting reconciliation, drafts blocked on missing answers, CAPTCHA budget exhaustion and completed interview recordings/transcriptions. Route copy through the locale dictionaries.
+
+Acceptance: each event produces one acknowledgeable notification linking to the subject; acknowledgement and deduplication survive restart; disabling the channel produces no delivery; a keyless fixture pins the notification payload.
+
+#### Slice 6.4 — providers, search and connector readiness
+
+Owners: `llm-pi-ai` and `settings-controller` provider sign-in, `web` seam and settings, `employment-connections`, connector bundles, test doubles.
+
+Finish provider sign-in and credential handling without writing secrets into profile YAML. Register an independent search provider beside DeepSeek, selectable through the web settings card, and record incomplete coverage when a source fails. Verify connector read-only admission and document the live credential setup; provide fake search and mail provider doubles so tests and fixtures never depend on recorder credentials.
+
+Acceptance: search runs with either provider configured and surfaces missing coverage; provider sign-in flow passes its host and client tests; connector scope checks stay read-only; fixtures replay without any provider key.
+
+#### Slice 6.5 — browser ownership, imports and account verification
+
+Owners: Electron Main broker and browser guests, `employment-vault`, `employment-apply`, `employment-resume`.
+
+Carry trusted task, session and account identity on the Main broker envelope; grant explicit tab leases and partition policy per task/account so one task cannot act on another's browser or account (closing the audit's gap 5). Add the existing-account probe and verified-message correlation through read-only connectors with broker-side secret references, and surface browser interruptions (authentication, verification, rate limit, restricted) as task-local blockers that feed Slice 6.3. Keep imported passwords, bookmarks and resume bytes out of tool results and logs.
+
+Acceptance: a synthetic two-task fixture cannot operate on the other task's tab, account or partition; a verification interruption blocks only the dependent task; imported credentials never appear in results or logs.
+
+#### Slice 6.6 — outbound completion without a live provider
+
+Owners: `employment-outbound`, `employment-actions`, DSH Schedule, `employment-memory`.
+
+Implement reply classification over provider lookup evidence with a recorded rubric/version, queue follow-ups through DSH Schedule and cancel them before send on a reply or opt-out, extend suppression across campaigns, and define the bounded inbound polling seam. Keep the production AgentMail/Gmail adapter and live-account tests external, exercised through a fake provider until credentials exist.
+
+Acceptance: a reply or opt-out cancels a queued follow-up before dispatch; suppression survives across campaigns; classification records its evidence and version; planning performs zero external writes.
+
+#### Slice 6.7 — release gates, live checklist and branch hygiene
+
+Record the credential and live-validation checklist for portal, mail and realtime providers, marking which acceptance scenarios are fixture-covered and which need live accounts. Refresh the progress and diagram records, land the branch through review, and keep all keyless suites and repository gates green.
+
+Acceptance: the local gates are green on a clean tree; the checklist explicitly names every remaining live-only validation and the credentials it needs.
+
+Explicitly deferred by this phase: production mail and realtime provider adapters and their live-account validation, monetary CAPTCHA spending policy, claim-preserving resume rewriting or original-layout editing, a fallback browser execution provider, and an optional Notion projection.
+
+### Phase 7 — live Interview provider and allowance
 
 Diagram: `interview-tools`, `interviewer`, `feedback`, `local`.
 
@@ -187,7 +255,7 @@ Configure provider/model, opaque credential reference, duration and spend limits
 
 Acceptance: interrupting the interviewer stops playback, disconnect preserves progress, budget expiry stops provider use, all devices release on exit, and the text/record-and-review fallback remains usable. Main memory remains inaccessible beyond the preparation scope.
 
-### Phase 7 — evaluation, replay and releases
+### Phase 8 — evaluation, replay and releases
 
 Diagram: `traces → evals → pass → improve → traces`, then `release`.
 

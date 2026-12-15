@@ -19,10 +19,11 @@
         "packages/experimental/employment-apply-protected/src/index.ts"
       ],
       "phases": [
-        0
+        0,
+        6
       ],
       "status": "implemented",
-      "evidence": "packages/bundle/employment/tests/composition.spec.ts, preset-composition.spec.ts, application-boot.spec.ts"
+      "evidence": "packages/bundle/employment/tests/composition.spec.ts, preset-composition.spec.ts (all three presets), application-boot.spec.ts"
     },
     {
       "component": "memory",
@@ -41,7 +42,8 @@
       ],
       "phases": [
         1,
-        2
+        2,
+        6
       ],
       "status": "implemented",
       "evidence": "packages/experimental/employment-memory/tests/memory.spec.ts, tests/tools.spec.ts"
@@ -61,10 +63,11 @@
       "phases": [
         0,
         2,
-        3
+        3,
+        6
       ],
-      "status": "policy_only",
-      "evidence": "packages/experimental/employment-policy/tests/policy.spec.ts"
+      "status": "implemented_local",
+      "evidence": "packages/experimental/employment-policy/tests/policy.spec.ts, employment-apply/tests/submission.spec.ts, employment-outbound/tests, apps/desktop/tests/employment-phase2-gate.spec.ts"
     },
     {
       "component": "apply_and_outbound",
@@ -82,10 +85,11 @@
       ],
       "phases": [
         3,
-        4
+        4,
+        6
       ],
-      "status": "slice_3_4_implemented_outbound_started",
-      "evidence": "submission manifest, verified-upload check, action reservation and receipt-bound completion cover Apply; employment-outbound/tests covers durable contacts, suppressions, drafts and threads; provider send remains pending"
+      "status": "local_paths_implemented_live_adapter_pending",
+      "evidence": "Apply verified submission and receipt-bound completion; Outbound state, send seam, ID reconciliation, contained recovery and fixture; production mail adapter, reply classification and follow-up policy remain Phase 6/Phase 4 external"
     },
     {
       "component": "interview_context",
@@ -105,10 +109,11 @@
       "phases": [
         0,
         1,
-        5
+        5,
+        6
       ],
-      "status": "import_slice_implemented",
-      "evidence": "packages/experimental/employment-interview/tests/practice.spec.ts"
+      "status": "implemented_local",
+      "evidence": "packages/experimental/employment-interview/tests/practice.spec.ts, tests/context.client.spec.tsx, snapshots/session/employment-interview"
     },
     {
       "component": "interview_practice",
@@ -125,10 +130,11 @@
       ],
       "phases": [
         5,
-        6
+        6,
+        7
       ],
-      "status": "not_started",
-      "evidence": "Existing recording/transcription tests only"
+      "status": "local_practice_implemented_realtime_pending",
+      "evidence": "practice and rubric persistence, local recording/transcription and keyless Interview fixture; realtime provider remains Phase 7"
     },
     {
       "component": "evaluation",
@@ -146,10 +152,10 @@
       ],
       "phases": [
         0,
-        7
+        8
       ],
-      "status": "snapshot_foundation",
-      "evidence": "snapshots/session/employment-memory (authored headless replay); broader suites remain pending"
+      "status": "keyless_preset_fixtures",
+      "evidence": "snapshots/session/employment-{memory,apply,outbound,interview}; broader evaluation suites remain Phase 8"
     },
     {
       "component": "actions",
@@ -166,16 +172,17 @@
         "packages/storage/storage-json/src/single-unit.ts"
       ],
       "phases": [
-        2
+        2,
+        6
       ],
       "status": "core_implemented",
       "evidence": "packages/experimental/employment-actions/tests/actions.spec.ts, packages/storage/storage-domain/tests/mutation.spec.ts"
     }
   ],
   "baseline_checks": {
-    "test_files": 29,
+    "test_files": 30,
     "tests_passed": 285,
-    "snapshot_replays": 1,
+    "snapshot_replays": 4,
     "live_providers_tested": false,
     "build_run": false
   }

@@ -1360,6 +1360,23 @@ export type ApplyAutomationMode = 'review' | 'full-send'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-automation -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-interview -->
+<a id="deepseek-aidsh-employment-interview"></a>
+
+## `@deepseek-ai/dsh-employment-interview`
+
+- `inject`: `tools` · `interviewStore` · `memoryStore`
+- `source`: [`packages/experimental/employment-interview/src/index.ts:32`](../packages/experimental/employment-interview/src/index.ts)
+
+```ts config-catalog
+/** Choose tool registration independently of the application's Interview UI lifetime. */
+export interface Config {
+  /** Preset contexts register tools; the application-level UI row leaves them disabled. */
+  toolsEnabled: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-interview -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-memory -->
 <a id="deepseek-aidsh-employment-memory"></a>
 
@@ -1404,7 +1421,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-employment-policy`
 
 - `inject`: `tools`
-- `source`: [`packages/experimental/employment-policy/src/index.ts:153`](../packages/experimental/employment-policy/src/index.ts)
+- `source`: [`packages/experimental/employment-policy/src/index.ts:194`](../packages/experimental/employment-policy/src/index.ts)
 
 ```ts config-catalog
 /** Loader configuration naming the preset whose catalog this row enforces. */
@@ -1423,12 +1440,14 @@ export type PresetCapability = 'apply' | 'outbound' | 'interviewing'
 
 ## `@deepseek-ai/dsh-employment-resume`
 
-- `inject`: `tools` · `subprocess` · `attachments`
-- `source`: [`packages/experimental/employment-resume/src/index.ts:16`](../packages/experimental/employment-resume/src/index.ts)
+- `inject`: `tools` · `subprocess` · `attachments` · `fs` · `workingDirectory`
+- `source`: [`packages/experimental/employment-resume/src/index.ts:18`](../packages/experimental/employment-resume/src/index.ts)
 
 ```ts config-catalog
 /** PDF layout and bounded processing configuration. */
 export interface Config {
+  /** Maximum PDF bytes admitted by the native import protocol. */
+  maxSourceBytes: number
   /** Maximum generated pages; overflowing content fails rather than truncates. */
   maxPages: number
   /** Body font size in points. */
@@ -5613,6 +5632,8 @@ export interface Config {
 ```ts config-catalog
 /** Activation skills and render bounds; lower deployment attachment limits take precedence. */
 export interface Config {
+  /** Whether Office tools require skill activation or are available immediately. */
+  availability: 'after-skill' | 'always'
   /** Skill names whose successful loading admits all three tools from the following step. */
   activationSkills: string[]
   /** Maximum images one render returns, including worksheet fragments. */
@@ -6660,7 +6681,6 @@ export interface Config {
 | `@deepseek-ai/dsh-employment-actions` | `storageDomain` | [`packages/experimental/employment-actions/src/index.ts`](../packages/experimental/employment-actions/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply` | `tools` · `applyStore` · `employmentActions` | [`packages/experimental/employment-apply/src/index.ts`](../packages/experimental/employment-apply/src/index.ts) |
 | `@deepseek-ai/dsh-employment-apply-protected` | `tools` | [`packages/experimental/employment-apply-protected/src/index.ts`](../packages/experimental/employment-apply-protected/src/index.ts) |
-| `@deepseek-ai/dsh-employment-interview` | `tools` · `interviewStore` · `memoryStore` | [`packages/experimental/employment-interview/src/index.ts`](../packages/experimental/employment-interview/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-stats` | — | [`packages/experimental/client-ui-stats/src/index.ts`](../packages/experimental/client-ui-stats/src/index.ts) |

@@ -227,6 +227,12 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-app-boot': ['lib/worker/profile-resolution-bootstrap.js'],
   // Apply publishes the Main journal adapter as its own runtime entry.
   '@deepseek-ai/dsh-employment-apply': ['lib/journal.js'],
+  // Resume editing publishes its second plugin entry, worker assets and third-party notices.
+  '@deepseek-ai/dsh-employment-resume': ['lib/documents.js', 'assets/*.mjs', 'assets/*.py', 'assets/*.ttf', 'assets/*.txt', 'THIRD_PARTY_NOTICES.md'],
+  // Bundled provider vectors carry their own attribution notice.
+  '@deepseek-ai/dsh-client-ui-settings-models': ['THIRD_PARTY_NOTICES.md'],
+  // Bundled connector artwork carries its own attribution notice.
+  '@deepseek-ai/dsh-client-ui-connectors': ['THIRD_PARTY_NOTICES.md'],
   '@deepseek-ai/dsh-client-ui-primitives': ['lib/client.*.js'],
   // The providing row publishes one chunk file per module id its entry registration provides.
   '@deepseek-ai/dsh-client-ui-react': ['lib/client.*.js'],

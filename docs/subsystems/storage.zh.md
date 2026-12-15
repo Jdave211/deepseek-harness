@@ -129,6 +129,19 @@ interface Domain<S extends DomainSpec> {
   table<N extends keyof S['tables'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>
 
   /**
+   * Apply one conditional multi-record mutation atomically.
+   *
+   * Conditions are checked by the backend against the medium in the same
+   * durable step as the writes. A failed condition applies nothing and
+   * resolves `false`; a backend failure rejects and leaves the readable
+   * state unchanged. The backend must support atomic conditional mutation;
+   * a per-record JSON layout rejects with `unsupported-mutation` rather than
+   * degrading to partial writes.
+   * @param mutation - exact-value conditions and record puts/deletes.
+   * @returns `true` when the mutation was applied.
+   */
+  applyMutation(mutation: KvMutation): Promise<boolean>
+  /**
    * Close this domain: reject new writes immediately, drain already-queued
    * writes (their events still emit), release the backend unit, then free
    * the domain name for a later open. Idempotent — repeated calls share one

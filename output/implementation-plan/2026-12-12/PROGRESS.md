@@ -9,11 +9,12 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 0 — composition and isolation | Implemented and fixture-verified | None; no live account or portal |
 | 1 — shared main memory and logged context | Implemented and fixture-verified | None |
 | 2 — durable actions, grants and recovery | Implemented: atomic storage, action state, Main journal join, automatic recovery | No live external action |
-| 3 — one complete Apply workflow | Slices 3.1–3.4 implemented; keyless Apply recording deferred | None |
-| 4 — Outbound | Started: durable contacts, suppressions, drafts and threads | No live provider |
-| 5 — Interview service | Partial: preparation, read-only imports and context view | None |
-| 6 — realtime Interview | Not started | — |
-| 7 — evaluation and releases | Not started; baseline suites only | — |
+| 3 — one complete Apply workflow | Complete: slices 3.1–3.4, verified submission, reconciliation and keyless Apply replay | No live portal |
+| 4 — Outbound | Local code path complete: durable state, action-ledger send seam, reconciliation, contained recovery and keyless Outbound replay. Production adapter and live tests pending | No live provider |
+| 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
+| 6 — integration scaffolding and pre-realtime readiness | Planned; audit and slices 6.1–6.7 recorded in the implementation plan | None |
+| 7 — realtime Interview | Not started | — |
+| 8 — evaluation and releases | Not started; baseline suites only | — |
 
 ## Phase 0 — composition and isolation
 
@@ -190,7 +191,7 @@ Limitations of this slice:
 
 - Account state is caller-reported metadata. Automatic existing-account probing and verification-message correlation remain caller-driven through the browser and read-only connector tools.
 - A draft stores hashes, answer IDs and references, not field values; filling and uploading still run through `apply_browser`.
-- Drafts do not yet name a tailoring playbook version. The brainstormed versioned playbook and run journal are deferred to a later slice/Phase 7 so automatic learning does not precede outcome evidence.
+- Drafts do not yet name a tailoring playbook version. The brainstormed versioned playbook and run journal are deferred to Phase 8 so automatic learning does not precede outcome evidence.
 - Submission, receipt evidence and final application completion remain slice 3.4.
 
 3.4 entry conditions, recorded before implementation:
@@ -317,20 +318,21 @@ Not verified: a booted desktop application, a real scheduled run, a live portal,
 
 The working tree still carries the concurrent document/PDF, browser-login and interview-analysis workstream. Slice 3.3 was implemented in the main checkout from the pushed milestone with only its own files staged; keep the same staging discipline while that work remains uncommitted.
 
-Next actionable step: continue Phase 4 with provider send/reconciliation adapters and live-account tests. Slices 3.1–3.4 are implemented and the Apply preset now has a keyless recorded scenario; Phase 4 has its durable state layer; Phase 2's local coordination, failure gate, restart recovery and task-local blockers remain complete.
+Next actionable step: Phase 6 — integration scaffolding and pre-realtime readiness ([implementation plan](IMPLEMENTATION-PLAN.md#phase-6--integration-scaffolding-and-pre-realtime-readiness)). The 14 December audit confirmed Phases 0–5 complete at their local scope and added Phase 6 slices 6.1–6.7 (land the uncommitted scaffolding workstream and restore gates, dispatch quotas and scheduled instruction, notifications, provider/search readiness, browser ownership/imports/account verification, outbound completion without a live provider, and release/live-checklist gates) before Phase 7 realtime voice.
 
-Known limitations recorded now:
+Known limitations recorded at 14 December 2026:
 
-- Fact supersession is two writes; a crash between them can leave two apparently current versions, resolved by highest version. Concurrent writers are serialized in one Host process, but a second process writing the same domain is unsupported. Atomic conditional mutation now covers mixed action records; it does not make fact supersession a single transaction.
-- Account and draft uniqueness are read-modify-write: `saveAccount` and `saveDraft` read the current row before their queued write, so two concurrent callers for one tenant or posting create two rows, and both drafts carry form revision 1. A reviewer reproduction against the in-memory domain returned two accounts and two drafts. Serialize per tenant and posting, or make the write a conditional mutation, before concurrent Apply runs are enabled.
-- Drafts store answer IDs, not answer revisions; the answer bank has no version, so an edited answer does not stale a draft. The plan's answer-revision binding remains open.
-- Action leases, journal reconciliation and checkpoints are implemented in the Host domain; Main now carries the action ID, admits dispatch before page work, refuses cancelled IDs and rechecks grant revocation. The Apply journal reader runs recovery at startup and on an interval; a DSH Schedule-delivered recovery job is not mounted yet.
-- Apply submission evidence checks remain unchanged from the planning audit: a receipt and artifact are present but not yet bound to the exact role/action/bytes; `employment-actions` adds the action-level binding but no consumer enforces it yet. Slice 3.1 binds application records to the posting JD hash; slice 3.2 landed evidence-bound fits and posting/role/JD/fact resume manifests. The submission manifest and receipt binding remain in slice 3.4.
-- Identity, browser ownership and the native dispatch journal remain as the plan described. The action store owns reservations and leases, and the browser/Main action-ID join, automatic recovery and task-local blockers are implemented; per-account serialization beyond the single tab queue and DSH Schedule-delivered wakeups remain pending.
-- Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step. The manifest is logged when called.
-- One employment recorded-session replay exists; a broader evaluation suite and release gating remain Phase 7.
-- The Apply preset now has a keyless recorded scenario (`snapshots/session/employment-apply/`): it mounts the real memory, action and Apply stores and policy, records reading Apply tools plus a denied `read`, and replays with no provider key set. The scenario was recorded through the pi-ai `openai` route because no DeepSeek key was available; replay substitutes the recorded stream.
-- No live provider, portal, connected mailbox, spend, or external action was exercised.
+- Uncommitted scaffolding workstream: document/productivity tools and `resume_import`, native browser password import, login fill, interruption classification and bookmark import, provider sign-in, connector integration templates with LinkedIn/Unipile UI, `interview_analyze` media analysis, and the settings/workspace/plugins UI are not committed. They leave `employment-memory` and `employment-interview` replays, `verify-config-catalog`, `constraints` and the client build red. Phase 6.1 lands them with manifests, fixtures and gates.
+- Automation quotas are not enforced at dispatch: `apply_submit` and `outbound_send` reserve uncapped action budgets (`null`); weekly and per-run limits count created application records in `createApplication`, not submissions; the weekly CAPTCHA budget is prompt text only while the per-grant attempt cap is the only enforced limit. The scheduled Apply instruction predates slices 3.3/3.4 and does not name `apply_account`, `apply_fit`, `apply_draft`, `apply_submit` or `reconcile`. Phase 6.2.
+- Action recovery runs on timers (Apply journal reader and Outbound interval) rather than DSH Schedule wakeups; per-account serialization and schedule-delivered wakeups remain pending. Phase 6.2.
+- Browser ownership is workspace-scoped: Main's browser guests use persistent partitions per workspace and the broker envelope carries no task/session/account identity; existing-account probing and verification-message correlation remain caller-driven. Phase 6.5.
+- There is no user-facing notification for blocked drafts, unknown submissions or outbound sends awaiting reconciliation, or scheduled-run outcomes; DSH surfaces cover schedule delivery history, session change notices, background-job notices and update attention only. Phase 6.3.
+- Provider sign-in is uncommitted; the only web search provider is DeepSeek (`web-search-deepseek`) and its availability depends on the recorder's key; the mail `OutboundProvider` seam has only fixture adapters. Phase 6.4/6.6; production mail adapter and live tests are external.
+- Outbound still lacks reply classification, follow-up scheduling and cancellation, cross-campaign suppression and the bounded inbound polling seam; planning produces drafts only. Phase 6.6.
+- Fact supersession is two writes (a crash can leave two apparent current versions resolved by highest version); a second process writing the same domain is unsupported; account, draft, posting and application uniqueness is serialized in one Host process only. Legacy duplicates are collapsed at Apply startup (newest account per tenant, highest-revision draft per posting).
+- Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step.
+- Keyless fixtures exist for `employment-memory`, `employment-apply`, `employment-outbound` and `employment-interview`; the memory and interview replays currently fail under the dirty workstream's extra tools (`resume_import`/documents and `interview_analyze`). Broader evaluation suites and release gating remain Phase 8.
+- No live provider, portal, connected mailbox, CAPTCHA spend or external action has been exercised; reviewer runs on Node 24.14.0 remain outside the declared `^24.22.3 || >=26.13.1` range.
 
 ## Changed files
 

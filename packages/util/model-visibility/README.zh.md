@@ -30,12 +30,15 @@ kind: "package-reference"
 每个插件创建一个数据源，并随插件生命周期释放：
 
 ```ts
+import type { Context } from '@deepseek-ai/cordis'
 import { createModelVisibilitySource, modelEnabled } from '@deepseek-ai/dsh-util-model-visibility'
 
-const visibility = createModelVisibilitySource()
-ctx.effect(() => () => { visibility.dispose() }, 'feature: model visibility')
+function register(ctx: Context, provider: { id: string }, models: readonly { id: string }[]): void {
+  const visibility = createModelVisibilitySource()
+  ctx.effect(() => () => { visibility.dispose() }, 'feature: model visibility')
 
-const shown = models.filter(model => modelEnabled(visibility.getSnapshot(), provider.id, model.id))
+  const shown = models.filter(model => modelEnabled(visibility.getSnapshot(), provider.id, model.id))
+}
 ```
 
 Models 设置页通过 `setModelEnabled(provider, model, enabled, allModelIds)` 写入。`allModelIds` 是提供商当前目录的显示顺序；因为缺省或空列表表示“全部启用”，关闭第一个模型时必须从完整列表出发。关闭最后一个启用的模型不会生效，因为存储格式无法表达空选择器。

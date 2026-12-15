@@ -73,6 +73,8 @@ const LIBREOFFICE_PACKAGES = new Set([
   '@deepseek-ai/libreoffice-kit-linux-arm64-glibc',
   '@deepseek-ai/libreoffice-kit-linux-x64-glibc',
 ])
+const MUPDF_PACKAGE = 'mupdf'
+const MUPDF_LICENSE = 'AGPL-3.0-or-later'
 
 /**
  * Whether a non-permissive runtime declaration has an identity-scoped owner
@@ -751,7 +753,8 @@ export function isPermissive(license: string): boolean {
 export function assertRuntimeLicenses(dependencies: readonly { name: string; license: string }[]): void {
   const rejected = dependencies.filter(dep => !isPermissive(dep.license)
     && !isOwnerAuthorizedRuntime(dep.name)
-    && !(LIBREOFFICE_PACKAGES.has(dep.name) && dep.license === 'MPL-2.0'))
+    && !(LIBREOFFICE_PACKAGES.has(dep.name) && dep.license === 'MPL-2.0')
+    && !(dep.name === MUPDF_PACKAGE && dep.license === MUPDF_LICENSE))
   if (rejected.length > 0) {
     throw new Error(`gen-third-party-notices: runtime ${rejected.map(dep => `${dep.name} (${dep.license})`).join(', ')} is not a permissive license; review the distribution terms and record the decision before regenerating.`)
   }
@@ -813,6 +816,7 @@ export async function render(): Promise<string> {
   const runtimeDeps = npm.filter(dep => dep.runtime)
   const devDeps = npm.filter(dep => !dep.runtime)
   const kitRuntime = runtimeDeps.some(dep => dep.name === LIBREOFFICE_KIT_PACKAGE)
+  const mupdfRuntime = runtimeDeps.some(dep => dep.name === MUPDF_PACKAGE)
   const vendored = collectVendored()
   const python = collectPython()
   const bundledPython = collectBundledPythonDependencies(primaryRuntimeLock.pythonPackages)
@@ -867,6 +871,11 @@ ${kitRuntime ? `
 ${[...LIBREOFFICE_PACKAGES].map(name => `\`${name}\``).join(', ')} declare MPL-2.0, which remains outside the permissive-license allowlist; the notices check accepts only these package identities at those terms. The [distribution decision](.agents/notes/implemented/architecture/2026-09-14-independent-libreoffice-kit.md) records the source obligations.
 
 The [kit repository](https://github.com/deepseek-ai/dsh-libreoffice-kit) supplies the corresponding LibreOffice source pin, modifications, build instructions, Node API, and artifact validation. Its engine packages retain their license and third-party notices; the Node API retains its MPL-2.0 declaration and NOTICE. Recipients must have access to those corresponding sources and notices.
+` : ''}
+${mupdfRuntime ? `
+## MuPDF document editing engine
+
+\`${MUPDF_PACKAGE}\` declares AGPL-3.0-or-later, which remains outside the permissive-license allowlist; the notices check accepts only this package identity at those terms. The private document-editing worker imports it for PDF text removal and raster validation. The [package notice](packages/experimental/employment-resume/THIRD_PARTY_NOTICES.md) records the worker's use and the redistribution obligations: retain notices and provide access to the corresponding source, or use separate commercial licensing from Artifex.
 ` : ''}
 
 ## Development-only npm dependencies

@@ -30,12 +30,15 @@ The package is a browser-safe library: no Cordis plugin, service, or session eve
 Create one source per plugin and dispose it with the plugin:
 
 ```ts
+import type { Context } from '@deepseek-ai/cordis'
 import { createModelVisibilitySource, modelEnabled } from '@deepseek-ai/dsh-util-model-visibility'
 
-const visibility = createModelVisibilitySource()
-ctx.effect(() => () => { visibility.dispose() }, 'feature: model visibility')
+function register(ctx: Context, provider: { id: string }, models: readonly { id: string }[]): void {
+  const visibility = createModelVisibilitySource()
+  ctx.effect(() => () => { visibility.dispose() }, 'feature: model visibility')
 
-const shown = models.filter(model => modelEnabled(visibility.getSnapshot(), provider.id, model.id))
+  const shown = models.filter(model => modelEnabled(visibility.getSnapshot(), provider.id, model.id))
+}
 ```
 
 The Models settings page writes through `setModelEnabled(provider, model, enabled, allModelIds)`. `allModelIds` is the provider's current catalog in display order; it is needed because an absent or empty selection means "every model enabled", so turning the first model off starts from that complete list. Disabling the last enabled model is a no-op, because the stored form cannot express an empty picker.

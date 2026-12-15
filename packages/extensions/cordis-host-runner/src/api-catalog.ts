@@ -9978,7 +9978,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmNativeAuth',
-    declaration: 'export interface LlmNativeAuth {\n    env: readonly string[];\n    oauth: boolean;\n}',
+    declaration: 'export interface LlmNativeAuth {\n    env: readonly string[];\n    oauth: boolean;\n    keyless?: boolean;\n}',
   },
   {
     name: 'LlmProviderInfo',
