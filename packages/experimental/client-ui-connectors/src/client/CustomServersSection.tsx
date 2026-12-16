@@ -112,8 +112,9 @@ export function CustomServersSection(props: CustomServersSectionProps): ReactNod
     }
     // The manager holds only a server that is on, so only that one has an account and a connection to test.
     const running = open?.state === 'on' ? open : undefined
-    const initial = open !== undefined && raw !== undefined ? draftFromEntry(open.name, raw)
-      : view.kind === 'new' && view.preset !== undefined ? presetDraft(view.preset) : emptyDraft()
+    let initial = emptyDraft()
+    if (open !== undefined && raw !== undefined) initial = draftFromEntry(open.name, raw)
+    else if (view.kind === 'new' && view.preset !== undefined) initial = presetDraft(view.preset)
     return (
       <section className={css.page} data-custom-servers>
         {notices}

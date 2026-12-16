@@ -219,12 +219,11 @@ export function apply(ctx: Context, config: Config): void {
         ...request.category === undefined ? {} : { category: request.category },
         ...request.limit === undefined ? {} : { limit: request.limit },
       })
-      const episodes = request.category === undefined
-        ? store.core.searchEpisodes(scope, {
-          ...request.text === undefined ? {} : { text: request.text },
-          ...request.limit === undefined ? {} : { limit: request.limit },
-        })
-        : []
+      const episodeQuery = {
+        ...request.text === undefined ? {} : { text: request.text },
+        ...request.limit === undefined ? {} : { limit: request.limit },
+      }
+      const episodes = request.category === undefined ? store.core.searchEpisodes(scope, episodeQuery) : []
       return Promise.resolve({ result: json({ facts, episodes }) })
     },
   }))

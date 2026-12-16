@@ -12,7 +12,7 @@ import { EmploymentMark, EmploymentName } from './Brand.tsx'
 import { PipelineMini } from './PipelineMini.tsx'
 import { PipelinePage } from './PipelinePage.tsx'
 import { fromRecords, type PipelineApplication } from './pipeline-data.ts'
-import { en as pipelineEn, zh as pipelineZh, type PipelineLocaleKey } from './pipeline-locales.ts'
+import { en as pipelineEn, zh as pipelineZh, ja as pipelineJa, es as pipelineEs, fr as pipelineFr, de as pipelineDe, ru as pipelineRu, pt as pipelinePt, type PipelineLocaleKey } from './pipeline-locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'employment.pipeline': PipelineLocaleKey }
@@ -71,7 +71,7 @@ export function apply(ctx: Context, config: SyncedConfig<EmploymentBrandConfig>)
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark', inject: brand }, EmploymentMark))
   ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', inject: brand }, EmploymentName))
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark', inject: brand }, EmploymentMark))
-  ctx.effect(() => ctx.locale.register('employment.pipeline', { en: pipelineEn, zh: pipelineZh }), 'employment.pipeline: copy')
+  ctx.effect(() => ctx.locale.register('employment.pipeline', { en: pipelineEn, zh: pipelineZh, ja: pipelineJa, es: pipelineEs, fr: pipelineFr, de: pipelineDe, ru: pipelineRu, pt: pipelinePt }), 'employment.pipeline: copy')
   // The Apply client owns the records; without it there is nothing to chart, so
   // both pipeline surfaces wait for its service instead of showing seed data.
   ctx.inject(['applyPipeline'], (child) => {

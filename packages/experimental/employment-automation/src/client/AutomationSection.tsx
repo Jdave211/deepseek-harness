@@ -152,7 +152,7 @@ export function AutomationSectionView({ settings, save, t, embedded = false }: A
     </section>
 
     <p className={css.note}>{t('automationPrivacy')}</p>
-    {status === 'idle' ? null : <p role={status === 'failed' ? 'alert' : 'status'} className={status === 'failed' ? css.failure : css.saved}>
+    {status !== 'idle' && <p role={status === 'failed' ? 'alert' : 'status'} className={status === 'failed' ? css.failure : css.saved}>
       {t(status === 'failed' ? 'automationSaveFailed' : 'automationSaved')}
     </p>}
   </section>

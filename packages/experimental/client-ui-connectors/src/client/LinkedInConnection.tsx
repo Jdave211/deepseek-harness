@@ -43,29 +43,29 @@ export function LinkedInConnection(props: LinkedInConnectionProps): ReactNode {
       <h1>{t('linkedin.title')}</h1><p>{t('linkedin.description')}</p>
     </div></header>
     {state.status === 'idle' || state.status === 'loading' ? <p role="status">{t('catalogue.loading')}</p> : null}
-    {state.status === 'error' || state.status === 'unavailable' ? <p className={css.notice} role="alert">
+    {(state.status === 'error' || state.status === 'unavailable') && <p className={css.notice} role="alert">
       {t('custom.loadFailed')}
       {state.status === 'error' ? <Button variant="ghost" size="sm" onClick={props.retry}>{t('retry')}</Button> : null}
-    </p> : null}
-    {state.failure !== undefined ? <p className={css.notice} role="alert">
+    </p>}
+    {state.failure !== undefined && <p className={css.notice} role="alert">
       {state.failure.kind === 'conflict' ? t('custom.conflict') : t('custom.refused', { message: state.failure.message })}
       <Button variant="ghost" size="sm" onClick={props.dismissFailure}>{t('close')}</Button>
-    </p> : null}
+    </p>}
     <section><h2>{t('linkedin.connection')}</h2><p>{t('linkedin.instructions')}</p>
-      {server === undefined || server.state === 'off' ? <Button variant="primary" onClick={enable} disabled={state.status !== 'ready' || state.saving}>
+      {(server === undefined || server.state === 'off') && <Button variant="primary" onClick={enable} disabled={state.status !== 'ready' || state.saving}>
         {t(server === undefined ? 'linkedin.enable' : 'linkedin.resume')}
-      </Button> : null}
+      </Button>}
       {server?.state === 'failed' ? <p role="alert">{t('custom.failed', { message: server.error })}</p> : null}
       {running && server.raw?.oauth !== undefined
         ? renderFactorySlot('connector.account', { account: 'mcp:linkedin', presentation: 'section' }) : null}
       {running && server.raw?.oauth === undefined ? <p role="alert">{t('linkedin.needsOAuth')}</p> : null}
-      {server !== undefined ? <div className={css.actions}>
+      {server !== undefined && <div className={css.actions}>
         <Button variant="ghost" size="sm" onClick={settings}>{t('linkedin.settings')}</Button>
         {running ? <Button variant="outline" size="sm" onClick={test} disabled={result?.status === 'running'}>{t('custom.probe')}</Button> : null}
-      </div> : null}
-      {result !== undefined ? <p role={result.status === 'failed' ? 'alert' : 'status'}>
+      </div>}
+      {result !== undefined && <p role={result.status === 'failed' ? 'alert' : 'status'}>
         {resultText}
-      </p> : null}
+      </p>}
     </section>
     <section><h2>{t('linkedin.linkTitle')}</h2><p>{t('linkedin.linkInstructions')}</p>
       <a href="https://dashboardv2.unipile.com" target="_blank" rel="noopener noreferrer">{t('linkedin.dashboard')}</a>

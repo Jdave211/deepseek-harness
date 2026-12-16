@@ -73,7 +73,8 @@ async function boot(presetId: 'apply' | 'outbound' | 'interviewing') {
   await ctx.plugin(MemoryStore)
   await ctx.plugin(OutboundStore)
   await ctx.plugin(InterviewStore, { maxJdChars: 4000 })
-  const preset = presetId === 'apply' ? 'preset-apply' : presetId === 'outbound' ? 'preset-outbound' : 'preset-interviewing'
+  const presets: Record<typeof presetId, string> = { apply: 'preset-apply', outbound: 'preset-outbound', interviewing: 'preset-interviewing' }
+  const preset = presets[presetId]
   await ctx.loader.root.update(presetPlugins(preset))
   await ctx.loader.await()
   return { ctx, agent: {} as Agent }

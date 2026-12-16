@@ -22,9 +22,12 @@ export interface RoomMessage {
   readonly text: string
 }
 
+/** Capture controls the room reads from its controller. */
+export type InterviewRoomController = Pick<InterviewController, 'liveStream' | 'start' | 'stop'>
+
 /** Props shared by the blank-home and active-Session room surfaces. */
 export interface InterviewRoomProps {
-  readonly controller: InterviewController
+  readonly controller: InterviewRoomController
   readonly state: InterviewState
   readonly messages?: readonly RoomMessage[] | undefined
   readonly variant: 'home' | 'session'
@@ -189,11 +192,12 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
     if (state.phase !== 'idle' || cameraRequesting) return
     const nextKind: InterviewKind = override ?? (cameraOn ? 'video' : 'audio')
     const modeTitle = nextKind === 'video' ? t('videoInterview') : t('voiceInterview')
-    const title = choice === undefined
-      ? modeTitle
-      : choice.job === undefined
+    let title = modeTitle
+    if (choice !== undefined) {
+      title = choice.job === undefined
         ? `${choice.interviewer.name} · ${modeTitle}`
         : `${choice.interviewer.name} · ${choice.job.role} ${t('titleAt')} ${choice.job.company}`
+    }
     replacePreview(null)
     setCameraOn(false)
     void controller.start(title, nextKind, {
@@ -217,21 +221,21 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
     if (recording) return { title: t('voiceInProgress'), hint: t('recordingHint') }
     return { title: t('cameraOff'), hint: t('cameraOffHint') }
   })()
-  const startLabel = requesting ? t('starting') : cameraOn ? t('startVideo') : t('startVoice')
+  let startLabel = cameraOn ? t('startVideo') : t('startVoice')
+  if (requesting) startLabel = t('starting')
 
   const previewTile = <div className={css.previewTile}
     style={{ backgroundImage: `url(${roomTemplate})` }}>
-    {showVideo
-      ? <video ref={videoRef} className={css.preview} muted autoPlay playsInline aria-label={t('camera')} />
-      : <div className={css.previewPlaceholder}>
-        <span className={css.avatar}>
-          <span className={css.avatarCore}>{recording && kind === 'audio' ? <IconMicrophoneOutlineRegular size={34} /> : <IconUserOutlineRegular size={34} />}</span>
-        </span>
-        <strong>{placeholder.title}</strong>
-        {placeholder.hint === '' ? null : <span>{placeholder.hint}</span>}
-        {cameraFailure === null ? null : <button type="button" className={css.retryCamera}
-          onClick={() => { void openCamera(videoDeviceId) }}>{t('tryCamera')}</button>}
-      </div>}
+    {showVideo && <video ref={videoRef} className={css.preview} muted autoPlay playsInline aria-label={t('camera')} />}
+    {!showVideo && <div className={css.previewPlaceholder}>
+      <span className={css.avatar}>
+        <span className={css.avatarCore}>{recording && kind === 'audio' ? <IconMicrophoneOutlineRegular size={34} /> : <IconUserOutlineRegular size={34} />}</span>
+      </span>
+      <strong>{placeholder.title}</strong>
+      {placeholder.hint === '' ? null : <span>{placeholder.hint}</span>}
+      {cameraFailure === null ? null : <button type="button" className={css.retryCamera}
+        onClick={() => { void openCamera(videoDeviceId) }}>{t('tryCamera')}</button>}
+    </div>}
     <span className={css.participantName}>{t('you')}</span>
     <details className={css.tileMenu}>
       <summary aria-label={t('more')} title={t('more')}><IconEllipsisOutlineRegular size={18} /></summary>
@@ -327,23 +331,22 @@ export function InterviewRoom({ controller, state, messages = [], variant, t }: 
     <div className={css.studioMain}>
       {previewTile}
       {deviceBar}
-      {recording || saving
-        ? <div className={css.callBar}>
-          <div>
-            <strong>{t(kind === 'video' ? 'videoMode' : 'voiceMode')}</strong>
-            <span>{saving ? t('saving') : `${elapsed(state.startedAt, Date.now())} · ${t('recordingLive')}`}</span>
-          </div>
-          <Button variant="outline" disabled={saving} onClick={stop}>{t('stop')}</Button>
+      {(recording || saving) && <div className={css.callBar}>
+        <div>
+          <strong>{t(kind === 'video' ? 'videoMode' : 'voiceMode')}</strong>
+          <span>{saving ? t('saving') : `${elapsed(state.startedAt, Date.now())} · ${t('recordingLive')}`}</span>
         </div>
-        : <div className={css.callBar}>
-          <div>
-            <strong>{t(cameraOn ? 'videoMode' : 'voiceMode')}</strong>
-            <span>{t('readyNoOne')}</span>
-          </div>
-          <Button variant="primary" disabled={requesting || cameraRequesting} onClick={() => { start() }}>
-            {startLabel}
-          </Button>
-        </div>}
+        <Button variant="outline" disabled={saving} onClick={stop}>{t('stop')}</Button>
+      </div>}
+      {!(recording || saving) && <div className={css.callBar}>
+        <div>
+          <strong>{t(cameraOn ? 'videoMode' : 'voiceMode')}</strong>
+          <span>{t('readyNoOne')}</span>
+        </div>
+        <Button variant="primary" disabled={requesting || cameraRequesting} onClick={() => { start() }}>
+          {startLabel}
+        </Button>
+      </div>}
     </div>
     <aside className={css.chatRail} aria-label={t('chatRail')}>
       <header className={css.chatRailHeader}><h2>{t('chatRail')}</h2><span>{t('savedCount', { count: state.recordings.length })}</span></header>

@@ -33,7 +33,7 @@ function looksLikeAddress(value: string): boolean {
 }
 
 /** Google search endpoint used for address-bar queries. */
-const SEARCH_ENDPOINT = 'https://www.google.com/search'
+const SEARCH_URL = 'https://www.google.com/search'
 
 /**
  * Resolve an address-bar value like a browser omnibox: a host or URL opens
@@ -48,7 +48,7 @@ export function parseBrowserEntry(input: string, applicationOrigin?: string): Br
   if (trimmed.length > MAX_BROWSER_URL_LENGTH) return { ok: false, reason: 'invalid' }
   if (looksLikeAddress(trimmed)) return parseBrowserAddress(trimmed, applicationOrigin)
   if (trimmed === '') return { ok: false, reason: 'empty' }
-  const url = new URL(SEARCH_ENDPOINT)
+  const url = new URL(SEARCH_URL)
   url.searchParams.set('q', trimmed)
   return { ok: true, target: { kind: 'https', url: url.href, title: trimmed.slice(0, 120) } }
 }

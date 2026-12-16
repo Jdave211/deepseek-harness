@@ -210,7 +210,9 @@ export class EmploymentVault {
           return 'cancelled'
         })
       }
-      return item.state === 'dispatched' ? 'dispatched' : item.state === 'cancelled' ? 'cancelled' : 'unknown'
+      if (item.state === 'dispatched') return 'dispatched'
+      if (item.state === 'cancelled') return 'cancelled'
+      return 'unknown'
     }
     return this.commit(() => {
       if (!this.data.cancelled.includes(actionId)) this.data.cancelled.push(actionId)

@@ -742,6 +742,7 @@ describe('tool-web execution through the real registry', () => {
       id: 'stub-search',
       available: () => available,
       search: request => request.query === 'long'
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- a bare string rejection is the covered scenario.
         ? Promise.reject('x'.repeat(600))
         : Promise.resolve({ sources: [{ url: 'https://ok.test' }], truncated: false }),
     }

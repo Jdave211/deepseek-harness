@@ -251,7 +251,7 @@ export function PipelineChart({ applications, width, height, compact = false, se
           x={node.x - 4} y={node.y - 4} width={nodeWidth + 8} height={node.height + 8} rx={4}
           fill="none" stroke="var(--dsw-alias-label-primary)" strokeWidth={1.5} pointerEvents="none"
         /> : null}
-        {compact ? null : <text
+        {!compact && <text
           x={labelX}
           y={onLeft ? node.y + node.height / 2 : node.y + 4}
           textAnchor={onLeft ? 'end' : 'start'}

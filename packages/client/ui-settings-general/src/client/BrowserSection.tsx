@@ -84,13 +84,10 @@ function SourceRow({ source, state, t, onImport, onPasswords }: {
   const empty = unavailable === undefined && source.count === 0
   const run = useCallback(() => { onImport(source) }, [onImport, source])
   const passwords = useCallback(() => { onPasswords?.(source) }, [onPasswords, source])
-  const detail = unavailable === 'permission'
-    ? t('browser.import.permission')
-    : unavailable === 'read'
-      ? t('browser.import.unreadable')
-      : empty
-        ? t('browser.import.none')
-        : t('browser.import.count').replace('{count}', String(source.count))
+  let detail = t('browser.import.count').replace('{count}', String(source.count))
+  if (unavailable === 'permission') detail = t('browser.import.permission')
+  else if (unavailable === 'read') detail = t('browser.import.unreadable')
+  else if (empty) detail = t('browser.import.none')
   return (
     <div className={css.sourceRow}>
       {browserMark(source)}
@@ -207,9 +204,12 @@ export function BrowserSection({
     if (bridge === undefined) return
     const readProfile = bridge.importPasswords?.bind(bridge)
     const readFile = bridge.importPasswordFile?.bind(bridge)
-    const run = source === undefined
-      ? readFile === undefined ? undefined : () => readFile()
-      : readProfile === undefined ? undefined : () => readProfile(source.id)
+    let run: (() => ReturnType<NonNullable<typeof readFile>>) | undefined
+    if (source === undefined) {
+      if (readFile !== undefined) run = () => readFile()
+    } else if (readProfile !== undefined) {
+      run = () => readProfile(source.id)
+    }
     if (run === undefined || passwordBusy) return
     setPasswordBusy(true)
     setPasswordStatus(t('browser.passwords.importing'))
@@ -263,36 +263,34 @@ export function BrowserSection({
             ))
             : null}
         </div>
-        {visibleImports === 0
-          ? null
-          : (
-            <div className={css.card}>
-              <button
-                type="button"
-                className={css.disclosureRow}
-                aria-expanded={importedOpen}
-                onClick={toggleImported}
-              >
-                <span>{t('browser.import.stored').replace('{count}', String(imported.length))}</span>
-                <IconChevronDownOutlineRegular
-                  size={14}
-                  className={importedOpen ? css.chevronOpen : undefined}
-                />
-              </button>
-              {importedOpen
-                ? (
-                  <ul className={css.bookmarkList}>
-                    {imported.slice(0, 200).map(bookmark => (
-                      <ImportedBookmarkRow key={bookmark.url} bookmark={bookmark} onOpen={openUrl} />
-                    ))}
-                  </ul>
-                )
-                : null}
-              {importedOpen && imported.length > 200
-                ? <p className={css.bookmarkMore}>{t('browser.import.more')}</p>
-                : null}
-            </div>
-          )}
+        {visibleImports > 0 && (
+          <div className={css.card}>
+            <button
+              type="button"
+              className={css.disclosureRow}
+              aria-expanded={importedOpen}
+              onClick={toggleImported}
+            >
+              <span>{t('browser.import.stored').replace('{count}', String(imported.length))}</span>
+              <IconChevronDownOutlineRegular
+                size={14}
+                className={importedOpen ? css.chevronOpen : undefined}
+              />
+            </button>
+            {importedOpen
+              ? (
+                <ul className={css.bookmarkList}>
+                  {imported.slice(0, 200).map(bookmark => (
+                    <ImportedBookmarkRow key={bookmark.url} bookmark={bookmark} onOpen={openUrl} />
+                  ))}
+                </ul>
+              )
+              : null}
+            {importedOpen && imported.length > 200
+              ? <p className={css.bookmarkMore}>{t('browser.import.more')}</p>
+              : null}
+          </div>
+        )}
       </section>
 
       {bookmarks?.importPasswordFile !== undefined && <section className={css.group}>

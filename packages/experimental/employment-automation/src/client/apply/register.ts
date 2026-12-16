@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { ApplyApplication, ApplyDesktopBridge } from '@deepseek-ai/dsh-employment-apply/types'
 import { ApplySetup } from './Setup.tsx'
 import { ApplySetupController } from './controller.ts'
-import { en, zh, type ApplyLocaleKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type ApplyLocaleKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'employment.apply': ApplyLocaleKey }
@@ -43,7 +43,7 @@ export async function registerApplySetup(ctx: Context): Promise<() => Promise<vo
   })
   const bridge = (globalThis as { dshDesktop?: { apply?: ApplyDesktopBridge } }).dshDesktop?.apply
   const controller = new ApplySetupController(bridge, async (reference, value) => (await ctx.remote.credentials.set(reference, value)).ok)
-  ctx.effect(() => ctx.locale.register('employment.apply', { en, zh }), 'employment.apply: copy')
+  ctx.effect(() => ctx.locale.register('employment.apply', { en, zh, ja, es, fr, de, ru, pt }), 'employment.apply: copy')
   ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
     name: 'plugins.detail.section', id: 'employment.apply', locale: 'employment.apply', order: -20,
     inject: () => ({ controller, hooks: { setup: controller.state } }),

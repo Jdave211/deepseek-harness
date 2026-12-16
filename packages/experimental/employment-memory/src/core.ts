@@ -444,12 +444,11 @@ export class MemoryCore {
     return await this.runExclusiveMany(keys, async () => {
       const existing = canonicalId === undefined ? this.companyByName(input.name) : this.getCompany(canonicalId)
       const now = Date.now()
+      const domain = input.domain ?? existing?.domain
       const record: MemoryCompany = {
         id: existing?.id ?? canonicalId ?? brandString<CompanyId>(randomUUID()),
         name: input.name,
-        ...input.domain === undefined
-          ? existing?.domain === undefined ? {} : { domain: existing.domain }
-          : { domain: input.domain },
+        ...domain === undefined ? {} : { domain },
         aliases: [...new Set([...(existing?.aliases ?? []), ...(input.aliases ?? [])])]
           .filter(alias => normalizedName(alias) !== normalizedName(input.name)),
         revision: (existing?.revision ?? 0) + 1,
@@ -629,9 +628,8 @@ export class MemoryCore {
     if (request.companyId !== undefined && role !== undefined && role.companyId !== request.companyId) {
       throw new Error(`role ${role.id} belongs to company ${role.companyId}, not ${request.companyId}`)
     }
-    const company = request.companyId === undefined
-      ? role === undefined ? undefined : this.getCompany(role.companyId)
-      : this.getCompany(request.companyId)
+    const requestedCompanyId = request.companyId ?? role?.companyId
+    const company = requestedCompanyId === undefined ? undefined : this.getCompany(requestedCompanyId)
     if (request.companyId !== undefined && company === undefined) throw new Error(`unknown company ${request.companyId}`)
     const effectiveCompanyId = request.companyId ?? role?.companyId
     const eligible = this.currentFacts(candidateId)
@@ -656,6 +654,8 @@ export class MemoryCore {
     }))
     const jdText = role?.jdText
     const excerpt = jdText === undefined ? undefined : jdText.slice(0, limits.maxJdChars)
+    const roleRequisition = role?.requisition === undefined ? {} : { requisition: role.requisition }
+    const jdExcerpt = excerpt === undefined ? {} : { jdExcerpt: excerpt }
     const manifestWithoutHash = {
       task: request.task,
       candidateId,
@@ -665,11 +665,11 @@ export class MemoryCore {
           roleId: role.id,
           companyId: role.companyId,
           title: role.title,
-          ...role.requisition === undefined ? {} : { requisition: role.requisition },
+          ...roleRequisition,
           url: role.url,
           origin: role.origin,
           jdSha256: role.jdSha256,
-          ...excerpt === undefined ? {} : { jdExcerpt: excerpt },
+          ...jdExcerpt,
           jdTruncated: jdText !== undefined && jdText.length > limits.maxJdChars,
           jdCapturedAt: role.jdCapturedAt,
           revision: role.revision,

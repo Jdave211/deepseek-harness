@@ -110,8 +110,8 @@ export class EmploymentNotifications extends TypertRemoteService {
    * @returns durable unacknowledged notifications.
    */
   @Remote('list')
-  async list(): Promise<EmploymentNotification[]> {
-    return this.core.list()
+  list(): Promise<EmploymentNotification[]> {
+    return Promise.resolve(this.core.list())
   }
 
   /**

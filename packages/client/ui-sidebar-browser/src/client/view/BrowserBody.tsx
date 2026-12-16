@@ -104,6 +104,22 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const submit = (event: SyntheticEvent): void => { event.preventDefault(); loadUrl(tab.id, draft) }
 
   const restoreTab = useCallback((): void => { restore(tab.id) }, [restore, tab.id])
+  let placeholder: ReactNode
+  if (frame.loading) placeholder = <div className={css.start}>{t('loading')}</div>
+  else if (recent.length === 0) placeholder = <div className={css.start}>{t('start')}</div>
+  else placeholder = <section className={css.recentPage} aria-label={t('recent.title')}>
+    <h2 className={css.recentHeading}>{t('recent.title')}</h2>
+    <ul className={css.recentList}>
+      {recent.map(visit => <li key={visit.url}>
+        <button type="button" className={css.recentRow} title={visit.url}
+          onClick={() => { loadUrl(tab.id, visit.url) }}>
+          <RecentFavicon host={visit.host} />
+          <span className={css.recentName}>{visit.title}</span>
+          <span className={css.recentUrl}> - {visitLabel(visit)}</span>
+        </button>
+      </li>)}
+    </ul>
+  </section>
 
   return (
     <div className={css.root}>
@@ -161,23 +177,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
           </Button>
         </section>}
         {restoreTarget === undefined && target === undefined && error === undefined && <div className={css.placeholder}>
-          {frame.loading
-            ? <div className={css.start}>{t('loading')}</div>
-            : recent.length === 0
-              ? <div className={css.start}>{t('start')}</div>
-              : <section className={css.recentPage} aria-label={t('recent.title')}>
-                <h2 className={css.recentHeading}>{t('recent.title')}</h2>
-                <ul className={css.recentList}>
-                  {recent.map(visit => <li key={visit.url}>
-                    <button type="button" className={css.recentRow} title={visit.url}
-                      onClick={() => { loadUrl(tab.id, visit.url) }}>
-                      <RecentFavicon host={visit.host} />
-                      <span className={css.recentName}>{visit.title}</span>
-                      <span className={css.recentUrl}> - {visitLabel(visit)}</span>
-                    </button>
-                  </li>)}
-                </ul>
-              </section>}
+          {placeholder}
         </div>}
       </div>
       {unknown && <p className={css.limit}>{t('address.unknown')}</p>}

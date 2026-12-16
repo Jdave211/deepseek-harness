@@ -148,10 +148,11 @@ export class ElectronWebViewImpl implements BrowserFrame {
   }
 
   private async createGuest(attachmentSignal: AbortSignal): Promise<void> {
+    const attachmentAborted = (): boolean => attachmentSignal.aborted
     this.workspaceKey ??= await this.workspace(attachmentSignal)
-    if (attachmentSignal.aborted) return
+    if (attachmentAborted()) return
     const reservation = await this.bridge.acquire(this.workspaceKey)
-    if (attachmentSignal.aborted) { await this.release(reservation.lease); return }
+    if (attachmentAborted()) { await this.release(reservation.lease); return }
     this.lease = reservation.lease
     this.guestLifetime = new AbortController()
     const signal = AbortSignal.any([attachmentSignal, this.guestLifetime.signal])

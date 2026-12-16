@@ -468,13 +468,17 @@ export class ApplyCore {
       await this.domain.table('postings').put(posting.id, posting)
       return { posting, created: false, jdChanged, staleApplicationIds: await this.markJdStale(posting.id, now) }
     }
-    const jdSnapshots = input.jd === undefined ? [] : [{
-      url: this.jdSnapshotUrl(input.jd.url, tenant),
-      sha256: input.jd.sha256,
+    const jd = input.jd
+    const jdTitle = jd?.title === undefined ? {} : { title: jd.title }
+    const jdSource = jd?.source === undefined ? {} : { source: jd.source }
+    const jdText = jd?.text === undefined ? {} : { text: jd.text }
+    const jdSnapshots = jd === undefined ? [] : [{
+      url: this.jdSnapshotUrl(jd.url, tenant),
+      sha256: jd.sha256,
       capturedAt: now,
-      ...input.jd.title === undefined ? {} : { title: input.jd.title },
-      ...input.jd.source === undefined ? {} : { source: input.jd.source },
-      ...input.jd.text === undefined ? {} : { text: input.jd.text },
+      ...jdTitle,
+      ...jdSource,
+      ...jdText,
     }]
     const posting: ApplyPosting = {
       id: `posting-${String(now)}-${String(++this.sequence)}`,

@@ -125,7 +125,7 @@ async function installedBundles(): Promise<ReadonlySet<string>> {
 
 /** Read a JSON file, or undefined when it is absent or unreadable. */
 async function readJson(path: string): Promise<unknown> {
-  try { return JSON.parse(await readFile(path, 'utf8')) as unknown }
+  try { return JSON.parse(await readFile(path, 'utf8')) }
   catch (_absentOrInvalid) { return undefined }
 }
 

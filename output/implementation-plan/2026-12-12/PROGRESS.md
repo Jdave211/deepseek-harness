@@ -480,11 +480,42 @@ corepack pnpm run build
 
 Result: all four gates pass; focused Employment/desktop suite passes 30 files and 191 tests; deployment test passes 2 tests; `typecheck` reports 5 gates passing; build reports 10 gates passing and 456 client artifacts. Full `hygiene` and `check:i18n` were also attempted and exposed remaining pre-existing branch debt outside these four gates (nested conditionals, unknown casts, product-isolation/classification, CSS selector, client-route naming, rescope residue, publint publication entries and missing shipped-language client dictionaries); those are recorded for follow-up before merge.
 
+## Hygiene and i18n gate cleanup after 6.4
+
+Cleared the remaining branch-wide hygiene and i18n gate debt before Slice 6.5:
+
+- Client locale dictionaries now cover all eight shipped languages for Employment automation (settings and Apply setup), Interview, Notifications and the Employment pipeline, with registrations updated and Japanese product-name placeholders restored in conversation, creation recommendations, plugin manager and sidebar browser copy.
+- `publint` publication entries now include `employment-apply` `lib/native-client.js` and `employment-resume` `lib/documents-*.js`; `claude-code-mods` no longer exports a nonexistent `./examples/*` path. `rescope-vendor` skips the product-name fixtures in Employment policy/apply-protected tests, `SEARCH_ENDPOINT` became `SEARCH_URL`, and the sidebar header selector is keyed as an explicit CSS-selector exception.
+- Removed the remaining `as unknown` test/desktop casts and refactored every new nested conditional expression into statements or extracted values; three retired baseline entries were pruned without adding allowances. Updated `InterviewRoom` to accept the capture-control subset of its controller and gave the interview room tests typed media/controller doubles.
+- Classified the six private Employment packages as `optional` in `product-package-policy.ts` and added a narrowly scoped `PRIVATE_DEPLOYMENT_DEPENDENCIES` allowlist in `verify-default-product-isolation.ts` for the source desktop profile's Employment edges; these remain builds from this checkout outside the default product closure.
+- Removed the unnecessary `async` from `EmploymentNotifications.list()` and regenerated the Cordis catalog and tool docs, and cleared residual branch lint errors in desktop/browser and Brave/tool-web tests.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm run hygiene
+corepack pnpm run check:i18n
+corepack pnpm run lint
+corepack pnpm run typecheck
+corepack pnpm run build
+corepack pnpm run doc-sync
+corepack pnpm run test:docs
+corepack pnpm exec vitest run \
+  packages/experimental/employment-notifications/tests packages/web/web-search-brave/tests \
+  packages/web/tool-web/tests apps/desktop/tests/browser-interruption.spec.ts \
+  packages/experimental/employment-interview/tests packages/experimental/employment-apply/tests \
+  packages/experimental/employment-memory/tests packages/experimental/employment-outbound/tests \
+  packages/experimental/client-ui-connectors/tests packages/client/ui-settings-general/tests \
+  packages/client/ui-workspace/tests packages/client/ui-sidebar/tests
+```
+
+Result: `hygiene` reports 31 of 31 gates passing, `check:i18n` 3 of 3, `lint` passes, `typecheck` 5 of 5, `build` 10 of 10 with 456 client artifacts, `doc-sync` 43 of 43, `test:docs` 21 of 21, and the focused client/Employment/web/desktop suite passes 80 files and 1332 tests. The four Playwright browser tests in `employment-apply-browser.spec.ts` could not run because the Playwright Chromium binary is not installed on this machine; the test file change was linted and typechecked.
+
 ## Remaining work and resume point
 
 Slices 6.1, 6.2, 6.3 and 6.4 landed locally in reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
 
-Next actionable step: Phase 6.5 — browser ownership, imports and account verification ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.4 is complete locally and 6.5–6.7 remain before Phase 7 realtime voice.
+Next actionable step: Phase 6.5 — browser ownership, imports and account verification ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.4 and its hygiene/i18n gate-debt cleanup are complete locally, and 6.5–6.7 remain before Phase 7 realtime voice.
 
 Known limitations recorded at 14 December 2026:
 

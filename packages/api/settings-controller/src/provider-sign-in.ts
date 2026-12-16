@@ -113,10 +113,16 @@ export class ProviderSignIns {
         attempt.controller.signal.removeEventListener('abort', abort)
       }
       attempt.answer = { id, resolve: (value) => { clean(); resolve(value) } }
+      const promptOptions = prompt.kind === 'select'
+        ? { options: prompt.options.map(option => ({ ...option })) }
+        : {}
+      const promptPlaceholder = prompt.kind !== 'select' && prompt.placeholder !== undefined
+        ? { placeholder: prompt.placeholder }
+        : {}
       attempt.view = { ...attempt.view, prompt: {
         id, kind: prompt.kind, message: prompt.message,
-        ...prompt.kind === 'select' ? { options: prompt.options.map(option => ({ ...option })) }
-          : prompt.placeholder === undefined ? {} : { placeholder: prompt.placeholder },
+        ...promptOptions,
+        ...promptPlaceholder,
       } }
       prompt.signal?.addEventListener('abort', abort, { once: true })
       attempt.controller.signal.addEventListener('abort', abort, { once: true })

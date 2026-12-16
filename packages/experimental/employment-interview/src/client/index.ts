@@ -21,7 +21,7 @@ import { InterviewLibrary } from './InterviewLibrary.tsx'
 import { PracticeRoom } from './PracticeRoom.tsx'
 import { PracticeDock } from './PracticeDock.tsx'
 import { PracticeSidebar } from './PracticeSidebar.tsx'
-import { en, zh, type InterviewLocaleKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type InterviewLocaleKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'employment.interview': InterviewLocaleKey }
@@ -82,7 +82,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }
   const notifications = createInterviewNotifications(publishNotification)
   const controller = new InterviewController(bridge, speech, startPractice, contextSource, notifications)
-  ctx.effect(() => ctx.locale.register('employment.interview', { en, zh }), 'employment.interview: copy')
+  ctx.effect(() => ctx.locale.register('employment.interview', { en, zh, ja, es, fr, de, ru, pt }), 'employment.interview: copy')
   ctx.effect(() => () => { controller.dispose() }, 'employment.interview: capture')
   const injectFace = () => ({ controller, hooks: { interview: controller.state } })
   ctx.slots.inject('conversation.hero.home', () => ctx.slots.register({

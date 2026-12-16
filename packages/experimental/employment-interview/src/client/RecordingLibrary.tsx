@@ -43,12 +43,13 @@ function EntryRow({ entry, controller, t, transcribing, analyzing }: {
     ? <Button onClick={() => { void controller.playback(entry.id).then((blob) => { if (blob !== undefined) setUrl(URL.createObjectURL(blob)) }) }}>{t('play')}</Button>
     : player
   const transcribeLabel = busy ? t('transcribing') : t('transcribe')
+  const debriefLabel = analyzing === entry.id ? t('analyzing') : t('debrief')
   const transcript = entry.transcript === undefined
     ? <Button disabled={busy || transcribing !== undefined || analyzing !== undefined}
       onClick={() => { void controller.transcribe(entry.id) }}>
       {transcribeLabel}</Button>
     : <Button disabled={busy || analyzing !== undefined || transcribing !== undefined}
-      onClick={() => { void controller.debrief(entry) }}>{analyzing === entry.id ? t('analyzing') : t('debrief')}</Button>
+      onClick={() => { void controller.debrief(entry) }}>{debriefLabel}</Button>
   const transcriptSummary = entry.transcript === undefined
     ? t('transcriptMissing')
     : t('transcriptReady', { count: entry.transcript.segments.length })

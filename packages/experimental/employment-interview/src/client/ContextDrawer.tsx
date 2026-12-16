@@ -1,4 +1,5 @@
 /** Imported preparation context displayed beside an Interviewing Session. */
+import type { ReactNode } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InterviewContextImport, InterviewContextView } from '../types.ts'
 import css from './Interview.module.css'
@@ -31,22 +32,22 @@ function kindKey(kind: InterviewContextImport['kind']): 'contextKindFact' | 'con
  */
 export function ContextDrawer({ context, failed, t }: ContextDrawerProps) {
   const imports = context?.imports ?? []
+  let content: ReactNode
+  if (context === undefined) content = <p>{t('contextLoading')}</p>
+  else if (imports.length === 0) content = <p>{t('contextEmpty')}</p>
+  else content = imports.map(item => <div key={item.id} className={css.row}>
+    <span>
+      <strong>{item.title}</strong>
+      <small>{t(kindKey(item.kind))} · {item.summary}</small>
+      <small>
+        {item.stale ? t('contextStale') : t('contextCurrent')}
+        {item.inScope ? '' : ` · ${t('contextOutOfScope')}`}
+      </small>
+    </span>
+  </div>)
   return <details className={css.library} open>
     <summary><strong>{t('contextTitle')}</strong></summary>
     {failed === true ? <p role="alert">{t('contextFailed')}</p> : null}
-    {context === undefined
-      ? <p>{t('contextLoading')}</p>
-      : imports.length === 0
-        ? <p>{t('contextEmpty')}</p>
-        : imports.map(item => <div key={item.id} className={css.row}>
-          <span>
-            <strong>{item.title}</strong>
-            <small>{t(kindKey(item.kind))} · {item.summary}</small>
-            <small>
-              {item.stale ? t('contextStale') : t('contextCurrent')}
-              {item.inScope ? '' : ` · ${t('contextOutOfScope')}`}
-            </small>
-          </span>
-        </div>)}
+    {content}
   </details>
 }

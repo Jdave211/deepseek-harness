@@ -811,7 +811,7 @@ async emit(input: NotificationInput): Promise<NotificationEmitResult>
  * Read every unacknowledged notification in creation order.
  * @returns durable unacknowledged notifications.
  */
-@Remote('list') async list(): Promise<EmploymentNotification[]>
+@Remote('list') list(): Promise<EmploymentNotification[]>
 
 /**
  * Acknowledge one notification; repeated calls preserve the first acknowledgement.

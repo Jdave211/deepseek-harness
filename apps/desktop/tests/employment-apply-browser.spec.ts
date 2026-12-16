@@ -51,13 +51,18 @@ async function fixture() {
         return
       }
       const signup = request.url === '/signup', login = request.url === '/login'
-      const endpoint = signup ? '/account' : login ? '/login' : '/application'
+      let endpoint = '/application'
+      if (signup) endpoint = '/account'
+      else if (login) endpoint = '/login'
+      let submitLabel = 'Apply'
+      if (signup) submitLabel = 'Create account'
+      else if (login) submitLabel = 'Log in'
       response.setHeader('Content-Type', 'text/html')
       response.end(`<!doctype html><title>Controlled ATS fixture</title><form id="form">
         <input name="email" aria-label="Email" required type="email">
         ${signup || login ? '<input name="password" type="password" aria-label="Password" required>' : '<input name="role" value="48584" readonly>'}
         <textarea name="g-recaptcha-response" hidden></textarea>
-        <button name="submit" type="submit">${signup ? 'Create account' : login ? 'Log in' : 'Apply'}</button></form><p id="receipt"></p>
+        <button name="submit" type="submit">${submitLabel}</button></form><p id="receipt"></p>
         <script>document.querySelector('form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
         const r=await fetch(${JSON.stringify(endpoint)},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:f.get('password')||undefined,challenge:f.get('g-recaptcha-response')||undefined,role:f.get('role')||undefined})});document.querySelector('#receipt').textContent=await r.text()})</script>`)
     })().catch(() => { response.writeHead(500).end('Fixture failed') })

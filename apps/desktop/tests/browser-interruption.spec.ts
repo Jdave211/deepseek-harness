@@ -10,7 +10,7 @@ it.each([
   ['https://example.test/', 'Too many requests', '', 'rate-limit'],
   ['https://www.linkedin.com/feed/', 'LinkedIn', 'Your account has been restricted', 'restricted'],
 ])('identifies %s and provides same-tab recovery', (url, title, text, kind) => {
-  expect(browserInterruption(url, title, text)).toMatchObject({ kind, next: expect.stringContaining('fresh snapshot') })
+  expect(browserInterruption(url, title, text)).toMatchObject({ kind, next: expect.stringContaining('fresh snapshot') as string })
 })
 
 it('does not treat a normal job or a user profile about verification as an access barrier', () => {

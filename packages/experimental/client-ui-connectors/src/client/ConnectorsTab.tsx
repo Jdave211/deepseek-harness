@@ -111,11 +111,18 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
       action: () => { openPage(`integration:${id}`) },
     }
   })
-  const otherServers: CatalogueItem[] = custom.servers.filter(server => !integrationPresets.some(id => id === server.name)).map(server => ({
-    id: `server:${server.id}`, useCase: 'custom', title: server.name,
-    description: t(server.state === 'on' ? 'catalogue.enabled' : server.state === 'failed' ? 'catalogue.failed' : 'catalogue.disabled'),
-    installed: true, action: () => { setView({ kind: 'server', id: server.id }) },
-  }))
+  const otherServers: CatalogueItem[] = custom.servers
+    .filter(server => !integrationPresets.some(id => id === server.name))
+    .map((server) => {
+      let descriptionKey: 'catalogue.enabled' | 'catalogue.failed' | 'catalogue.disabled' = 'catalogue.disabled'
+      if (server.state === 'on') descriptionKey = 'catalogue.enabled'
+      else if (server.state === 'failed') descriptionKey = 'catalogue.failed'
+      return {
+        id: `server:${server.id}`, useCase: 'custom', title: server.name,
+        description: t(descriptionKey),
+        installed: true, action: () => { setView({ kind: 'server', id: server.id }) },
+      }
+    })
   const external: CatalogueItem[] = props.installed
     .filter(pkg => !HIDDEN_PACKAGES.has(pkg.name) && !CONNECTORS.some(connector => connector.packageName === pkg.name)).map(pkg => ({
       id: pkg.name, useCase: 'custom', title: pkg.title, description: t('catalogue.plugin'), installed: true,

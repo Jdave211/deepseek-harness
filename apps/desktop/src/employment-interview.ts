@@ -6,6 +6,10 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { InterviewBegin, InterviewEntry, InterviewLibrary, InterviewPlayback, InterviewTranscript } from '@deepseek-ai/dsh-employment-interview/types'
 
+function defaultRecordingTitle(kind: 'audio' | 'video'): string {
+  return kind === 'video' ? 'Video interview' : 'Interview recording'
+}
+
 /** Largest single recording accepted from the renderer. */
 const MAX_RECORDING_BYTES = 512 * 1024 * 1024
 /** Largest streamed chunk accepted from one renderer message. */
@@ -130,7 +134,7 @@ export class DesktopEmploymentInterview {
     const createdAt = Date.now()
     const active: ActiveRecording = {
       id,
-      title: title.trim() === '' ? (kind === 'video' ? 'Video interview' : 'Interview recording') : title.trim(),
+      title: title.trim() === '' ? defaultRecordingTitle(kind) : title.trim(),
       format: container,
       kind,
       createdAt,

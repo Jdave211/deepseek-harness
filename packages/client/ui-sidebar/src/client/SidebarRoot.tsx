@@ -428,9 +428,8 @@ export function SidebarRoot({
                   onClick={openNewSession}
                 >
                   <span className={css.newSessionLabelMask}><span className={css.newSessionContent}>
-                    {wide
-                      ? persistentRail ? <IconEditOutlineMedium size={16} /> : <IconNewChatOutlineMedium size={14} />
-                      : <IconNewChatOutlineRegular size={windowsTitlebar ? 16 : 18} />}
+                    {wide && (persistentRail ? <IconEditOutlineMedium size={16} /> : <IconNewChatOutlineMedium size={14} />)}
+                    {!wide && <IconNewChatOutlineRegular size={windowsTitlebar ? 16 : 18} />}
                     {wide && <span className={clsx(css.newSessionLabel, css.wide)}>{t('session.new')}</span>}
                   </span></span>
                   {wide && newShortcut !== undefined && newShortcut.keys.length > 0 && <span className={css.newSessionShortcut} aria-hidden="true">

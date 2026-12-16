@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { ApplyAutomationSettings } from '../automation-settings.ts'
 import { AutomationSection, type AutomationInjected } from './AutomationSection.tsx'
 import { registerApplySetup } from './apply/register.ts'
-import { en, zh, type AutomationLocaleKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type AutomationLocaleKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'employment.automation': AutomationLocaleKey }
@@ -30,7 +30,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     // The settings page stays usable; the capabilities section reports its own state.
     ctx.logger.warn('employment-automation: Apply capabilities failed to mount', error)
   }
-  ctx.effect(() => ctx.locale.register('employment.automation', { en, zh }), 'employment.automation: copy')
+  ctx.effect(() => ctx.locale.register('employment.automation', { en, zh, ja, es, fr, de, ru, pt }), 'employment.automation: copy')
   const automation = ctx.configForms.get<ApplyAutomationSettings>('employment-automation')
   const injected = (): AutomationInjected => ({
     hooks: { automation },

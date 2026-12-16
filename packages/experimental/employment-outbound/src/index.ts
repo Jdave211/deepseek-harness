@@ -265,10 +265,11 @@ export function apply(ctx: Context): void {
         } else if (intent.state !== outcome) {
           throw new Error(`action ${message.actionId} is ${intent.state}, not ${outcome}`)
         }
+        const providerThreadFields = lookup.providerThreadId === undefined ? {} : { providerThreadId: lookup.providerThreadId }
         const terminal = lookup.accepted
           ? await core.markSent(message.id, {
             providerMessageId: lookup.providerMessageId,
-            ...lookup.providerThreadId === undefined ? {} : { providerThreadId: lookup.providerThreadId },
+            ...providerThreadFields,
             acceptedAt: Date.now(),
           })
           : await core.markFailed(message.id, 'provider did not accept the message')

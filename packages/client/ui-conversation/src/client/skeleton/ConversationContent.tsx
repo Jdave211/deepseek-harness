@@ -195,8 +195,9 @@ export function ConversationContent(props: ConversationContentProps) {
   // The blank home's headline and controls are one replaceable position: a
   // deployment-owned chain entry may swap them for its own surface without
   // touching the resident composer below.
+  const heroPreset = sessionId === undefined ? homePreset : preset
   const heroHome = hero
-    ? renderSlotChain('conversation.hero.home', { preset: (sessionId === undefined ? homePreset : preset) ?? undefined }, {
+    ? renderSlotChain('conversation.hero.home', { preset: heroPreset ?? undefined }, {
       fallback: (
         <>
           <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} />

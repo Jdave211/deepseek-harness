@@ -1495,7 +1495,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the created or existing notification and channels delivered now.',
       },
       {
-        signature: '@Remote(\'list\') async list(): Promise<EmploymentNotification[]>',
+        signature: '@Remote(\'list\') list(): Promise<EmploymentNotification[]>',
         description: 'Read every unacknowledged notification in creation order.',
         parameters: [],
         returns: 'durable unacknowledged notifications.',

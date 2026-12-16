@@ -30,11 +30,18 @@ function renderCatalogue(status: ConnectorsState['status'] = 'ready', version: s
       ...['Feishu', 'WeCom', 'DingTalk'].map(title => ({ name: `@deepseek-ai/dsh-${title.toLowerCase()}`, title }))], refreshing: false,
     t: ((key: ConnectorsLocaleKey, params?: Record<string, string>) => Object.entries(params ?? {}).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), en[key])) as ConnectorsTabProps['t'],
     useConnectors: bindSnapshotSelector(store), useCustomServers: bindSnapshotSelector(custom),
-    renderSlot: vi.fn((name: string, owner: CustomServersOwnerProps | ConnectorsActionOwnerProps | IntegrationConnectionOwnerProps) => name === 'connectors.integration' ? <div data-integration-connection={'integration' in owner ? owner.integration : ''}><button type="button" onClick={() => { owner.setView({ kind: 'list' }) }}>Done</button></div> : (
-      <div data-server-view={JSON.stringify('view' in owner ? owner.view : undefined)}>
-        <button type="button" onClick={() => { owner.setView({ kind: 'list' }) }}>Done</button>
-      </div>
-    )),
+    renderSlot: vi.fn((name: string, owner: CustomServersOwnerProps | ConnectorsActionOwnerProps | IntegrationConnectionOwnerProps) => {
+      if (name === 'connectors.integration') {
+        const integration = 'integration' in owner ? owner.integration : ''
+        return <div data-integration-connection={integration}><button type="button" onClick={() => { owner.setView({ kind: 'list' }) }}>Done</button></div>
+      }
+      const view = 'view' in owner ? owner.view : undefined
+      return (
+        <div data-server-view={JSON.stringify(view)}>
+          <button type="button" onClick={() => { owner.setView({ kind: 'list' }) }}>Done</button>
+        </div>
+      )
+    }),
   } as ConnectorsTabProps
   function Page(): ReactNode {
     const [page, setPage] = useState<string>()

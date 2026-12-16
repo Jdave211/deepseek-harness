@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import notificationsRemote from '@deepseek-ai/dsh-employment-notifications/remote'
 import type { EmploymentNotification, NotificationDeepLink, NotificationSnapshot } from '../types.ts'
-import { en, notificationCopy, zh, type NotificationLocaleKey } from './locales.ts'
+import { en, notificationCopy, zh, ja, es, fr, de, ru, pt, type NotificationLocaleKey } from './locales.ts'
 import { NotificationsToast, type NotificationsToastInjected } from './NotificationsToast.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -26,7 +26,7 @@ export const inject = ['slots', 'locale', 'remote', 'uiWorkspace']
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmountRemote = await ctx.remote.$mount(notificationsRemote)
-  ctx.effect(() => ctx.locale.register('employment.notifications', { en, zh }), 'employment.notifications: dictionaries')
+  ctx.effect(() => ctx.locale.register('employment.notifications', { en, zh, ja, es, fr, de, ru, pt }), 'employment.notifications: dictionaries')
   const t = ctx.locale.bind('employment.notifications')
   const current = createSnapshotStore<EmploymentNotification | null>(null)
   const skipped = new Set<string>()

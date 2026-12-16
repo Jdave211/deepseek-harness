@@ -232,11 +232,11 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // Notifications publishes the optional Host emission helper as its own runtime entry.
   '@deepseek-ai/dsh-employment-notifications': ['lib/emit.js'],
   // Apply publishes the Main journal adapter as its own runtime entry.
-  '@deepseek-ai/dsh-employment-apply': ['lib/journal.js'],
+  '@deepseek-ai/dsh-employment-apply': ['lib/journal.js', 'lib/native-client.js'],
   // Outbound publishes the composition-level recovery wakeup service as its own runtime entry.
   '@deepseek-ai/dsh-employment-outbound': ['lib/recovery.js'],
   // Resume editing publishes its second plugin entry, worker assets and third-party notices.
-  '@deepseek-ai/dsh-employment-resume': ['lib/documents.js', 'assets/*.mjs', 'assets/*.py', 'assets/*.ttf', 'assets/*.txt', 'THIRD_PARTY_NOTICES.md'],
+  '@deepseek-ai/dsh-employment-resume': ['lib/documents.js', 'lib/documents-*.js', 'assets/*.mjs', 'assets/*.py', 'assets/*.ttf', 'assets/*.txt', 'THIRD_PARTY_NOTICES.md'],
   // Bundled provider vectors carry their own attribution notice.
   '@deepseek-ai/dsh-client-ui-settings-models': ['THIRD_PARTY_NOTICES.md'],
   // Bundled connector artwork carries its own attribution notice.

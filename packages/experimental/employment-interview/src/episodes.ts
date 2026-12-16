@@ -140,11 +140,13 @@ export class InterviewEpisodicSource implements EpisodicSource {
     const records = new Map<string, ResumeRecord>()
     for (const artifact of this.memory.listArtifacts('resume')) {
       const roleId = artifact.roleId
+      const companyId = this.companyFor(roleId)
+      const companyFields = companyId === undefined ? {} : { companyId }
       records.set(artifact.id, {
         sourceId: artifact.id,
         version: 1,
         ...roleId === undefined ? {} : { roleId },
-        ...roleId === undefined ? {} : (this.companyFor(roleId) === undefined ? {} : { companyId: this.companyFor(roleId) }),
+        ...companyFields,
         ...artifact.sha256 === undefined ? {} : { sha256: artifact.sha256 },
         ...artifact.reference === undefined ? {} : { reference: artifact.reference },
         label: artifact.reference ?? `Resume ${artifact.id.slice(0, 8)}`,
@@ -171,13 +173,15 @@ export class InterviewEpisodicSource implements EpisodicSource {
         if (application.status !== 'submitted' && submission === undefined) continue
         const roleId = submission?.roleId === undefined ? undefined : brandString<RoleId>(submission.roleId)
         const existing = records.get(artifactId)
+        const recordRoleId = roleId ?? existing?.roleId
+        const recordCompanyId = roleId === undefined ? existing?.companyId : this.companyFor(roleId)
+        const recordRoleFields = recordRoleId === undefined ? {} : { roleId: recordRoleId }
+        const recordCompanyFields = recordCompanyId === undefined ? {} : { companyId: recordCompanyId }
         records.set(artifactId, {
           sourceId: artifactId,
           version: existing?.version ?? 1,
-          ...roleId === undefined ? (existing?.roleId === undefined ? {} : { roleId: existing.roleId }) : { roleId },
-          ...(roleId === undefined ? existing?.companyId : this.companyFor(roleId)) === undefined
-            ? {}
-            : { companyId: roleId === undefined ? existing?.companyId : this.companyFor(roleId) },
+          ...recordRoleFields,
+          ...recordCompanyFields,
           sha256,
           ...existing?.reference === undefined ? {} : { reference: existing.reference },
           label: `${application.company} — ${application.role}`,
@@ -202,9 +206,9 @@ export class InterviewEpisodicSource implements EpisodicSource {
       if (message.status !== 'sent') continue
       const contact = contacts.get(message.contactId)
       if (contact === undefined) continue
-      const thread = message.threadId === undefined
-        ? message.providerThreadId === undefined ? undefined : byProvider.get(message.providerThreadId)
-        : byId.get(message.threadId)
+      let thread: (typeof threads)[number] | undefined
+      if (message.threadId !== undefined) thread = byId.get(message.threadId)
+      else if (message.providerThreadId !== undefined) thread = byProvider.get(message.providerThreadId)
       const version = Math.max(1, message.updatedAt, thread?.updatedAt ?? 0)
       const threadId = thread?.id ?? message.threadId
       const providerThreadId = message.providerThreadId ?? thread?.providerThreadId

@@ -54,6 +54,7 @@ export function ProviderSignIn({ row, operations, t, onClose, onAuthorized, apiK
   }, [operations, row])
   useEffect(() => { setAnswer('') }, [view?.prompt?.id])
   const prompt = view?.prompt
+  const promptInputType = prompt?.kind === 'secret' ? 'password' : 'text'
   return <Modal open onClose={onClose} title={t('provider.signIn.title')} closeLabel={t('close')}>
     <div className={css['signInContent']}>
       <h3>{t('provider.signIn.title')}</h3>
@@ -70,7 +71,7 @@ export function ProviderSignIn({ row, operations, t, onClose, onAuthorized, apiK
       }}><label>{prompt.message}
           {prompt.kind === 'select' ? <select className={`${css['input']} ${css['selectInput']}`} value={answer} onChange={(event) => { setAnswer(event.target.value) }}>
             <option value="" />{prompt.options?.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select> : <input type={prompt.kind === 'secret' ? 'password' : 'text'} value={answer} placeholder={prompt.placeholder}
+          </select> : <input type={promptInputType} value={answer} placeholder={prompt.placeholder}
             autoComplete="off" onChange={(event) => { setAnswer(event.target.value) }} />}
         </label><Button type="submit" disabled={answer === ''}>{t('provider.signIn.continue')}</Button></form>}
       {apiKeyAvailable === true && onUseApiKey !== undefined

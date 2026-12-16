@@ -343,10 +343,11 @@ export function apply(ctx: Context): void {
     })
     if (draft.taskId !== undefined) {
       const actions = ctx.employmentActions.core
+      const unblockCondition = draft.unblockCondition === undefined ? {} : { unblockCondition: draft.unblockCondition }
       await actions.saveCheckpoint(draft.status === 'blocked'
         ? { taskId: draft.taskId, phase: 'apply', state: 'blocked',
           blockedReason: draft.blocker ?? draft.unanswered[0] ?? 'draft is blocked',
-          ...draft.unblockCondition === undefined ? {} : { unblockCondition: draft.unblockCondition } }
+          ...unblockCondition }
         : { taskId: draft.taskId, phase: 'apply', state: 'active' })
     }
     if (draft.status === 'blocked') {
@@ -565,6 +566,14 @@ export function apply(ctx: Context): void {
           ...request.resumeSha256 === undefined ? {} : { resumeSha256: request.resumeSha256 },
         }, exec.agent?.session.id) }) }
         case 'update': {
+          const receiptReference = request.receipt?.reference === undefined ? {} : { reference: request.receipt.reference }
+          const receiptEvidence = request.receipt?.evidence === undefined ? {} : { evidence: request.receipt.evidence }
+          const receiptFields = request.receipt === undefined ? {} : { receipt: {
+            kind: request.receipt.kind,
+            at: request.receipt.at,
+            ...receiptReference,
+            ...receiptEvidence,
+          } }
           const application = await core.updateApplication(request.id ?? '', {
             ...request.status === undefined ? {} : { status: request.status },
             ...request.stage === undefined ? {} : { stage: request.stage },
@@ -575,12 +584,7 @@ export function apply(ctx: Context): void {
             ...request.resumeSha256 === undefined ? {} : { resumeSha256: request.resumeSha256 },
             ...request.answerIds === undefined ? {} : { answerIds: request.answerIds },
             ...request.unanswered === undefined ? {} : { unanswered: request.unanswered },
-            ...request.receipt === undefined ? {} : { receipt: {
-              kind: request.receipt.kind,
-              at: request.receipt.at,
-              ...request.receipt.reference === undefined ? {} : { reference: request.receipt.reference },
-              ...request.receipt.evidence === undefined ? {} : { evidence: request.receipt.evidence },
-            } },
+            ...receiptFields,
             ...request.notes === undefined ? {} : { notes: request.notes },
           })
           if (application === undefined) throw new Error(`unknown application ${request.id ?? ''}`)
@@ -633,6 +637,16 @@ export function apply(ctx: Context): void {
       const { operation: request } = z.object({ operation: postingOperation }).parse(args)
       switch (request.op) {
         case 'save': {
+          const jdTitle = request.jd?.title === undefined ? {} : { title: request.jd.title }
+          const jdSource = request.jd?.source === undefined ? {} : { source: request.jd.source }
+          const jdText = request.jd?.text === undefined ? {} : { text: request.jd.text }
+          const jdFields = request.jd === undefined ? {} : { jd: {
+            url: request.jd.url,
+            sha256: request.jd.sha256,
+            ...jdTitle,
+            ...jdSource,
+            ...jdText,
+          } }
           const saved = await core.savePosting({
             company: request.company ?? '', role: request.role ?? '', url: request.url ?? '', origin: request.origin ?? '',
             ...request.requisition === undefined ? {} : { requisition: request.requisition },
@@ -641,13 +655,7 @@ export function apply(ctx: Context): void {
             ...request.source === undefined ? {} : { source: request.source },
             ...request.notes === undefined ? {} : { notes: request.notes },
             ...request.aliases === undefined ? {} : { aliases: request.aliases },
-            ...request.jd === undefined ? {} : { jd: {
-              url: request.jd.url,
-              sha256: request.jd.sha256,
-              ...request.jd.title === undefined ? {} : { title: request.jd.title },
-              ...request.jd.source === undefined ? {} : { source: request.jd.source },
-              ...request.jd.text === undefined ? {} : { text: request.jd.text },
-            } },
+            ...jdFields,
           })
           return { result: json(saved) }
         }

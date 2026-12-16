@@ -65,7 +65,10 @@ describe('Brave Search provider', () => {
         expect.objectContaining({
           id: 'brave-search',
           title: 'Brave Search',
-          description: expect.objectContaining({ en: expect.any(String), zh: expect.any(String) }),
+          description: expect.objectContaining({
+            en: expect.any(String) as string,
+            zh: expect.any(String) as string,
+          }) as { en: string; zh: string },
         }),
       ])
       expect(await ctx.web.searchReady()).toBe(true)
@@ -144,19 +147,19 @@ describe('Brave Search provider', () => {
       expect(await ctx.web.searchReady()).toBe(false)
       await expect(ctx.web.search({ query: 'q' })).rejects.toMatchObject({
         code: 'WEB_PROVIDER_CREDENTIAL_MISSING',
-        message: expect.stringContaining('BRAVE_SEARCH_API_KEY'),
+        message: expect.stringContaining('BRAVE_SEARCH_API_KEY') as string,
       })
       expect(fetchMock).not.toHaveBeenCalled()
     } finally { await ctx.fiber.dispose() }
     const blank = new BraveSearchProvider(() => options({ resolveApiKey: async () => '  ' }))
     await expect(blank.search({ query: 'q' })).rejects.toMatchObject({
       code: 'WEB_PROVIDER_CREDENTIAL_MISSING',
-      message: expect.stringContaining('is empty'),
+      message: expect.stringContaining('is empty') as string,
     })
     const malformed = new BraveSearchProvider(() => options({ resolveApiKey: async () => 'bad key\n' }))
     await expect(malformed.search({ query: 'q' })).rejects.toMatchObject({
       code: 'WEB_PROVIDER_ERROR',
-      message: expect.stringContaining('not a valid HTTP header value'),
+      message: expect.stringContaining('not a valid HTTP header value') as string,
     })
     const failedResolve = new BraveSearchProvider(() => options({
       resolveApiKey: async () => { throw new Error('store locked') },
@@ -184,11 +187,11 @@ describe('Brave Search provider', () => {
     try {
       vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'denied' }, 401)))
       await expect(ctx.web.search({ query: 'q' })).rejects.toMatchObject({
-        code: 'WEB_PROVIDER_ERROR', message: expect.stringContaining('HTTP 401'),
+        code: 'WEB_PROVIDER_ERROR', message: expect.stringContaining('HTTP 401') as string,
       })
       vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'unavailable' }, 503)))
       await expect(ctx.web.search({ query: 'q' })).rejects.toMatchObject({
-        code: 'WEB_PROVIDER_ERROR', message: expect.stringContaining('HTTP 503'),
+        code: 'WEB_PROVIDER_ERROR', message: expect.stringContaining('HTTP 503') as string,
       })
       vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 200 })))
       await expect(ctx.web.search({ query: 'q' })).rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR' })
@@ -196,7 +199,7 @@ describe('Brave Search provider', () => {
       await expect(ctx.web.search({ query: 'q' })).rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR' })
       vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down') }))
       await expect(ctx.web.search({ query: 'q' })).rejects.toMatchObject({
-        code: 'WEB_PROVIDER_ERROR', message: 'Brave Search request failed', cause: expect.any(Error),
+        code: 'WEB_PROVIDER_ERROR', message: 'Brave Search request failed', cause: expect.any(Error) as Error,
       })
       const abort = new AbortController()
       abort.abort(new Error('cancelled'))

@@ -54,7 +54,7 @@ function GoogleSetup({ controller, useSetup, t }: Props) {
       })
       event.target.value = ''
     }} /></label>
-    {state.result === undefined ? null : <p role={state.result === 'failed' ? 'alert' : 'status'}>{t(state.result)}</p>}
+    {state.result !== undefined && <p role={state.result === 'failed' ? 'alert' : 'status'}>{t(state.result)}</p>}
   </details>
 }
 
@@ -66,7 +66,7 @@ function AgentMailSetup({ controller, useSetup, t }: Props) {
       onChange={(event) => { setKey(event.target.value) }} /></label>
     <Button disabled={state.busy || key === ''} onClick={() => { void controller.agentmail(key).then((saved) => { if (saved) setKey('') }) }}>{t('saveConnection')}</Button>
     <Button disabled={state.busy} onClick={() => { void controller.agentmail('') }}>{t('useOAuth')}</Button>
-    {state.result === undefined ? null : <p role={state.result === 'failed' ? 'alert' : 'status'}>{t(state.result)}</p>}
+    {state.result !== undefined && <p role={state.result === 'failed' ? 'alert' : 'status'}>{t(state.result)}</p>}
   </details>
 }
 
@@ -134,7 +134,7 @@ function SetupBody({ controller, useSetup, t }: Props) {
     {state.data?.resumes.length === 0 ? <p>{t('noResumes')}</p> : state.data?.resumes.map(resume =>
       <div key={resume.id} className={css.row}><span>{resume.name}<code>{resume.id}</code></span></div>)}
     {state.busy ? <StateDot state="ongoing" /> : null}
-    {state.result === undefined ? null : <p role={state.result === 'failed' ? 'alert' : 'status'}>{t(state.result)}</p>}
+    {state.result !== undefined && <p role={state.result === 'failed' ? 'alert' : 'status'}>{t(state.result)}</p>}
     <p>{t('privacy')}</p>
   </section>
 }

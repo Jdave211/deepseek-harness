@@ -118,13 +118,13 @@ function PresetConnection(props: IntegrationConnectionProps & { readonly preset:
       <h1>{title}</h1><p>{t(`${preset}.description`)}</p>
     </div></header>
     {state.status === 'idle' || state.status === 'loading' ? <p role="status">{t('catalogue.loading')}</p> : null}
-    {state.status === 'error' || state.status === 'unavailable' ? <p className={css.notice} role="alert">{t('custom.loadFailed')}
+    {(state.status === 'error' || state.status === 'unavailable') && <p className={css.notice} role="alert">{t('custom.loadFailed')}
       {state.status === 'error' ? <Button variant="ghost" size="sm" onClick={props.retry}>{t('retry')}</Button> : null}
-    </p> : null}
-    {state.failure !== undefined ? <p className={css.notice} role="alert">
+    </p>}
+    {state.failure !== undefined && <p className={css.notice} role="alert">
       {state.failure.kind === 'conflict' ? t('custom.conflict') : t('custom.refused', { message: state.failure.message })}
       <Button variant="ghost" size="sm" onClick={props.dismissFailure}>{t('close')}</Button>
-    </p> : null}
+    </p>}
     <section><p>{help}</p>
       {!compatible ? <p role="alert">{t('setup.needsAdvanced')}</p> : null}
       {(tokenAuth || preset === 'google-workspace') && draft !== undefined && compatible
@@ -136,7 +136,7 @@ function PresetConnection(props: IntegrationConnectionProps & { readonly preset:
       {server?.state === 'failed' ? <p role="alert">{t('custom.failed', { message: server.error })}</p> : null}
       {running && compatible && !local && !tokenAuth && server.raw?.oauth !== undefined
         ? props.renderFactorySlot('connector.account', { account: `mcp:${preset}`, presentation: 'section' }) : null}
-      {running && compatible && local ? <div className={css.form}>
+      {running && compatible && local && <div className={css.form}>
         {preset === 'google-workspace' ? <label className={css.field}><span>{t('setup.email')}</span>
           <Input type="email" autoComplete="email" value={email} onChange={editEmail} />
         </label> : null}
@@ -148,17 +148,17 @@ function PresetConnection(props: IntegrationConnectionProps & { readonly preset:
         {account?.failed ? <p role="alert">{t('setup.signInFailed')}</p> : null}
         {account?.result?.phase === 'connected' ? <p role="status">{t('setup.connected')}</p> : null}
         {account?.result?.phase === 'not-connected' ? <p role="status">{t('setup.notConnected')}</p> : null}
-        {account?.result?.phase === 'waiting' ? <div className={css.challenge}>
+        {account?.result?.phase === 'waiting' && <div className={css.challenge}>
           <p>{t('setup.finishSignIn')}</p>
           {account.result.code !== undefined ? <p><span>{t('setup.deviceCode')}</span> <code>{account.result.code}</code></p> : null}
           <a href={account.result.url} target="_blank" rel="noopener noreferrer">{t('setup.openSignIn')}</a>
-        </div> : null}
-      </div> : null}
-      {server !== undefined ? <div className={css.actions}>
+        </div>}
+      </div>}
+      {server !== undefined && <div className={css.actions}>
         <Button variant="ghost" size="sm" onClick={advanced}>{t('setup.advanced')}</Button>
         {running ? <Button variant="outline" size="sm" onClick={test} disabled={result?.status === 'running'}>{t('custom.probe')}</Button> : null}
-      </div> : null}
-      {result !== undefined ? <p role={result.status === 'failed' ? 'alert' : 'status'}>{probeText}</p> : null}
+      </div>}
+      {result !== undefined && <p role={result.status === 'failed' ? 'alert' : 'status'}>{probeText}</p>}
     </section>
   </article>
 }

@@ -106,6 +106,7 @@
 }
 
 /* An expanded search takes the row from the wordmark, like the reference. */
+/* css-selector-gate: the ported header action owns its aria-expanded state inside a fixed slot, so the ancestor logo row must react to that state without a class the ported control can key on. */
 .logoRow:has(.headerActionsSeat [aria-expanded='true']) .brand {
   display: none;
 }

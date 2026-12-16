@@ -8,27 +8,47 @@ import { en } from '../src/client/locales.ts'
 
 const t = (key: keyof typeof en): string => en[key]
 
+type RoomController = Pick<InterviewController, 'liveStream' | 'start' | 'stop'>
+
 function mediaStream(): MediaStream {
-  return { getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream
+  const stream = Object.assign(new EventTarget(), {
+    active: true,
+    id: 'test-stream',
+    onaddtrack: null,
+    onremovetrack: null,
+    addTrack: () => {},
+    removeTrack: () => {},
+    clone: () => mediaStream(),
+    getAudioTracks: () => [],
+    getVideoTracks: () => [],
+    getTracks: () => [],
+    getTrackById: () => null,
+  })
+  return stream
 }
 
 const idle: InterviewState = { phase: 'idle', recordings: [] }
 
 function room(): {
-  readonly controller: InterviewController
+  readonly controller: RoomController
   readonly start: ReturnType<typeof vi.fn>
   readonly stop: ReturnType<typeof vi.fn>
   readonly view: ReturnType<typeof render>
 } {
   const start = vi.fn(async () => {})
   const stop = vi.fn(async () => {})
-  const controller = { start, stop, liveStream: undefined } as unknown as InterviewController
+  const controller: RoomController = { start, stop, liveStream: undefined }
   const view = render(<InterviewRoom controller={controller} state={idle} variant="home" t={t} />)
   return { controller, start, stop, view }
 }
 
-function media(): { getUserMedia: ReturnType<typeof vi.fn> } {
-  return navigator.mediaDevices as unknown as { getUserMedia: ReturnType<typeof vi.fn> }
+let mediaDevices: {
+  getUserMedia: ReturnType<typeof vi.fn>
+  enumerateDevices: ReturnType<typeof vi.fn>
+}
+
+function media(): typeof mediaDevices {
+  return mediaDevices
 }
 
 /** One enumerated device with the fields the room reads. */
@@ -37,11 +57,14 @@ function device(kind: MediaDeviceKind, deviceId: string, label: string): MediaDe
 }
 
 beforeEach(() => {
+  mediaDevices = {
+    getUserMedia: vi.fn(async () => mediaStream()),
+    enumerateDevices: vi.fn(async () => []),
+  }
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
     value: {
-      getUserMedia: vi.fn(async () => mediaStream()),
-      enumerateDevices: vi.fn(async () => []),
+      ...mediaDevices,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     },
@@ -79,8 +102,8 @@ it('joins with voice after the camera is turned off', async () => {
 })
 
 it('offers microphone and camera picks and hands both to capture', async () => {
-  const enumerated = navigator.mediaDevices as unknown as { enumerateDevices: ReturnType<typeof vi.fn> }
-  enumerated.enumerateDevices.mockResolvedValue([
+  const enumerated = media().enumerateDevices
+  enumerated.mockResolvedValue([
     device('audioinput', 'mic-1', 'Default - AirPods (Bluetooth)'),
     device('videoinput', 'cam-1', 'EMEET SmartCam Nova 4K (328f:00af)'),
     device('audiooutput', 'spk-1', 'Mac mini Speakers (Built-in)'),
@@ -155,7 +178,7 @@ it('adds an interviewer, links an interview application and removes the intervie
 
 
 it('renders the conversation rail during an active session recording', () => {
-  const controller = { start: vi.fn(async () => {}), stop: vi.fn(async () => {}), liveStream: undefined } as unknown as InterviewController
+  const controller: RoomController = { start: vi.fn(async () => {}), stop: vi.fn(async () => {}), liveStream: undefined }
   render(<InterviewRoom controller={controller} state={{ ...idle, phase: 'recording', recordingKind: 'audio', startedAt: 0 }} variant="session"
     messages={[{ role: 'assistant', text: 'Tell me about yourself.' }]} t={t} />)
   expect(screen.getByText(en.chatRail)).toBeTruthy()
