@@ -12,7 +12,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 3 — one complete Apply workflow | Complete: slices 3.1–3.4, verified submission, reconciliation and keyless Apply replay | No live portal |
 | 4 — Outbound | Local code path complete: durable state, action-ledger send seam, reconciliation, contained recovery and keyless Outbound replay. Production adapter and live tests pending | No live provider |
 | 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
-| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.4 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe, independent Brave Search beside DeepSeek with incomplete-coverage reporting, hardened read-only connector admission and credential setup docs, and four keyless replays green. Slices 6.5–6.7 remain | No live account or provider |
+| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.4 complete locally; gate-debt cleanup complete for package dependencies, plugin entry exports, locale metadata and official catalog: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe, independent Brave Search beside DeepSeek with incomplete-coverage reporting, hardened read-only connector admission and credential setup docs, and four keyless replays green. Slices 6.5–6.7 remain | No live account or provider |
 | 7 — realtime Interview | Not started | — |
 | 8 — evaluation and releases | Not started; baseline suites only | — |
 
@@ -441,6 +441,44 @@ corepack pnpm run verify-client-ui-i18n
 Result: focused web/bundle/policy/connector/settings suite passes 19 files and 341 tests; provider sign-in host/client and llm route suite passes 5 files and 74 tests; PTC snapshots pass 53 tests and focused web-search/employment/tool-error-details snapshots pass 14 tests; full keyless snapshot suite passes 327 tests with 2 skipped; `typecheck` reports 5 gates passing; `build` reports 10 gates passing and 456 client artifacts; `doc-sync` reports 43 of 43 gates; `constraints` and the client UI i18n gate pass; the new Brave provider meets the per-file 100% coverage gate, and the changed `tool-web` search and `employment-policy` files pass their coverage thresholds.
 
 Not verified: live Brave or DeepSeek search credentials, live Gmail/AgentMail authorization or sending, production send-adapter wiring, live provider sign-in against real accounts, or any external action.
+
+## Gate-debt cleanup after 6.4
+
+Fixed the four repo-wide static gates identified in review and added them to the slice verification list in the implementation plan:
+
+- `verify-package-dependencies`: `employment-automation` now reads its live `Volatile` config references directly and no longer imports `isVolatile` from cosmokit. `dsh-storage-domain#domainTable` is classified beside `defineDomain`, and the new shared helper subpaths `@deepseek-ai/dsh-employment-memory/values` and `@deepseek-ai/dsh-employment-notifications/emit` are classified as peer-required service exports. Running the gate's `--fix` repaired the selected client-host manifests (including removing stale peer declarations and moving safe runtime dependencies to `dependencies`).
+- `verify-plugin-entry-exports`: moved cross-package runtime helpers to internal modules or dedicated subpaths with tsdown entries and tsconfig paths (`employment-actions/wakeup`, `employment-memory/values`, `employment-notifications/emit`), updated production and test consumers, and removed the remaining extra root runtime exports (`ActionCore`/`ActionController`/`ActionRuntime`/`actionsDomain`/`attemptKey`, `currentPolicy`, `INTERVIEW_TOOL_NAMES`, `MemoryCore` and source helpers, `MEMORY_TOOL_NAMES`, `NotificationCore`/`notificationInputSchema`/`notificationsDomain`/named `Config`, `recoverOutbound`, and policy manifest/helper exports) from plugin entries.
+- `verify-locale-metadata` and `verify-package-meta`: added all eight shipped-language locale files for the Employment packages, `ui-employment`, and AgentMail/Gmail/Google Calendar connectors, with locale exports and publication entries; translated the connector Chinese metadata. All package locale metadata now passes both gates.
+- `verify-official-bundle-catalog`: removed `@deepseek-ai/dsh-notion` from the `apps/cli` and Employment bundle installation dependencies and from the Employment profile additions so the official connector catalog installs it on demand; updated the deployment test expectation.
+- Added `verify-package-dependencies`, `verify-plugin-entry-exports`, `verify-locale-metadata`, `verify-package-meta`, `verify-official-bundle-catalog`, `constraints` and `test:docs` to the per-slice verification instructions in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md), with a reminder to run the `ciSharedStaticGates` set explicitly before landing each slice.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm run verify-package-dependencies
+corepack pnpm run verify-plugin-entry-exports
+corepack pnpm run verify-locale-metadata
+corepack pnpm run verify-package-meta
+corepack pnpm run verify-official-bundle-catalog
+corepack pnpm run constraints
+corepack pnpm run verify-cordis-config
+corepack pnpm exec vitest run \
+  packages/experimental/employment-actions/tests \
+  packages/experimental/employment-automation/tests \
+  packages/experimental/employment-apply/tests \
+  packages/experimental/employment-interview/tests \
+  packages/experimental/employment-memory/tests \
+  packages/experimental/employment-notifications/tests \
+  packages/experimental/employment-outbound/tests \
+  packages/experimental/employment-policy/tests \
+  packages/bundle/employment/tests \
+  apps/desktop/tests/employment-action-recovery.spec.ts
+node --test employment/tests/deployment.test.mjs
+corepack pnpm run typecheck
+corepack pnpm run build
+```
+
+Result: all four gates pass; focused Employment/desktop suite passes 30 files and 191 tests; deployment test passes 2 tests; `typecheck` reports 5 gates passing; build reports 10 gates passing and 456 client artifacts. Full `hygiene` and `check:i18n` were also attempted and exposed remaining pre-existing branch debt outside these four gates (nested conditionals, unknown casts, product-isolation/classification, CSS selector, client-route naming, rescope residue, publint publication entries and missing shipped-language client dictionaries); those are recorded for follow-up before merge.
 
 ## Remaining work and resume point
 

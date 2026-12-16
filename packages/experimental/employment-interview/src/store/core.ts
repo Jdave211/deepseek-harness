@@ -13,7 +13,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type { EpisodeSummary, MemorySelector, SelectionResult, SelectorQuery } from '@deepseek-ai/dsh-employment-memory'
 import type { CandidateId, ImportedContent, InterviewScope, SelectedFact, CompanyId, RoleId, FactCategory } from '@deepseek-ai/dsh-employment-memory/types'
-import { factCategories } from '@deepseek-ai/dsh-employment-memory'
+import { factCategories } from '@deepseek-ai/dsh-employment-memory/values'
 import type { ImportId, InterviewImport, InterviewImportView, InterviewPractice, InterviewPracticeAnswer,
   InterviewPreparation, InterviewProgress, InterviewRubricResult, PracticeAnswerId, PracticeId, PreparationId,
   RubricResultId, InterviewRubricVerdict } from '../practice.ts'

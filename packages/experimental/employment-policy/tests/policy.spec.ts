@@ -11,6 +11,7 @@ import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { expect, it, onTestFinished } from 'vitest'
 import * as Policy from '../src/index.ts'
+import { isReadOnlyConnectorTool } from '../src/capabilities.ts'
 
 /** Boot one preset scope guarded by the real policy plugin. */
 async function boot(preset: Policy.PresetCapability): Promise<{ ctx: Context; agent: Agent; scoped: Context }> {
@@ -154,7 +155,7 @@ it('admits only read-shaped connector operations and refuses mail mutations', ()
     'mcp__gmail__get_message', 'mcp__gmail__search_emails', 'mcp__gmail__list_labels', 'mcp__gmail__list_drafts',
     'mcp__gmail__get_attachment', 'mcp__agentmail__list_inboxes', 'mcp__agentmail__get_message',
     'mcp__agentmail__get_thread', 'mcp__agentmail__search_messages', 'mcp__agentmail__retrieve_attachment',
-  ]) expect(Policy.isReadOnlyConnectorTool(name), name).toBe(true)
+  ]) expect(isReadOnlyConnectorTool(name), name).toBe(true)
   for (const name of [
     'mcp__gmail__send_message', 'mcp__gmail__send_email', 'mcp__gmail__draft_email', 'mcp__gmail__create_draft',
     'mcp__gmail__delete_email', 'mcp__gmail__trash_email', 'mcp__gmail__archive_email', 'mcp__gmail__mark_email_read',
@@ -162,7 +163,7 @@ it('admits only read-shaped connector operations and refuses mail mutations', ()
     'mcp__agentmail__send_message', 'mcp__agentmail__create_inbox', 'mcp__agentmail__delete_message',
     'mcp__agentmail__update_draft', 'mcp__agentmail__reply_to_message', 'mcp__agentmail__create_draft',
     'mcp__agentmail__add_label',
-  ]) expect(Policy.isReadOnlyConnectorTool(name), name).toBe(false)
+  ]) expect(isReadOnlyConnectorTool(name), name).toBe(false)
 })
 
 it('does not restrict dispatch outside the guarded preset scope', async () => {

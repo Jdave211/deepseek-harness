@@ -13,6 +13,7 @@
       "default": "./lib/index.js"
     },
     "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "@deepseek-ai/dsh-tools": "workspace:*"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",

@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { DomainFacility, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import EmploymentNotifications, {
-  NotificationCore, notificationsDomain, type Config as NotificationConfig,
-} from '../src/index.ts'
+import EmploymentNotifications, { type Config as NotificationConfig } from '../src/index.ts'
+import { NotificationCore } from '../src/core.ts'
+import { notificationsDomain } from '../src/domain.ts'
 import type { NotificationInput } from '../src/types.ts'
 
 /** Shared result accepted by the durable notifications suite. */

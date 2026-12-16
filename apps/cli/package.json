@@ -126,7 +126,6 @@
     "@deepseek-ai/dsh-agentmail": "workspace:*",
     "@deepseek-ai/dsh-gmail": "workspace:*",
     "@deepseek-ai/dsh-google-calendar": "workspace:*",
-    "@deepseek-ai/dsh-notion": "workspace:*",
     "@deepseek-ai/dsh-employment-apply": "workspace:*",
     "@deepseek-ai/dsh-employment-apply-protected": "workspace:*",
     "@deepseek-ai/dsh-employment-resume": "workspace:*"

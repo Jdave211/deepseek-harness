@@ -15,13 +15,14 @@ import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { isJsonValue } from '@deepseek-ai/dsh-util-values'
 import type { CompanyId, RoleId } from '@deepseek-ai/dsh-employment-memory/types'
-import { factCategories } from '@deepseek-ai/dsh-employment-memory'
+import { factCategories } from '@deepseek-ai/dsh-employment-memory/values'
 import z from 'zod'
 import Schema from '@deepseek-ai/schemastery'
 import type { PracticeAnswerId, PracticeId, PreparationId } from './practice.ts'
 import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import type {} from './store/index.ts'
 import { analyzeTranscript } from './analysis.ts'
+import { INTERVIEW_TOOL_NAMES } from './tool-names.ts'
 
 export const name = 'employment-interview'
 
@@ -35,16 +36,6 @@ export interface Config {
 }
 export const Config: Schema<Partial<Config>, Config> = Schema.object({ toolsEnabled: Schema.boolean().default(true) })
 
-
-/** Tool names this plugin registers. */
-export const INTERVIEW_TOOL_NAMES = {
-  prepare: 'interview_prepare',
-  search: 'interview_search',
-  import: 'interview_import',
-  context: 'interview_context',
-  practice: 'interview_practice',
-  rubric: 'interview_rubric',
-} as const
 
 /** Narrow the shared JSON test to a type guard for tool results. */
 function isJson(value: unknown): value is JsonValue {

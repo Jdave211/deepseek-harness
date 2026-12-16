@@ -225,6 +225,12 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   ],
   // Owned Worker bundles import this public bootstrap before their business entry.
   '@deepseek-ai/dsh-app-boot': ['lib/worker/profile-resolution-bootstrap.js'],
+  // The action service publishes its recovery wakeup helper as its own runtime entry.
+  '@deepseek-ai/dsh-employment-actions': ['lib/wakeup.js'],
+  // Main memory publishes its shared fact vocabulary as its own runtime entry.
+  '@deepseek-ai/dsh-employment-memory': ['lib/values.js'],
+  // Notifications publishes the optional Host emission helper as its own runtime entry.
+  '@deepseek-ai/dsh-employment-notifications': ['lib/emit.js'],
   // Apply publishes the Main journal adapter as its own runtime entry.
   '@deepseek-ai/dsh-employment-apply': ['lib/journal.js'],
   // Outbound publishes the composition-level recovery wakeup service as its own runtime entry.

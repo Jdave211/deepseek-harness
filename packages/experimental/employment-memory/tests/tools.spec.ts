@@ -13,7 +13,7 @@ import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import MemoryStore from '@deepseek-ai/dsh-employment-memory/store'
 import * as MemoryTools from '@deepseek-ai/dsh-employment-memory'
-import { USER_SOURCE } from '@deepseek-ai/dsh-employment-memory'
+import { USER_SOURCE } from '../src/core.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { expect, it, onTestFinished } from 'vitest'
 

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Protected Apply mode",
+    "description": "Protected Apply guard that delegates dispatch decisions to the Apply capability manifest."
+  }
+}

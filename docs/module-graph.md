@@ -583,6 +583,7 @@ flowchart TD
   pkg_client_connection --> pkg_scope
   pkg_credentials --> pkg_launch_environment
   pkg_client_ui_environment --> pkg_error
+  pkg_employment_automation --> pkg_employment_notifications
   pkg_experimental_computer_use_cua_driver_mcp --> pkg_computer_use
   pkg_host_directory_picker_auto --> pkg_host_webserver
   pkg_anonymous_user_id --> pkg_brand
@@ -621,9 +622,6 @@ flowchart TD
   pkg_credentials_local --> pkg_launch_environment
   pkg_cua_mcp --> pkg_app_boot
   pkg_cua_mcp --> pkg_attachment
-  pkg_employment_notifications --> pkg_brand
-  pkg_employment_notifications --> pkg_storage_domain
-  pkg_employment_notifications --> pkg_typert_protocol
   pkg_environment --> pkg_llm
   pkg_experimental_webworker_runtime --> pkg_client_connection
   pkg_experimental_webworker_runtime --> pkg_client_modules
@@ -1319,6 +1317,8 @@ flowchart TD
   pkg_deepseek_chat_import --> pkg_session_title
   pkg_deepseek_chat_import --> pkg_tool_web
   pkg_employment_apply_protected --> pkg_employment_policy
+  pkg_employment_interview --> pkg_employment_memory
+  pkg_employment_interview --> pkg_tools
   pkg_experimental_auto_review --> pkg_agent
   pkg_experimental_auto_review --> pkg_agent_instructions
   pkg_experimental_auto_review --> pkg_llm
@@ -1669,7 +1669,6 @@ flowchart TD
   pkg_tool_document --> pkg_working_directory
   pkg_client_ui_connectors --> pkg_credentials
   pkg_client_ui_connectors --> pkg_mcp_manager
-  pkg_client_ui_connectors --> pkg_tools
   pkg_client_ui_im_connector --> pkg_im_connector
   pkg_experimental_client_ui_forge --> pkg_experimental_forge
   pkg_experimental_client_ui_forge --> pkg_experimental_worktree
@@ -1824,12 +1823,6 @@ flowchart TD
   pkg_sdk_jsonrpc_server --> pkg_user_questions
   pkg_sdk_jsonrpc_server --> pkg_util_time
   pkg_sdk_jsonrpc_server --> pkg_working_directory
-  pkg_employment_outbound --> pkg_brand
-  pkg_employment_outbound --> pkg_employment_actions
-  pkg_employment_outbound --> pkg_employment_notifications
-  pkg_employment_outbound --> pkg_storage_domain
-  pkg_employment_outbound --> pkg_tools
-  pkg_employment_outbound --> pkg_util_values
   pkg_employment_apply --> pkg_employment_actions
   pkg_employment_apply --> pkg_employment_automation
   pkg_employment_apply --> pkg_employment_memory
@@ -1839,25 +1832,12 @@ flowchart TD
   pkg_employment_apply --> pkg_tools
   pkg_employment_apply --> pkg_typert_protocol
   pkg_employment_apply --> pkg_util_values
-  pkg_employment_automation --> pkg_api_remotes
-  pkg_employment_automation --> pkg_brand
-  pkg_employment_automation --> pkg_client_store
-  pkg_employment_automation --> pkg_client_ui_plugin_manager
-  pkg_employment_automation --> pkg_client_ui_sidebar_browser
-  pkg_employment_automation --> pkg_client_ui_sidebar_right
-  pkg_employment_automation --> pkg_employment_apply
-  pkg_employment_automation --> pkg_employment_notifications
-  pkg_employment_automation --> pkg_schedule
-  pkg_employment_automation --> pkg_storage_domain
-  pkg_employment_interview --> pkg_brand
-  pkg_employment_interview --> pkg_employment_apply
-  pkg_employment_interview --> pkg_employment_memory
-  pkg_employment_interview --> pkg_employment_notifications
-  pkg_employment_interview --> pkg_employment_outbound
-  pkg_employment_interview --> pkg_storage_domain
-  pkg_employment_interview --> pkg_tools
-  pkg_employment_interview --> pkg_typert_protocol
-  pkg_employment_interview --> pkg_util_values
+  pkg_employment_outbound --> pkg_brand
+  pkg_employment_outbound --> pkg_employment_actions
+  pkg_employment_outbound --> pkg_employment_notifications
+  pkg_employment_outbound --> pkg_storage_domain
+  pkg_employment_outbound --> pkg_tools
+  pkg_employment_outbound --> pkg_util_values
 ```
 
 <!-- BEGIN GENERATED module-graph:packages -->
@@ -1991,6 +1971,7 @@ flowchart TD
 | [`client-ui-office-frame-forwarding`](../packages/experimental/client-ui-office-frame-forwarding) | `experimental` | — |
 | [`client-ui-read-aloud`](../packages/experimental/client-ui-read-aloud) | `experimental` | — |
 | [`cua-bundle`](../packages/experimental/cua-bundle) | `experimental` | — |
+| [`employment-notifications`](../packages/experimental/employment-notifications) | `experimental` | — |
 | [`employment-resume`](../packages/experimental/employment-resume) | `experimental` | — |
 | [`experimental-badge-skill-bundle`](../packages/experimental/badge-skill-bundle) | `experimental` | — |
 | [`experimental-client-ui-claude-code-mods`](../packages/experimental/client-ui-claude-code-mods) | `experimental` | — |
@@ -2045,6 +2026,7 @@ flowchart TD
 | [`client-connection`](../packages/client/connection) | `client` | [`scope`](../packages/core/scope) |
 | [`credentials`](../packages/credentials/credentials) | `credentials` | [`launch-environment`](../packages/util/launch-environment) |
 | [`client-ui-environment`](../packages/experimental/client-ui-environment) | `experimental` | [`error`](../packages/util/error) |
+| [`employment-automation`](../packages/experimental/employment-automation) | `experimental` | [`employment-notifications`](../packages/experimental/employment-notifications) |
 | [`experimental-computer-use-cua-driver-mcp`](../packages/experimental/computer-use-cua-driver-mcp) | `experimental` | [`computer-use`](../packages/computer-use/computer-use) |
 | [`host-directory-picker-auto`](../packages/host/directory-picker-auto) | `host` | [`host-webserver`](../packages/host/webserver) |
 | [`anonymous-user-id`](../packages/identity/anonymous-user-id) | `identity` | [`brand`](../packages/util/brand), [`home-paths`](../packages/util/home-paths) |
@@ -2068,7 +2050,6 @@ flowchart TD
 | [`authorization`](../packages/credentials/authorization) | `credentials` | [`credentials`](../packages/credentials/credentials), [`error`](../packages/util/error) |
 | [`credentials-local`](../packages/credentials/credentials-local) | `credentials` | [`atomic-write`](../packages/util/atomic-write), [`credentials`](../packages/credentials/credentials), [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment) |
 | [`cua-mcp`](../packages/experimental/cua-mcp) | `experimental` | [`app-boot`](../packages/boot/app-boot), [`attachment`](../packages/attachment/attachment) |
-| [`employment-notifications`](../packages/experimental/employment-notifications) | `experimental` | [`brand`](../packages/util/brand), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`environment`](../packages/experimental/environment) | `experimental` | [`llm`](../packages/llm/llm) |
 | [`experimental-webworker-runtime`](../packages/experimental/webworker-runtime) | `experimental` | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`host-webserver`](../packages/host/webserver) |
 | [`im-telegram-store`](../packages/experimental/im-telegram-store) | `experimental` | [`credentials`](../packages/credentials/credentials), [`storage-domain`](../packages/storage/storage-domain) |
@@ -2241,6 +2222,7 @@ flowchart TD
 | [`cua`](../packages/experimental/cua) | `experimental` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`error`](../packages/util/error), [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node), [`scope`](../packages/core/scope), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tools`](../packages/core/tools), [`user-questions`](../packages/interaction/user-questions) |
 | [`deepseek-chat-import`](../packages/experimental/deepseek-chat-import) | `experimental` | [`session`](../packages/core/session), [`session-store`](../packages/core/session-store), [`session-title`](../packages/session/session-title), [`tool-web`](../packages/web/tool-web) |
 | [`employment-apply-protected`](../packages/experimental/employment-apply-protected) | `experimental` | [`employment-policy`](../packages/experimental/employment-policy) |
+| [`employment-interview`](../packages/experimental/employment-interview) | `experimental` | [`employment-memory`](../packages/experimental/employment-memory), [`tools`](../packages/core/tools) |
 | [`experimental-auto-review`](../packages/experimental/auto-review) | `experimental` | [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), [`llm`](../packages/llm/llm), [`permission-presets`](../packages/interaction/permission-presets), [`session`](../packages/core/session), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
 | [`experimental-forge-session`](../packages/experimental/forge-session) | `experimental` | [`experimental-forge`](../packages/experimental/forge), [`llm`](../packages/llm/llm), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`session-store`](../packages/core/session-store), [`shell`](../packages/shell/shell), [`shell-env`](../packages/shell/shell-env), [`tools`](../packages/core/tools) |
 | [`im`](../packages/experimental/im) | `experimental` | [`agent`](../packages/core/agent), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`attachment`](../packages/attachment/attachment), [`fs`](../packages/fs/fs), [`llm`](../packages/llm/llm), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
@@ -2287,7 +2269,7 @@ flowchart TD
 | [`compaction-basic`](../packages/compaction/compaction-basic) | `compaction` | [`agent`](../packages/core/agent), [`commands`](../packages/interaction/commands), [`compaction`](../packages/compaction/compaction), [`compaction-tool-result-pruner`](../packages/compaction/compaction-tool-result-pruner), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`token-meter`](../packages/llm/token-meter) |
 | [`session-reference`](../packages/context/session-reference) | `context` | [`agent`](../packages/core/agent), [`compaction`](../packages/compaction/compaction), [`llm`](../packages/llm/llm), [`output-retention`](../packages/util/output-retention), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`session-projection-cache`](../packages/session/session-projection-cache), [`session-query`](../packages/session-query/session-query), [`session-title`](../packages/session/session-title), [`spill`](../packages/spill/spill), [`subagent`](../packages/subagent/subagent), [`system-prompt`](../packages/core/system-prompt), [`typert-protocol`](../packages/typert/protocol) |
 | [`tool-document`](../packages/document/tool-document) | `document` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`error`](../packages/util/error), [`fs`](../packages/fs/fs), [`llm`](../packages/llm/llm), [`office-kit`](../packages/document/office-kit), [`skill`](../packages/skill/skill), [`subagent`](../packages/subagent/subagent), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
-| [`client-ui-connectors`](../packages/experimental/client-ui-connectors) | `experimental` | [`credentials`](../packages/credentials/credentials), [`mcp-manager`](../packages/mcp/mcp-manager), [`tools`](../packages/core/tools) |
+| [`client-ui-connectors`](../packages/experimental/client-ui-connectors) | `experimental` | [`credentials`](../packages/credentials/credentials), [`mcp-manager`](../packages/mcp/mcp-manager) |
 | [`client-ui-im-connector`](../packages/experimental/client-ui-im-connector) | `experimental` | [`im-connector`](../packages/experimental/im-connector) |
 | [`experimental-client-ui-forge`](../packages/experimental/client-ui-forge) | `experimental` | [`experimental-forge`](../packages/experimental/forge), [`experimental-worktree`](../packages/experimental/worktree), [`fs`](../packages/fs/fs), [`session-store`](../packages/core/session-store), [`timeout`](../packages/util/timeout) |
 | [`experimental-subagent-oar`](../packages/experimental/subagent-oar) | `experimental` | [`error`](../packages/util/error), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`subagent`](../packages/subagent/subagent), [`subprocess`](../packages/subprocess/subprocess) |
@@ -2312,8 +2294,6 @@ flowchart TD
 | [`employment-actions`](../packages/experimental/employment-actions) | `experimental` | [`brand`](../packages/util/brand), [`schedule`](../packages/schedule/schedule), [`storage-domain`](../packages/storage/storage-domain) |
 | [`tool-schedule`](../packages/schedule/tool-schedule) | `schedule` | [`llm`](../packages/llm/llm), [`schedule`](../packages/schedule/schedule), [`subagent`](../packages/subagent/subagent), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`sdk-jsonrpc-server`](../packages/sdk/server) | `sdk` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`commands`](../packages/interaction/commands), [`deepseek-auth`](../packages/account/deepseek-auth), [`goal`](../packages/goal/goal), [`llm`](../packages/llm/llm), [`llm-deepseek-api-key`](../packages/llm/llm-deepseek-api-key), [`mcp-manager`](../packages/mcp/mcp-manager), [`permission-presets`](../packages/interaction/permission-presets), [`schedule`](../packages/schedule/schedule), [`scope`](../packages/core/scope), [`sdk-protocol`](../packages/sdk/protocol), [`session`](../packages/core/session), [`subagent`](../packages/subagent/subagent), [`user-approval`](../packages/interaction/user-approval), [`user-questions`](../packages/interaction/user-questions), [`util-time`](../packages/util/time), [`working-directory`](../packages/session/working-directory) |
-| [`employment-outbound`](../packages/experimental/employment-outbound) | `experimental` | [`brand`](../packages/util/brand), [`employment-actions`](../packages/experimental/employment-actions), [`employment-notifications`](../packages/experimental/employment-notifications), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`util-values`](../packages/util/values) |
 | [`employment-apply`](../packages/experimental/employment-apply) | `experimental` | [`employment-actions`](../packages/experimental/employment-actions), [`employment-automation`](../packages/experimental/employment-automation), [`employment-memory`](../packages/experimental/employment-memory), [`employment-notifications`](../packages/experimental/employment-notifications), [`error`](../packages/util/error), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`util-values`](../packages/util/values) |
-| [`employment-automation`](../packages/experimental/employment-automation) | `experimental` | [`api-remotes`](../packages/api/remotes), [`brand`](../packages/util/brand), [`client-store`](../packages/client/store), [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager), [`client-ui-sidebar-browser`](../packages/client/ui-sidebar-browser), [`client-ui-sidebar-right`](../packages/client/ui-sidebar-right), [`employment-apply`](../packages/experimental/employment-apply), [`employment-notifications`](../packages/experimental/employment-notifications), [`schedule`](../packages/schedule/schedule), [`storage-domain`](../packages/storage/storage-domain) |
-| [`employment-interview`](../packages/experimental/employment-interview) | `experimental` | [`brand`](../packages/util/brand), [`employment-apply`](../packages/experimental/employment-apply), [`employment-memory`](../packages/experimental/employment-memory), [`employment-notifications`](../packages/experimental/employment-notifications), [`employment-outbound`](../packages/experimental/employment-outbound), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`util-values`](../packages/util/values) |
+| [`employment-outbound`](../packages/experimental/employment-outbound) | `experimental` | [`brand`](../packages/util/brand), [`employment-actions`](../packages/experimental/employment-actions), [`employment-notifications`](../packages/experimental/employment-notifications), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`util-values`](../packages/util/values) |
 <!-- END GENERATED module-graph:packages -->

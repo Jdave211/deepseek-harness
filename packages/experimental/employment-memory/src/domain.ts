@@ -11,9 +11,10 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import z from 'zod'
 import type {
-  ArtifactId, CandidateId, CompanyId, FactCategory, FactEvidence, FactId, FactSource, FactSourceQuality,
-  FactStatus, MemoryArtifact, MemoryCompany, MemoryFactVersion, MemoryRole, RoleId,
+  ArtifactId, CandidateId, CompanyId, FactEvidence, FactId, FactSource, FactSourceQuality,
+  MemoryArtifact, MemoryCompany, MemoryFactVersion, MemoryRole, RoleId,
 } from './types.ts'
+import { factCategories, factStatuses } from './values.ts'
 
 export type {
   ArtifactId, CandidateId, CompanyId, ContextCompany, ContextFact, ContextManifest, ContextRole, FactCategory,
@@ -32,13 +33,6 @@ const roleId = z.string().min(1).transform(value => brandString<RoleId>(value))
 /** Artifact identity parser. */
 const artifactId = z.string().min(1).transform(value => brandString<ArtifactId>(value))
 
-/** Candidate fact categories, excluding values that must never be stored. */
-export const factCategories = [
-  'identity', 'experience', 'education', 'skill', 'preference', 'compensation', 'availability', 'project', 'other',
-] as const satisfies readonly FactCategory[]
-
-/** Trust statuses in increasing strength. */
-export const factStatuses = ['confirmed', 'unconfirmed', 'derived'] as const satisfies readonly FactStatus[]
 
 /** Source mechanisms for a fact or correction. */
 export const factSourceKinds = ['user', 'answer_bank', 'resume', 'artifact', 'portal', 'import', 'model'] as const

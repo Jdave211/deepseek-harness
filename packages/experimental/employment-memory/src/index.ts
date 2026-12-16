@@ -16,7 +16,8 @@ import Schema from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import z from 'zod'
 import { MODEL_SOURCE, type MemoryCore } from './core.ts'
-import { factCategories, factStatuses } from './domain.ts'
+import { factCategories, factStatuses } from './values.ts'
+import { MEMORY_TOOL_NAMES } from './tool-names.ts'
 import type { CompanyId, FactId, RoleId } from './types.ts'
 import type {} from './store/index.ts'
 
@@ -125,20 +126,12 @@ const contextOperation = z.object({
   includeDerived: z.boolean().optional(),
 }).strict()
 
-export { MemoryCore, MODEL_SOURCE, USER_SOURCE, answerBankSource, sha256Text } from './core.ts'
-export { factCategories, factStatuses } from './domain.ts'
 export type {
   EpisodeSummary, EpisodicKind, EpisodicSource, MemorySelector, SelectionResult, SelectorQuery,
 } from './selector.ts'
+export type { MemoryCore } from './core.ts'
 export type { ArtifactStaleness, ContextLimits, ContextRequest, FactWrite, RecordFactInput } from './core.ts'
 export type * from './types.ts'
-
-/** Model-facing names registered by this plugin. */
-export const MEMORY_TOOL_NAMES = {
-  context: 'memory_context',
-  fact: 'memory_fact',
-  role: 'memory_role',
-} as const
 
 /**
  * Register the main-memory tools.

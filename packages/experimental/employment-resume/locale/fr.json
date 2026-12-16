@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Outils PDF de CV",
+    "description": "Inspecte les PDF sources importés, hiérarchise les affirmations existantes selon l’offre, génère des aperçus et vérifie les octets exacts téléversés."
+  }
+}

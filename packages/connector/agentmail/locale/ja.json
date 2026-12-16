@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AgentMail",
+    "description": "AgentMail の受信箱からメールを読み取り、送信します。"
+  }
+}

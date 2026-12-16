@@ -1,6 +1,5 @@
 /** Apply automation policy: autonomy, full-send powers and run limits. @module */
-import { isVolatile } from '@deepseek-ai/cosmokit'
-import type { Context, Volatile, VolatileSnapshot } from '@deepseek-ai/cordis'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 // Type-only: the Loader's `loader/volatile-update` event merge.
 import type {} from '@deepseek-ai/cordis-plugin-loader'
@@ -51,16 +50,15 @@ export const Config = Schema.object({
  * @param config - validated plugin configuration.
  * @returns the plain policy the runner consumes.
  */
-export function currentPolicy(config: Config): ApplyAutomationSettings {
-  const read = <T>(value: Volatile<T>): VolatileSnapshot<T> => (isVolatile(value) ? value.get() : value)
+function currentPolicy(config: Config): ApplyAutomationSettings {
   return {
-    mode: read(config.mode),
-    accountCreation: read(config.accountCreation),
-    captcha: read(config.captcha),
-    cadenceDays: read(config.cadenceDays),
-    perRun: read(config.perRun),
-    weeklyCap: read(config.weeklyCap),
-    captchaBudget: read(config.captchaBudget),
+    mode: config.mode.get(),
+    accountCreation: config.accountCreation.get(),
+    captcha: config.captcha.get(),
+    cadenceDays: config.cadenceDays.get(),
+    perRun: config.perRun.get(),
+    weeklyCap: config.weeklyCap.get(),
+    captchaBudget: config.captchaBudget.get(),
   }
 }
 

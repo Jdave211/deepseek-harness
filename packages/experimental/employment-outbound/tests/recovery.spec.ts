@@ -6,7 +6,7 @@ import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
 import EmploymentActions from '@deepseek-ai/dsh-employment-actions'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import OutboundStore from '@deepseek-ai/dsh-employment-outbound/store'
-import * as OutboundModule from '@deepseek-ai/dsh-employment-outbound'
+import { recoverOutbound } from '../src/recover.ts'
 import {
   hasPendingOutboundRecovery, OUTBOUND_RECOVERY_TITLE, outboundRecoveryPrompt, OutboundRecovery,
 } from '@deepseek-ai/dsh-employment-outbound/recovery'
@@ -195,7 +195,7 @@ it('recovers a sent message whose action stayed unknown or was still leased', as
   await core.markQueued(message.id, actionId)
   await core.markSent(message.id, { providerMessageId: 'provider-1', acceptedAt: Date.now() })
   expect(hasPendingOutboundRecovery(ctx)).toBe(true)
-  const repaired = await OutboundModule.recoverOutbound(ctx)
+  const repaired = await recoverOutbound(ctx)
   expect(repaired).toBe(1)
   expect(hasPendingOutboundRecovery(ctx)).toBe(false)
 
@@ -211,6 +211,6 @@ it('recovers a sent message whose action stayed unknown or was still leased', as
   await core.markQueued(leased.id, leasedId)
   await core.markSent(leased.id, { providerMessageId: 'provider-2', acceptedAt: Date.now() })
   expect(hasPendingOutboundRecovery(ctx)).toBe(true)
-  expect(await OutboundModule.recoverOutbound(ctx)).toBe(1)
+  expect(await recoverOutbound(ctx)).toBe(1)
   expect(hasPendingOutboundRecovery(ctx)).toBe(false)
 })

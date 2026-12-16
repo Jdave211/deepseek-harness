@@ -1329,7 +1329,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `schedule`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/experimental/employment-automation/src/index.ts:22`](../packages/experimental/employment-automation/src/index.ts)
+- `source`: [`packages/experimental/employment-automation/src/index.ts:21`](../packages/experimental/employment-automation/src/index.ts)
 
 ```ts config-catalog
 /**
@@ -1364,7 +1364,7 @@ export type ApplyAutomationMode = 'review' | 'full-send'
 ## `@deepseek-ai/dsh-employment-interview`
 
 - `inject`: `tools` · `interviewStore` · `memoryStore`
-- `source`: [`packages/experimental/employment-interview/src/index.ts:32`](../packages/experimental/employment-interview/src/index.ts)
+- `source`: [`packages/experimental/employment-interview/src/index.ts:33`](../packages/experimental/employment-interview/src/index.ts)
 
 ```ts config-catalog
 /** Choose tool registration independently of the application's Interview UI lifetime. */
@@ -1381,7 +1381,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-employment-memory`
 
 - `inject`: `tools` · `memoryStore`
-- `source`: [`packages/experimental/employment-memory/src/index.ts:29`](../packages/experimental/employment-memory/src/index.ts)
+- `source`: [`packages/experimental/employment-memory/src/index.ts:30`](../packages/experimental/employment-memory/src/index.ts)
 
 ```ts config-catalog
 /** Tool bounds supplied by the composition. */
@@ -1402,7 +1402,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-employment-notifications`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/employment-notifications/src/index.ts:36`](../packages/experimental/employment-notifications/src/index.ts)
+- `source`: [`packages/experimental/employment-notifications/src/index.ts:34`](../packages/experimental/employment-notifications/src/index.ts)
 
 ```ts config-catalog
 /** Notification channel configuration. */
@@ -1421,7 +1421,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-employment-policy`
 
 - `inject`: `tools`
-- `source`: [`packages/experimental/employment-policy/src/index.ts:197`](../packages/experimental/employment-policy/src/index.ts)
+- `source`: [`packages/experimental/employment-policy/src/index.ts:16`](../packages/experimental/employment-policy/src/index.ts)
 
 ```ts config-catalog
 /** Loader configuration naming the preset whose catalog this row enforces. */

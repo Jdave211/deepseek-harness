@@ -1,7 +1,9 @@
 /** Seeded state-machine stress: cancellation, claim, timeout, settlement and recovery invariants. */
 import { Context } from '@deepseek-ai/cordis'
 import type { JournalState } from '@deepseek-ai/dsh-employment-actions'
-import { ActionController, ActionCore, actionsDomain } from '@deepseek-ai/dsh-employment-actions'
+import { ActionController } from '../src/controller.ts'
+import { ActionCore } from '../src/core.ts'
+import { actionsDomain } from '../src/domain.ts'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { expect, it, onTestFinished } from 'vitest'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'

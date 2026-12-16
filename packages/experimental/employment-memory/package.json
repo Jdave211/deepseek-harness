@@ -20,7 +20,12 @@
       "types": "./lib/types/types.d.ts"
     },
     "./package.json": "./package.json",
-    "./src/*": "./src/*"
+    "./locale/*.json": "./locale/*.json",
+    "./src/*": "./src/*",
+    "./values": {
+      "types": "./lib/types/values.d.ts",
+      "default": "./lib/values.js"
+    }
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "workspace:~",
@@ -50,8 +55,10 @@
     "@deepseek-ai/dsh-util-values": "workspace:*"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
     "lib/store/index.js",
+    "lib/values.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",

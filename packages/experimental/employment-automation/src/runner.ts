@@ -15,7 +15,7 @@ import type { ScheduleTiming } from '@deepseek-ai/dsh-schedule'
 import type { ScheduleId } from '@deepseek-ai/dsh-schedule/src/types.ts'
 import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
-import { emitNotification } from '@deepseek-ai/dsh-employment-notifications'
+import { emitNotification } from '@deepseek-ai/dsh-employment-notifications/emit'
 import type { ApplyAutomationSettings } from './automation-settings.ts'
 
 /** Table key of the single managed-run record. */

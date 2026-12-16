@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { scheduledRunPrompt } from '@deepseek-ai/dsh-employment-automation/src/runner.ts'
-import { INTERVIEW_TOOL_NAMES } from '@deepseek-ai/dsh-employment-interview'
-import { MEMORY_TOOL_NAMES } from '@deepseek-ai/dsh-employment-memory'
-import * as Policy from '@deepseek-ai/dsh-employment-policy'
+import { INTERVIEW_TOOL_NAMES } from '@deepseek-ai/dsh-employment-interview/src/tool-names.ts'
+import { MEMORY_TOOL_NAMES } from '@deepseek-ai/dsh-employment-memory/src/tool-names.ts'
+import { Config as PolicyConfig } from '@deepseek-ai/dsh-employment-policy'
+import { CAPABILITY_MANIFESTS } from '@deepseek-ai/dsh-employment-policy/src/capabilities.ts'
 import { expect, it } from 'vitest'
 
 /** One parsed row of the bundle patch. */
@@ -37,7 +38,7 @@ function presetRows(id: string): Row[] {
 }
 
 /** The single policy row of a preset, parsed by the plugin's own Loader schema. */
-function policyConfig(rows: Row[]): Policy.Config {
+function policyConfig(rows: Row[]): PolicyConfig {
   const policies = rows.filter(row => row.name === '@deepseek-ai/dsh-employment-policy')
   expect(policies).toHaveLength(1)
   const config = policies[0]?.config
@@ -46,7 +47,7 @@ function policyConfig(rows: Row[]): Policy.Config {
   if (preset !== 'apply' && preset !== 'outbound' && preset !== 'interviewing') {
     throw new Error(`policy row names unknown preset ${String(preset)}`)
   }
-  return Policy.Config({ preset })
+  return PolicyConfig({ preset })
 }
 
 it('keeps the web settings page enabled with Brave selectable beside DeepSeek', () => {
@@ -82,7 +83,7 @@ it('admits every Apply tool the scheduled runner names', () => {
     '@deepseek-ai/dsh-employment-resume',
     '@deepseek-ai/dsh-employment-memory',
   ]))
-  const manifest = Policy.CAPABILITY_MANIFESTS.apply
+  const manifest = CAPABILITY_MANIFESTS.apply
   const prompt = scheduledRunPrompt({
     mode: 'full-send', cadenceDays: 1, perRun: 5, weeklyCap: 20, accountCreation: true, captcha: true, captchaBudget: 10,
   })
@@ -108,7 +109,7 @@ it('keeps Interview on practice and selector tools with no main-harness row', ()
     if (row.name === undefined) continue
     expect(row.name).not.toMatch(/employment-apply$|employment-resume|employment-memory/u)
   }
-  const manifest = Policy.CAPABILITY_MANIFESTS.interviewing
+  const manifest = CAPABILITY_MANIFESTS.interviewing
   expect(manifest.readOnlyConnectors).toBe(false)
   for (const tool of Object.values(INTERVIEW_TOOL_NAMES)) expect(manifest.allowedTools).toContain(tool)
   for (const tool of ['memory_fact', 'memory_context', 'memory_role', 'apply_record', 'apply_browser', 'bash', 'read_file']) {
@@ -123,7 +124,7 @@ it('gives Outbound its own policy over shared memory and research', () => {
   const rows = presetRows('preset-outbound')
   expect(policyConfig(rows).preset).toBe('outbound')
   expect(rows.map(row => row.name)).toContain('@deepseek-ai/dsh-employment-memory')
-  const manifest = Policy.CAPABILITY_MANIFESTS.outbound
+  const manifest = CAPABILITY_MANIFESTS.outbound
   for (const tool of Object.values(MEMORY_TOOL_NAMES)) expect(manifest.allowedTools).toContain(tool)
   expect(manifest.allowedTools).not.toContain('apply_record')
 })

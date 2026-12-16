@@ -20,6 +20,7 @@
       "types": "./lib/types/types.d.ts"
     },
     "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
     "./recovery": {
       "types": "./lib/types/recovery.d.ts",
@@ -58,6 +59,7 @@
     "@deepseek-ai/dsh-util-values": "workspace:*"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
     "lib/store/index.js",
     "lib/recovery.js",

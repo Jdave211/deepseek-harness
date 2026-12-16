@@ -12,7 +12,7 @@ import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type {
   ArtifactId, CandidateId, CompanyId, FactCategory, FactId, ImportedContent, RoleId,
 } from '@deepseek-ai/dsh-employment-memory/types'
-import { factCategories, factStatuses } from '@deepseek-ai/dsh-employment-memory'
+import { factCategories, factStatuses } from '@deepseek-ai/dsh-employment-memory/values'
 import z from 'zod'
 import type { InterviewImport, InterviewPractice, InterviewPracticeAnswer, InterviewPreparation, InterviewRubricResult,
   PreparationId, ImportId, PracticeId, PracticeAnswerId, RubricResultId } from '../practice.ts'

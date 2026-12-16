@@ -9,7 +9,7 @@
  */
 
 import { Service, type Context } from '@deepseek-ai/cordis'
-import { RecoveryWakeup } from '@deepseek-ai/dsh-employment-actions'
+import { RecoveryWakeup } from '@deepseek-ai/dsh-employment-actions/wakeup'
 import type { JournalState } from '@deepseek-ai/dsh-employment-actions'
 import type { EmploymentActions } from '@deepseek-ai/dsh-employment-actions'
 import Schema from '@deepseek-ai/schemastery'

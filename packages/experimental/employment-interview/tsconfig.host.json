@@ -13,7 +13,8 @@
     "src/store/core.ts",
     "src/store/domain.ts",
     "src/store/index.ts",
-    "src/types.ts"
+    "src/types.ts",
+    "src/tool-names.ts"
   ],
   "references": [
     {

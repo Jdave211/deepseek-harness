@@ -22,8 +22,6 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
-export { NotificationCore } from './core.ts'
-export { notificationInputSchema, notificationsDomain } from './domain.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -41,7 +39,7 @@ export interface Config {
 }
 
 /** Loader validation for notification channels. */
-export const Config: Schema<Partial<Config>, Config> = Schema.object({
+const ConfigSchema: Schema<Partial<Config>, Config> = Schema.object({
   inApp: Schema.boolean().default(true),
   desktop: Schema.boolean().default(false),
 })
@@ -49,7 +47,7 @@ export const Config: Schema<Partial<Config>, Config> = Schema.object({
 /** The `employmentNotifications` Host service. */
 export class EmploymentNotifications extends TypertRemoteService {
   static inject = ['storageDomain']
-  static Config = Config
+  static Config = ConfigSchema
 
   private readonly settings: Config
   private readonly lifetime = new AbortController()
@@ -62,7 +60,7 @@ export class EmploymentNotifications extends TypertRemoteService {
    */
   constructor(ctx: Context, config: Config = { inApp: true, desktop: false }) {
     super(ctx, 'employmentNotifications', { namespace: 'notifications' })
-    this.settings = Config(config)
+    this.settings = ConfigSchema(config)
     ctx.effect(() => () => { this.lifetime.abort(new Error('employmentNotifications: Remote withdrawn')) }, 'employment-notifications: streams')
   }
 
@@ -112,7 +110,6 @@ export class EmploymentNotifications extends TypertRemoteService {
    * @returns durable unacknowledged notifications.
    */
   @Remote('list')
-  // oxlint-disable-next-line typescript/require-await -- Remote callers expect a promise result
   async list(): Promise<EmploymentNotification[]> {
     return this.core.list()
   }
@@ -160,28 +157,6 @@ export class EmploymentNotifications extends TypertRemoteService {
   /** Wake every open notification stream after a durable change. */
   private changed(): void {
     for (const listener of [...this.listeners]) listener()
-  }
-}
-
-/**
- * Emit a host-produced notification when the notification service is mounted.
- * A missing service is allowed for compositions without the notification row;
- * a store failure is logged and never converts the completed operation into an error.
- * @param ctx - Host context that may provide `employmentNotifications`.
- * @param input - typed event kind, severity, dedupe key and deep link.
- * @returns the emit result, or undefined when the service is absent or the write failed.
- */
-export async function emitNotification(
-  ctx: Context,
-  input: NotificationInput,
-): Promise<NotificationEmitResult | undefined> {
-  const service = ctx.get('employmentNotifications')
-  if (service === undefined) return undefined
-  try {
-    return await service.emit(input)
-  } catch (error) {
-    ctx.logger.warn(`employment-notifications: could not emit ${input.kind}`, error)
-    return undefined
   }
 }
 

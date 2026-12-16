@@ -56,7 +56,6 @@
     "@deepseek-ai/dsh-experimental-speech-to-text-sensevoice": "workspace:*",
     "@deepseek-ai/dsh-gmail": "workspace:*",
     "@deepseek-ai/dsh-google-calendar": "workspace:*",
-    "@deepseek-ai/dsh-notion": "workspace:*",
     "@deepseek-ai/dsh-persona": "workspace:*",
     "@deepseek-ai/dsh-plan-mode": "workspace:*",
     "@deepseek-ai/dsh-plugin-manager": "workspace:*",

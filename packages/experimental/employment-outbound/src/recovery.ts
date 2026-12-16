@@ -9,12 +9,12 @@
 
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { RecoveryWakeup } from '@deepseek-ai/dsh-employment-actions'
+import { RecoveryWakeup } from '@deepseek-ai/dsh-employment-actions/wakeup'
 import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
 import Schema from '@deepseek-ai/schemastery'
 import type {} from './store/index.ts'
 import type {} from './index.ts'
-import { recoverOutbound } from './index.ts'
+import { recoverOutbound } from './recover.ts'
 
 /** Durable Schedule wakeup title owned by the outbound recovery service. */
 export const OUTBOUND_RECOVERY_TITLE = 'Outbound delivery recovery'
