@@ -1398,6 +1398,25 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-memory -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-notifications -->
+<a id="deepseek-aidsh-employment-notifications"></a>
+
+## `@deepseek-ai/dsh-employment-notifications`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/employment-notifications/src/index.ts:36`](../packages/experimental/employment-notifications/src/index.ts)
+
+```ts config-catalog
+/** Notification channel configuration. */
+export interface Config {
+  /** Deliver notifications to the in-app inbox and toast surface. */
+  readonly inApp: boolean
+  /** Deliver notifications as desktop OS notifications where the client supports them. */
+  readonly desktop: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-notifications -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-policy -->
 <a id="deepseek-aidsh-employment-policy"></a>
 

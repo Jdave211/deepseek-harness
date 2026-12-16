@@ -17,6 +17,7 @@
     { "path": "../../../vendor/schemastery" },
     { "path": "../../schedule/schedule" },
     { "path": "../../util/brand" },
-    { "path": "../../storage/storage-domain" }
+    { "path": "../../storage/storage-domain" },
+    { "path": "../employment-notifications/tsconfig.host.json" }
   ]
 }

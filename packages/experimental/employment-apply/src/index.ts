@@ -6,10 +6,12 @@ import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
 import type {} from '@deepseek-ai/dsh-employment-automation/policy'
 import type { FactId, RoleId } from '@deepseek-ai/dsh-employment-memory'
 import type {} from '@deepseek-ai/dsh-employment-memory/store'
+import { emitNotification } from '@deepseek-ai/dsh-employment-notifications'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ApplyDraft, ApplyFit, ApplyFitStaleness } from './domain.ts'
+import type { ApplySubmission } from './types.ts'
 import { captchaBudget, submissionBudgets } from './budgets.ts'
 import { ApplyNativeClient } from './native-client.ts'
 import type {} from './store/index.ts'
@@ -316,7 +318,7 @@ export function apply(ctx: Context): void {
     })
     return { result: json({ account }) }
   }
-  const saveDraft = async (request: z.infer<typeof draftOperation>) => {
+  const saveDraft = async (request: z.infer<typeof draftOperation>, sessionId?: string) => {
     const draft = await core.saveDraft({
       postingId: request.postingId ?? '',
       ...request.roleId === undefined ? {} : { roleId: request.roleId },
@@ -346,6 +348,19 @@ export function apply(ctx: Context): void {
           blockedReason: draft.blocker ?? draft.unanswered[0] ?? 'draft is blocked',
           ...draft.unblockCondition === undefined ? {} : { unblockCondition: draft.unblockCondition } }
         : { taskId: draft.taskId, phase: 'apply', state: 'active' })
+    }
+    if (draft.status === 'blocked') {
+      await emitNotification(ctx, {
+        kind: 'draft_blocked',
+        severity: 'warning',
+        dedupeKey: `apply:draft-blocked:${draft.id}:${String(draft.formRevision)}`,
+        deepLink: {
+          ...sessionId === undefined ? {} : { sessionId },
+          ...draft.taskId === undefined ? {} : { taskId: draft.taskId },
+          recordKind: 'draft',
+          recordId: draft.id,
+        },
+      })
     }
     return { result: json({ draft, ...draftStatus(draft) }) }
   }
@@ -416,6 +431,13 @@ export function apply(ctx: Context): void {
           payloadSha256: createHash('sha256').update(JSON.stringify(request)).digest('hex'),
         })
         if (reserved.kind === 'cap-reached') {
+          const sessionId = exec.agent?.session.id
+          await emitNotification(ctx, {
+            kind: 'captcha_budget_exhausted',
+            severity: 'warning',
+            dedupeKey: `apply:captcha-budget-exhausted:${reserved.budget.id}`,
+            deepLink: { ...sessionId === undefined ? {} : { sessionId } },
+          })
           throw new Error(`CAPTCHA budget is exhausted (${reserved.budget.id}); no provider attempt was made`)
         }
         if (reserved.kind === 'conflict') throw new Error('CAPTCHA action conflicts with an existing reservation')
@@ -790,10 +812,10 @@ export function apply(ctx: Context): void {
     },
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    async execute(args) {
+    async execute(args, exec) {
       const { operation: request } = z.object({ operation: draftOperation }).parse(args)
       switch (request.op) {
-        case 'save': return await saveDraft(request)
+        case 'save': return await saveDraft(request, exec.agent?.session.id)
         case 'get': {
           const draft = core.getDraft(request.id ?? '')
           if (draft === undefined) throw new Error(`unknown draft ${request.id ?? ''}`)
@@ -838,6 +860,19 @@ export function apply(ctx: Context): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
       const { operation: request } = z.object({ operation: submissionOperation }).parse(args)
+      const notifySubmissionPending = async (submission: ApplySubmission): Promise<void> => {
+        await emitNotification(ctx, {
+          kind: 'apply_submission_unknown',
+          severity: 'warning',
+          dedupeKey: `apply:submission-pending:${submission.id}:${submission.actionId ?? submission.id}`,
+          deepLink: {
+            ...exec.agent?.session.id === undefined ? {} : { sessionId: exec.agent.session.id },
+            ...submission.taskId === undefined ? {} : { taskId: submission.taskId },
+            recordKind: 'submission',
+            recordId: submission.id,
+          },
+        })
+      }
       if (request.op === 'get') {
         const submission = core.getSubmission(request.id ?? '')
         if (submission === undefined) throw new Error(`unknown submission ${request.id ?? ''}`)
@@ -870,6 +905,7 @@ export function apply(ctx: Context): void {
             state: submission.state === 'dispatched' ? 'dispatched' : 'unknown',
             actionId: submission.actionId, evidence,
           })
+          await notifySubmissionPending(pending)
           return { result: json({ submission: pending }) }
         }
         const actionId = brandString<ActionId>(submission.actionId)
@@ -976,7 +1012,8 @@ export function apply(ctx: Context): void {
           const message = error instanceof Error ? error.message : 'submission dispatch failed'
           await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
             fencingToken: claim.intent.fencingToken, outcome: 'unknown', error: message })
-          await core.settleSubmission(submission.id, { state: 'unknown', actionId: intent.id, error: message })
+          const pending = await core.settleSubmission(submission.id, { state: 'unknown', actionId: intent.id, error: message })
+          await notifySubmissionPending(pending)
           throw error
         }
         if (result.evidence?.receiptText === undefined) {
@@ -987,6 +1024,7 @@ export function apply(ctx: Context): void {
             state: 'dispatched', actionId: intent.id, journalId: result.journalId,
             ...result.evidence === undefined ? {} : { evidence: result.evidence },
           })
+          await notifySubmissionPending(pending)
           return { result: json({ submission: pending }) }
         }
         let actionConfirmed = false
@@ -1007,7 +1045,8 @@ export function apply(ctx: Context): void {
             const message = error instanceof Error ? error.message : 'submission dispatch failed'
             await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
               fencingToken: claim.intent.fencingToken, outcome: 'unknown', error: message })
-            await core.settleSubmission(submission.id, { state: 'unknown', actionId: intent.id, error: message })
+            const pending = await core.settleSubmission(submission.id, { state: 'unknown', actionId: intent.id, error: message })
+            await notifySubmissionPending(pending)
           }
           throw error
         }

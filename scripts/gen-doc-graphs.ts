@@ -131,6 +131,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Runs outbound recovery at startup and owns a durable one-shot Schedule wakeup while in-doubt sends or divergent messages remain.',
   },
   {
+    key: 'employmentNotifications',
+    pkg: 'employment-notifications',
+    title: 'Employment notifications',
+    mode: 'service',
+    consumers: ['employment-apply', 'employment-outbound', 'employment-automation', 'employment-interview'],
+    note: 'Owns durable user-attention notifications, deterministic deduplication, acknowledgement, enabled delivery channels and the Remote watch stream.',
+  },
+  {
     key: 'applyPolicy',
     pkg: 'employment-automation',
     title: 'Apply automation policy',

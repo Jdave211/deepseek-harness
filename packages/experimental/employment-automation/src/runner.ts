@@ -15,6 +15,7 @@ import type { ScheduleTiming } from '@deepseek-ai/dsh-schedule'
 import type { ScheduleId } from '@deepseek-ai/dsh-schedule/src/types.ts'
 import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
+import { emitNotification } from '@deepseek-ai/dsh-employment-notifications'
 import type { ApplyAutomationSettings } from './automation-settings.ts'
 
 /** Table key of the single managed-run record. */
@@ -128,4 +129,34 @@ export async function reconcileScheduledRun(
     target: { kind: 'new', create: { agentPreset: 'apply' } },
   })
   await table.put(RUN_KEY, { scheduleId: created.id, signature })
+}
+
+/**
+ * Emit one notification for the latest durable delivery of the managed scheduled run.
+ * The dedupe key includes the delivery message identity, so a restart or a
+ * repeated schedule change never produces a second notification for one run.
+ * @param ctx - Host context carrying `schedule` and optional notification service.
+ * @param domain - the open `employment_automation` domain.
+ */
+export async function observeScheduledRunOutcome(
+  ctx: Context,
+  domain: Domain<typeof automationDomain>,
+): Promise<void> {
+  const state = domain.table('runner').get(RUN_KEY)
+  if (state === undefined) return
+  const listed = await ctx.schedule.list({ limit: 500 })
+  const task = listed.items.find(item => item.id === state.scheduleId)
+  const delivery = task?.lastDelivery
+  if (task === undefined || delivery === undefined) return
+  await emitNotification(ctx, {
+    kind: 'scheduled_run_delivered',
+    severity: 'info',
+    dedupeKey: `automation:scheduled-run-delivered:${task.id}:${delivery.messageId}`,
+    deepLink: {
+      sessionId: delivery.targetSessionId,
+      taskId: task.id,
+      recordKind: 'schedule_task',
+      recordId: task.id,
+    },
+  })
 }

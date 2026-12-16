@@ -3219,6 +3219,9 @@ importers:
       '@deepseek-ai/dsh-employment-memory':
         specifier: workspace:*
         version: link:../../experimental/employment-memory
+      '@deepseek-ai/dsh-employment-notifications':
+        specifier: workspace:*
+        version: link:../../experimental/employment-notifications
       '@deepseek-ai/dsh-employment-outbound':
         specifier: workspace:*
         version: link:../../experimental/employment-outbound
@@ -13230,6 +13233,9 @@ importers:
       '@deepseek-ai/dsh-employment-memory':
         specifier: workspace:*
         version: link:../employment-memory
+      '@deepseek-ai/dsh-employment-notifications':
+        specifier: workspace:*
+        version: link:../employment-notifications
       '@deepseek-ai/dsh-error':
         specifier: workspace:*
         version: link:../../util/error
@@ -13342,6 +13348,9 @@ importers:
       '@deepseek-ai/dsh-employment-apply':
         specifier: workspace:*
         version: link:../employment-apply
+      '@deepseek-ai/dsh-employment-notifications':
+        specifier: workspace:*
+        version: link:../employment-notifications
       '@deepseek-ai/dsh-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule
@@ -13421,6 +13430,9 @@ importers:
       '@deepseek-ai/dsh-employment-memory':
         specifier: workspace:*
         version: link:../employment-memory
+      '@deepseek-ai/dsh-employment-notifications':
+        specifier: workspace:*
+        version: link:../employment-notifications
       '@deepseek-ai/dsh-employment-outbound':
         specifier: workspace:*
         version: link:../employment-outbound
@@ -13525,6 +13537,70 @@ importers:
         specifier: workspace:*
         version: link:../../util/values
 
+  packages/experimental/employment-notifications:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-api-gateway':
+        specifier: workspace:*
+        version: link:../../api/gateway
+      '@deepseek-ai/dsh-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@deepseek-ai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@deepseek-ai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
+      '@deepseek-ai/dsh-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@deepseek-ai/dsh-client-ui-layout':
+        specifier: workspace:*
+        version: link:../../client/ui-layout
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@deepseek-ai/dsh-client-ui-workspace':
+        specifier: workspace:*
+        version: link:../../client/ui-workspace
+      '@deepseek-ai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@deepseek-ai/dsh-storage':
+        specifier: workspace:*
+        version: link:../../storage/storage
+      '@deepseek-ai/dsh-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+
   packages/experimental/employment-outbound:
     dependencies:
       '@deepseek-ai/schemastery':
@@ -13546,6 +13622,9 @@ importers:
       '@deepseek-ai/dsh-employment-actions':
         specifier: workspace:*
         version: link:../employment-actions
+      '@deepseek-ai/dsh-employment-notifications':
+        specifier: workspace:*
+        version: link:../employment-notifications
       '@deepseek-ai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm

@@ -5,6 +5,7 @@ import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
+import { emitNotification } from '@deepseek-ai/dsh-employment-notifications'
 import type {} from './store/index.ts'
 import type { OutboundProvider } from './provider.ts'
 
@@ -298,7 +299,7 @@ export function apply(ctx: Context): void {
     },
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    async execute(args) {
+    async execute(args, exec) {
       const { operation: request } = z.object({ operation: sendOperation }).parse(args)
       if (request.op === 'recover') {
         const repaired = await recoverOutbound(ctx)
@@ -383,6 +384,16 @@ export function apply(ctx: Context): void {
           await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
             fencingToken: claim.intent.fencingToken, outcome: 'unknown',
             error: error instanceof Error ? error.message : 'outbound send outcome unknown' })
+          await emitNotification(ctx, {
+            kind: 'outbound_send_unknown',
+            severity: 'warning',
+            dedupeKey: `outbound:send-unknown:${message.id}:${reserved.intent.id}`,
+            deepLink: {
+              ...exec.agent?.session.id === undefined ? {} : { sessionId: exec.agent.session.id },
+              recordKind: 'outbound_message',
+              recordId: message.id,
+            },
+          })
           throw error
         }
       })

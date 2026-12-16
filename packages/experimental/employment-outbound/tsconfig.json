@@ -11,6 +11,7 @@
     { "path": "../../core/tools" },
     { "path": "../../util/brand" },
     { "path": "../../util/values" },
-    { "path": "../employment-actions" }
+    { "path": "../employment-actions" },
+    { "path": "../employment-notifications/tsconfig.host.json" }
   ]
 }

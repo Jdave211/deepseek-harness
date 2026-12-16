@@ -45,7 +45,7 @@ The [Employment bundle](../../bundle/employment/README.md) installs this private
 | Debrief | Opens a new Interviewing session with the transcript in an unsent draft and instructions to review it against a job listing. |
 | Delete | Removes the recording directory and its derived transcript. |
 
-The practice room asks one question at a time. The Interviewing preset's instructions require the assistant to ask a single question, wait for the answer, give feedback, and then continue. Practice answers and hypotheticals never become confirmed experience, and the debrief prompt repeats that rule.
+The practice room asks one question at a time. The Interviewing preset's instructions require the assistant to ask a single question, wait for the answer, give feedback, and then continue. Practice answers and hypotheticals never become confirmed experience, and the debrief prompt repeats that rule. Saving a recording and storing its transcript each publish one deduplicated notification linked to the recording or transcription record when the Employment notification Remote is mounted.
 
 <a id="understand-the-implementation"></a>
 <details>

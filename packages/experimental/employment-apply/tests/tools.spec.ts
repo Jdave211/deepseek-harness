@@ -16,6 +16,7 @@ import Tools from '@deepseek-ai/dsh-tools'
 import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import EmploymentActions from '@deepseek-ai/dsh-employment-actions'
+import EmploymentNotifications from '@deepseek-ai/dsh-employment-notifications'
 import ApplyStore from '@deepseek-ai/dsh-employment-apply/store'
 import MemoryStore from '@deepseek-ai/dsh-employment-memory/store'
 import * as ApplyTools from '@deepseek-ai/dsh-employment-apply'
@@ -40,6 +41,7 @@ async function harness(options: { policy?: ApplyAutomationSettings } = {}) {
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
+  await ctx.plugin(EmploymentNotifications, { inApp: true, desktop: false })
   await ctx.plugin(MemoryStore)
   await ctx.plugin(EmploymentActions)
   await ctx.plugin(ApplyStore)
@@ -501,6 +503,12 @@ it('keys accounts by tenant and refuses drafts bound to missing facts, roles or 
   expect(ctx.employmentActions.core.getCheckpoint('task-1')).toMatchObject({
     phase: 'apply', state: 'blocked', blockedReason: 'missing answer', unblockCondition: 'save the salary answer',
   })
+  expect(await ctx.employmentNotifications.list()).toEqual([expect.objectContaining({
+    kind: 'draft_blocked',
+    severity: 'warning',
+    dedupeKey: `apply:draft-blocked:${draftId}:2`,
+    deepLink: { sessionId: 'apply-tool-session', taskId: 'task-1', recordKind: 'draft', recordId: draftId },
+  })])
   const refused = await call(ctx, agent, 'apply_draft', {
     op: 'resume', id: draftId, formRevision: 2, jdSha256,
   }, 'bound-draft-blocked-resume').catch((error: unknown) => error)
@@ -605,6 +613,12 @@ it('refuses CAPTCHA attempts over budget before any provider request', async () 
   expect(ctx.employmentActions.core.getBudget(`apply-captcha:week:${weekBucket(Date.now())}`)).toMatchObject({
     attemptLimit: 1, attempted: 1, reserved: 0, confirmed: 1,
   })
+  expect(await ctx.employmentNotifications.list()).toEqual([expect.objectContaining({
+    kind: 'captcha_budget_exhausted',
+    severity: 'warning',
+    dedupeKey: `apply:captcha-budget-exhausted:apply-captcha:week:${weekBucket(Date.now())}`,
+    deepLink: { sessionId: 'apply-tool-session' },
+  })])
 })
 
 it('refuses a submission whose prepared manifest is no longer current', async () => {
@@ -666,6 +680,14 @@ it('keeps a click without receipt text uncertain and reconciles it from page evi
   expect(pendingSubmission.state).toBe('dispatched')
   const actionId = brandString<ActionId>(pendingSubmission.id)
   expect(ctx.employmentActions.core.getIntent(actionId)?.state).toBe('unknown')
+  expect(await ctx.employmentNotifications.list()).toEqual([expect.objectContaining({
+    kind: 'apply_submission_unknown',
+    severity: 'warning',
+    dedupeKey: `apply:submission-pending:${pendingSubmission.id}:${pendingSubmission.id}`,
+    deepLink: {
+      sessionId: 'apply-tool-session', recordKind: 'submission', recordId: pendingSubmission.id,
+    },
+  })])
   expect(ctx.employmentActions.core.getBudget('apply-submissions:run:apply-tool-session')).toMatchObject({
     reserved: 1, confirmed: 0,
   })
@@ -680,6 +702,23 @@ it('keeps a click without receipt text uncertain and reconciles it from page evi
     reserved: 0, confirmed: 1,
   })
   expect(broker.requests.map(request => request.op)).toEqual(['click', 'evidence'])
+  expect(await ctx.employmentNotifications.list()).toHaveLength(1)
+})
+
+it('notifies once when a submission click fails without a receipt', async () => {
+  const { ctx, agent } = await harness({ policy: submissionPolicy })
+  const fixture = await submissionFixture(ctx, '1')
+  installNativeBroker(async () => { throw new Error('browser disconnected') })
+  const failed = await call(ctx, agent, 'apply_submit', submitCall(fixture, 'failed-one'), 'submit-failed')
+    .catch((error: unknown) => error)
+  expect(String(failed)).toContain('browser disconnected')
+  const submission = fixture.core.submissions()[0]
+  expect(submission?.state).toBe('unknown')
+  const notifications = await ctx.employmentNotifications.list()
+  expect(notifications).toEqual([expect.objectContaining({
+    kind: 'apply_submission_unknown',
+    deepLink: { sessionId: 'apply-tool-session', recordKind: 'submission', recordId: submission?.id },
+  })])
 })
 
 it('recovers actions and reports blocked checkpoints through apply_submit', async () => {

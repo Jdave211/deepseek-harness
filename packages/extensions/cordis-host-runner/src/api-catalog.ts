@@ -1478,6 +1478,43 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'employmentNotifications',
+    summary: 'The `employmentNotifications` Host service.',
+    description: 'The `employmentNotifications` Host service.',
+    methods: [
+      {
+        signature: 'async emit(input: NotificationInput): Promise<NotificationEmitResult>',
+        description: 'Emit one notification for enabled channels.',
+        parameters: [{ name: 'input', description: 'typed event kind, severity, dedupe key and deep link.' }],
+        returns: 'the created or existing notification and channels delivered now.',
+      },
+      {
+        signature: '@Remote(\'publish\') async publish(input: NotificationInput): Promise<NotificationEmitResult>',
+        description: 'Publish one notification from a trusted browser surface.',
+        parameters: [{ name: 'input', description: 'event kind, severity, dedupe key and deep link.' }],
+        returns: 'the created or existing notification and channels delivered now.',
+      },
+      {
+        signature: '@Remote(\'list\') // oxlint-disable-next-line typescript/require-await -- Remote callers expect a promise result async list(): Promise<EmploymentNotification[]>',
+        description: 'Read every unacknowledged notification in creation order.',
+        parameters: [],
+        returns: 'durable unacknowledged notifications.',
+      },
+      {
+        signature: '@Remote(\'acknowledge\') async acknowledge(id: string): Promise<EmploymentNotification | null>',
+        description: 'Acknowledge one notification; repeated calls preserve the first acknowledgement.',
+        parameters: [{ name: 'id', description: 'notification identity.' }],
+        returns: 'the acknowledged notification, or null when absent.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *watch(signal: AbortSignal): AsyncIterable<NotificationSnapshot>',
+        description: 'Follow unacknowledged notifications, yielding a baseline then each change.',
+        parameters: [{ name: 'signal', description: 'Client observation lifetime.' }],
+        returns: 'current notifications and every later change, coalesced before the next read.',
+      },
+    ],
+  },
+  {
     key: 'environmentOption',
     summary: 'Serves the New Session execution-environment option.',
     description: 'Serves the New Session execution-environment option. The environments and the Session\'s selection come from `ctx.toolEnvironments`, whose `set()` validates the environment and its directory and appends the Session\'s `workspace-root/change`; the directory menu reads the environment through EnvironmentFiles.',
@@ -8575,6 +8612,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
   },
   {
+    name: 'EmploymentNotification',
+    declaration: 'export interface EmploymentNotification {\n    readonly id: NotificationId;\n    readonly kind: NotificationKind;\n    readonly severity: NotificationSeverity;\n    readonly dedupeKey: string;\n    readonly deepLink: NotificationDeepLink;\n    readonly channels: readonly NotificationChannel[];\n    readonly createdAt: number;\n    readonly acknowledgedAt?: number | undefined;\n}',
+  },
+  {
     name: 'EncodedFileAttachment',
     declaration: 'export interface EncodedFileAttachment {\n    data: string;\n    name?: string;\n}',
   },
@@ -10413,6 +10454,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NormalRetryPolicyConfig',
     declaration: 'export interface NormalRetryPolicyConfig {\n    mode: \'normal\';\n    maxRetries?: number;\n    retryableCodes?: string[];\n    backoff?: BackoffConfig;\n}',
+  },
+  {
+    name: 'NotificationChannel',
+    declaration: 'export type NotificationChannel = \'in-app\' | \'desktop\';',
+  },
+  {
+    name: 'NotificationDeepLink',
+    declaration: 'export interface NotificationDeepLink {\n    readonly sessionId?: string | undefined;\n    readonly taskId?: string | undefined;\n    readonly recordKind?: NotificationRecordKind | undefined;\n    readonly recordId?: string | undefined;\n}',
+  },
+  {
+    name: 'NotificationEmitResult',
+    declaration: 'export interface NotificationEmitResult {\n    readonly notification: EmploymentNotification | null;\n    readonly duplicate: boolean;\n    readonly deliveredChannels: readonly NotificationChannel[];\n}',
+  },
+  {
+    name: 'NotificationId',
+    declaration: 'export type NotificationId = Branded<\'EmploymentNotificationId\'>;',
+  },
+  {
+    name: 'NotificationInput',
+    declaration: 'export interface NotificationInput {\n    readonly kind: NotificationKind;\n    readonly severity: NotificationSeverity;\n    readonly dedupeKey: string;\n    readonly deepLink: NotificationDeepLink;\n}',
+  },
+  {
+    name: 'NotificationKind',
+    declaration: 'export type NotificationKind = \'scheduled_run_delivered\' | \'apply_submission_unknown\' | \'outbound_send_unknown\' | \'draft_blocked\' | \'captcha_budget_exhausted\' | \'interview_recording_completed\' | \'interview_transcription_completed\';',
+  },
+  {
+    name: 'NotificationRecordKind',
+    declaration: 'export type NotificationRecordKind = \'application\' | \'submission\' | \'posting\' | \'draft\' | \'outbound_message\' | \'outbound_contact\' | \'schedule_task\' | \'interview_recording\' | \'interview_transcription\';',
+  },
+  {
+    name: 'NotificationSeverity',
+    declaration: 'export type NotificationSeverity = \'info\' | \'warning\' | \'error\';',
+  },
+  {
+    name: 'NotificationSnapshot',
+    declaration: 'export interface NotificationSnapshot {\n    readonly notifications: readonly EmploymentNotification[];\n}',
   },
   {
     name: 'NpmFileSource',

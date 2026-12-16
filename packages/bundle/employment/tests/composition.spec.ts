@@ -50,13 +50,15 @@ function policyConfig(rows: Row[]): Policy.Config {
 it('mounts shared stores once at composition level', () => {
   const rows = compositionRows()
   for (const id of ['employment-apply-store', 'employment-memory-store', 'employment-actions-store',
-    'employment-apply-journal', 'employment-outbound-store', 'employment-outbound-recovery', 'employment-interview-store']) {
+    'employment-apply-journal', 'employment-outbound-store', 'employment-outbound-recovery', 'employment-notifications', 'employment-interview-store']) {
     expect(rows.filter(row => row.id === id)).toHaveLength(1)
   }
   expect(rows.find(row => row.id === 'employment-interview-store')?.name)
     .toBe('@deepseek-ai/dsh-employment-interview/store')
   expect(rows.find(row => row.id === 'employment-outbound-recovery')?.name)
     .toBe('@deepseek-ai/dsh-employment-outbound/recovery')
+  expect(rows.find(row => row.id === 'employment-notifications')?.name)
+    .toBe('@deepseek-ai/dsh-employment-notifications')
 })
 
 it('admits every Apply tool the scheduled runner names', () => {

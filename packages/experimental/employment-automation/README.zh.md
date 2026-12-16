@@ -37,7 +37,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节</summary>
 
-Host 入口声明可变的 Schemastery 配置，设置服务因此会投影它。浏览器端注册 `settings.general.group` 偏好设置分组，并通过 `configForms` 写入字段；它还注册插件页的“申请能力”区块，并挂载向流程图提供已保存申请记录的 `apply` Remote。此包只有一个顶层入口，因此这些浏览器注册在启动时即加载，而 Apply 工具本身仍在各会话 preset 内运行。每次启动和每次保存时，Host 都会校准唯一一个受管计划任务：`employment_automation` 数据域记录任务标识与策略签名，因此策略未变时不写入，限制变化时改写已保存的指令。直接提交以 `apply` preset 新建会话作为投递目标。指令以文字形式携带限制值，并且只点名 Apply 能力清单允许的工具，覆盖职位获取、账号状态、匹配、简历定制、表单草稿、提交与对账；答案库与申请记录由 Apply 工具负责。
+Host 入口声明可变的 Schemastery 配置，设置服务因此会投影它。浏览器端注册 `settings.general.group` 偏好设置分组，并通过 `configForms` 写入字段；它还注册插件页的“申请能力”区块，并挂载向流程图提供已保存申请记录的 `apply` Remote。此包只有一个顶层入口，因此这些浏览器注册在启动时即加载，而 Apply 工具本身仍在各会话 preset 内运行。每次启动和每次保存时，Host 都会校准唯一一个受管计划任务：`employment_automation` 数据域记录任务标识与策略签名，因此策略未变时不写入，限制变化时改写已保存的指令。直接提交以 `apply` preset 新建会话作为投递目标。指令以文字形式携带限制值，并且只点名 Apply 能力清单允许的工具，覆盖职位获取、账号状态、匹配、简历定制、表单草稿、提交与对账；答案库与申请记录由 Apply 工具负责。挂载 Employment 通知服务时，观察到受管任务的新投递回执会发送一条去重的 `scheduled_run_delivered` 通知，链接到 Schedule 任务及其目标 Session，重启后同样如此。
 
 </details>
 

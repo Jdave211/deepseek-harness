@@ -1,0 +1,29 @@
+{
+  "input": {
+    "kind": "apply_submission_unknown",
+    "severity": "warning",
+    "dedupeKey": "apply:submission-pending:submission-1:action-1",
+    "deepLink": {
+      "sessionId": "session-1",
+      "taskId": "task-1",
+      "recordKind": "submission",
+      "recordId": "submission-1"
+    }
+  },
+  "channels": ["in-app"],
+  "now": 1700000000000,
+  "expected": {
+    "id": "notification-15bfc33b41932dcc25f4ea3a",
+    "kind": "apply_submission_unknown",
+    "severity": "warning",
+    "dedupeKey": "apply:submission-pending:submission-1:action-1",
+    "deepLink": {
+      "sessionId": "session-1",
+      "taskId": "task-1",
+      "recordKind": "submission",
+      "recordId": "submission-1"
+    },
+    "channels": ["in-app"],
+    "createdAt": 1700000000000
+  }
+}

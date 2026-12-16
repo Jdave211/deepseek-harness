@@ -4,6 +4,8 @@ import speechRemote from '@deepseek-ai/dsh-experimental-api-speech-to-text/remot
 import interviewRemote from '@deepseek-ai/dsh-employment-interview/remote'
 import type {} from '@deepseek-ai/dsh-experimental-api-speech-to-text/remote'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-employment-notifications/remote'
+import type { NotificationInput } from '@deepseek-ai/dsh-employment-notifications/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
@@ -12,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { InterviewContextView, InterviewDesktopBridge } from '../types.ts'
 import { InterviewController, type InterviewContextSource, type InterviewSpeech, type StartPractice } from './controller.ts'
+import { createInterviewNotifications } from './notifications.ts'
 import { InterviewStudio } from './InterviewStudio.tsx'
 import { InterviewRecorder } from './InterviewRecorder.tsx'
 import { InterviewLibrary } from './InterviewLibrary.tsx'
@@ -68,7 +71,17 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const startPractice: StartPractice = (prompt) => {
     ctx.get('uiWorkspace')?.startSession(undefined, { agentPreset: 'interviewing', prompt, whenDraftExists: 'append' })
   }
-  const controller = new InterviewController(bridge, speech, startPractice, contextSource)
+  const publishNotification = (input: NotificationInput): void => {
+    const remote = ctx.get('remote.notifications') as typeof ctx.remote.notifications | undefined
+    if (remote === undefined) return
+    void remote.publish(input).then((result) => {
+      if (!result.ok) ctx.logger.warn(`employment-interview: notification publish failed: ${result.error.message}`)
+    }, (error: unknown) => {
+      ctx.logger.warn(`employment-interview: notification publish failed: ${error instanceof Error ? error.message : String(error)}`)
+    })
+  }
+  const notifications = createInterviewNotifications(publishNotification)
+  const controller = new InterviewController(bridge, speech, startPractice, contextSource, notifications)
   ctx.effect(() => ctx.locale.register('employment.interview', { en, zh }), 'employment.interview: copy')
   ctx.effect(() => () => { controller.dispose() }, 'employment.interview: capture')
   const injectFace = () => ({ controller, hooks: { interview: controller.state } })

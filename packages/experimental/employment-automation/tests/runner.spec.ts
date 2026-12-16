@@ -2,9 +2,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import EmploymentNotifications from '@deepseek-ai/dsh-employment-notifications'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { DEFAULT_APPLY_AUTOMATION, type ApplyAutomationSettings } from '../src/automation-settings.ts'
-import { automationDomain, reconcileScheduledRun, SCHEDULED_RUN_TITLE } from '../src/runner.ts'
+import { automationDomain, observeScheduledRunOutcome, reconcileScheduledRun, SCHEDULED_RUN_TITLE } from '../src/runner.ts'
 
 interface FakeTask {
   id: string
@@ -12,6 +13,7 @@ interface FakeTask {
   prompt: string
   timing: unknown
   active?: boolean
+  lastDelivery?: { readonly messageId: string; readonly targetSessionId: string }
 }
 
 type CreateFn = (request: FakeCreateRequest) => Promise<FakeTask>
@@ -82,16 +84,17 @@ async function bench(settings: ApplyAutomationSettings = DEFAULT_APPLY_AUTOMATIO
   const facility = new DomainFacility(schedule.context, { backend: 'memory' })
   schedule.context.provide('storageDomain', facility)
   cleanups.push(async () => {
-    await facility.closeAll()
     await schedule.context.fiber.dispose()
+    await facility.closeAll()
   })
+  await schedule.context.plugin(EmploymentNotifications, { inApp: true, desktop: false })
   const domain = await facility.open(automationDomain)
   cleanups.push(async () => { await domain.close() })
   const reconcile = async (next: ApplyAutomationSettings = settings): Promise<void> => {
     await reconcileScheduledRun(schedule.context, domain, next)
   }
   const state = async (): Promise<unknown> => domain.table('runner').get('scheduled-run')
-  return { ...schedule, reconcile, state }
+  return { ...schedule, domain, notifications: schedule.context.employmentNotifications, reconcile, state }
 }
 
 const fullSend: ApplyAutomationSettings = {
@@ -153,4 +156,32 @@ describe('scheduled full-send runs', () => {
     expect(benchRun.create).toHaveBeenCalledTimes(2)
     expect(await benchRun.state()).toEqual(expect.objectContaining({ scheduleId: 'schedule-2' }))
   })
+})
+
+it('emits one notification for each managed scheduled-run delivery', async () => {
+  const benchRun = await bench(fullSend)
+  await benchRun.reconcile()
+  const task = benchRun.tasks.get('schedule-1')
+  if (task === undefined) throw new Error('scheduled task was not created')
+  benchRun.tasks.set('schedule-1', {
+    ...task,
+    lastDelivery: { messageId: 'message-1', targetSessionId: 'session-run-1' },
+  })
+  await observeScheduledRunOutcome(benchRun.context, benchRun.domain)
+  expect(await benchRun.notifications.list()).toEqual([expect.objectContaining({
+    kind: 'scheduled_run_delivered',
+    severity: 'info',
+    dedupeKey: 'automation:scheduled-run-delivered:schedule-1:message-1',
+    deepLink: {
+      sessionId: 'session-run-1', taskId: 'schedule-1', recordKind: 'schedule_task', recordId: 'schedule-1',
+    },
+  })])
+  await observeScheduledRunOutcome(benchRun.context, benchRun.domain)
+  expect(await benchRun.notifications.list()).toHaveLength(1)
+  benchRun.tasks.set('schedule-1', {
+    ...task,
+    lastDelivery: { messageId: 'message-2', targetSessionId: 'session-run-2' },
+  })
+  await observeScheduledRunOutcome(benchRun.context, benchRun.domain)
+  expect(await benchRun.notifications.list()).toHaveLength(2)
 })

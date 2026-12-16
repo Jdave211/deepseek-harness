@@ -13,7 +13,10 @@ flowchart LR
   svc_applyActionJournal["ctx.applyActionJournal<br/>Apply action journal"]
   pkg_employment_outbound["employment-outbound"]
   svc_outboundRecovery["ctx.outboundRecovery<br/>Outbound recovery wakeups"]
+  pkg_employment_notifications["employment-notifications"]
+  svc_employmentNotifications["ctx.employmentNotifications<br/>Employment notifications"]
   pkg_employment_automation["employment-automation"]
+  pkg_employment_interview["employment-interview"]
   svc_applyPolicy["ctx.applyPolicy<br/>Apply automation policy"]
   pkg_remote_config["remote-config"]
   svc_remoteConfig["ctx.remoteConfig<br/>Remote configuration"]
@@ -450,6 +453,7 @@ flowchart LR
   pkg_employment_actions --> svc_employmentActions
   pkg_employment_apply --> svc_applyActionJournal
   pkg_employment_automation --> svc_applyPolicy
+  pkg_employment_notifications --> svc_employmentNotifications
   pkg_employment_outbound --> svc_outboundRecovery
   pkg_environment --> svc_environments
   pkg_environment_local --> svc_environments
@@ -641,6 +645,10 @@ flowchart LR
   svc_deepseekLlmApiExtensions --> pkg_llm_deepseek
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
+  svc_employmentNotifications --> pkg_employment_apply
+  svc_employmentNotifications --> pkg_employment_automation
+  svc_employmentNotifications --> pkg_employment_interview
+  svc_employmentNotifications --> pkg_employment_outbound
   svc_environmentOption --> pkg_tool_environment
   svc_fileUploads --> pkg_api_session_controller
   svc_forge --> pkg_experimental_client_ui_forge
@@ -800,6 +808,7 @@ flowchart LR
 | `ctx.employmentActions` | `service` | [`employment-actions`](../packages/experimental/employment-actions) | - | - | - | Owns atomic reservations, budgets, attempts, leases, outbox records and reconciliation for Employment actions. |
 | `ctx.applyActionJournal` | `service` | [`employment-apply`](../packages/experimental/employment-apply) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | Reads the Electron Main dispatch journal for durable actions so restart recovery can reconcile unknown or expired dispatches through Schedule wakeups. |
 | `ctx.outboundRecovery` | `service` | [`employment-outbound`](../packages/experimental/employment-outbound) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | Runs outbound recovery at startup and owns a durable one-shot Schedule wakeup while in-doubt sends or divergent messages remain. |
+| `ctx.employmentNotifications` | `service` | [`employment-notifications`](../packages/experimental/employment-notifications) | - | [`employment-apply`](../packages/experimental/employment-apply), [`employment-outbound`](../packages/experimental/employment-outbound), [`employment-automation`](../packages/experimental/employment-automation), [`employment-interview`](../packages/experimental/employment-interview) | - | Owns durable user-attention notifications, deterministic deduplication, acknowledgement, enabled delivery channels and the Remote watch stream. |
 | `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | Publishes the live autonomy and run-limit settings that Apply tools turn into atomic dispatch budgets; the automation plugin owns the scheduled run. |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | Retrieves and persists validated configuration by default on Desktop; consumers own the resulting product behavior. |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | Owns QR invitations, approved pairing requests, Remote browser credentials and the anonymous login document; its Client provides approval controls and an independent Token-link shortcut. |

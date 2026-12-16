@@ -15,7 +15,10 @@ flowchart LR
   svc_applyActionJournal["ctx.applyActionJournal<br/>Apply action journal"]
   pkg_employment_outbound["employment-outbound"]
   svc_outboundRecovery["ctx.outboundRecovery<br/>Outbound recovery wakeups"]
+  pkg_employment_notifications["employment-notifications"]
+  svc_employmentNotifications["ctx.employmentNotifications<br/>Employment notifications"]
   pkg_employment_automation["employment-automation"]
+  pkg_employment_interview["employment-interview"]
   svc_applyPolicy["ctx.applyPolicy<br/>Apply automation policy"]
   pkg_remote_config["remote-config"]
   svc_remoteConfig["ctx.remoteConfig<br/>Remote configuration"]
@@ -452,6 +455,7 @@ flowchart LR
   pkg_employment_actions --> svc_employmentActions
   pkg_employment_apply --> svc_applyActionJournal
   pkg_employment_automation --> svc_applyPolicy
+  pkg_employment_notifications --> svc_employmentNotifications
   pkg_employment_outbound --> svc_outboundRecovery
   pkg_environment --> svc_environments
   pkg_environment_local --> svc_environments
@@ -643,6 +647,10 @@ flowchart LR
   svc_deepseekLlmApiExtensions --> pkg_llm_deepseek
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
+  svc_employmentNotifications --> pkg_employment_apply
+  svc_employmentNotifications --> pkg_employment_automation
+  svc_employmentNotifications --> pkg_employment_interview
+  svc_employmentNotifications --> pkg_employment_outbound
   svc_environmentOption --> pkg_tool_environment
   svc_fileUploads --> pkg_api_session_controller
   svc_forge --> pkg_experimental_client_ui_forge
@@ -802,6 +810,7 @@ flowchart LR
 | `ctx.employmentActions` | `service` | [`employment-actions`](../packages/experimental/employment-actions) | - | - | - | 负责 Employment 动作的原子预留、预算、尝试、租约、outbox 记录与对账。 |
 | `ctx.applyActionJournal` | `service` | [`employment-apply`](../packages/experimental/employment-apply) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | 读取 Electron Main 派发日志，使重启恢复能够通过 Schedule 唤醒任务对账未知或过期的派发。 |
 | `ctx.outboundRecovery` | `service` | [`employment-outbound`](../packages/experimental/employment-outbound) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | 在启动时运行外联恢复，并在存在存疑发送或消息差异时持有一个持久的一次性 Schedule 唤醒任务。 |
+| `ctx.employmentNotifications` | `service` | [`employment-notifications`](../packages/experimental/employment-notifications) | - | [`employment-apply`](../packages/experimental/employment-apply), [`employment-outbound`](../packages/experimental/employment-outbound), [`employment-automation`](../packages/experimental/employment-automation), [`employment-interview`](../packages/experimental/employment-interview) | - | 负责持久的用户关注通知、确定性去重、确认状态、已启用投递渠道以及 Remote 监听流。 |
 | `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | 发布实时自主级别与运行上限设置，Apply 工具将其转为原子派发预算；调度运行由 automation 插件持有。 |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | 在 Desktop 上默认获取并持久保存已校验的配置；消费者负责由此产生的产品行为。 |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | 管理二维码邀请、获批的配对申请、Remote 浏览器凭据和匿名登录文档；Client 提供审批控件及独立的 Token 链接入口。 |

@@ -33,7 +33,7 @@ Apply 与 Outbound 挂载直接读取 PDF、DOCX 和文本的工具，并立即�
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-[补丁](cordis.patch.yml)插入三个持久化智能体预设，配置现有会话分区、提供 Employment 标识并禁用供应商专属配置行。后续用户配置补丁可覆盖这些设置。Apply 与 Outbound 挂载共享主记忆工具及各自的 `employment-policy` 清单；Interviewing 只挂载面试准备工具与 interviewing 清单。组合层的 `employment-memory-store`、`employment-actions-store`、`employment-apply-journal`、`employment-outbound-store`、`employment-outbound-recovery` 与 `employment-interview-store` 行为整个进程各打开一个域或持有恢复唤醒任务。Employment 桌面部署在 Web 应用组合包之后加载此组合包，由基础 Web 组合包提供 Apply 与 Outbound 恢复唤醒使用的 `schedule` 服务。[启动辅助代码](../../../employment/deployment.mjs)在迁移到组合包配置前备份原生成的 home 配置层。
+[补丁](cordis.patch.yml)插入三个持久化智能体预设，配置现有会话分区、提供 Employment 标识并禁用供应商专属配置行。后续用户配置补丁可覆盖这些设置。Apply 与 Outbound 挂载共享主记忆工具及各自的 `employment-policy` 清单；Interviewing 只挂载面试准备工具与 interviewing 清单。组合层的 `employment-memory-store`、`employment-actions-store`、`employment-apply-journal`、`employment-outbound-store`、`employment-outbound-recovery`、`employment-notifications` 与 `employment-interview-store` 行为整个进程各打开一个域、持有恢复唤醒任务或投递用户通知。Employment 桌面部署在 Web 应用组合包之后加载此组合包，由基础 Web 组合包提供 Apply 与 Outbound 恢复唤醒使用的 `schedule` 服务。[启动辅助代码](../../../employment/deployment.mjs)在迁移到组合包配置前备份原生成的 home 配置层。
 </details>
 
 <a id="further-exploration"></a>

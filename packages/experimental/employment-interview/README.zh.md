@@ -45,7 +45,7 @@ Interviewing 分区打开的是 Meet 风格的预览房间，而不是 Apply 首
 | 复盘 | 打开新的 Interviewing 会话，将转录文本放入未发送的草稿，并要求对照职位描述复盘。 |
 | 删除 | 移除录音目录及其派生转录。 |
 
-练习室一次只问一个问题。Interviewing preset 的指令要求助手只问一个问题、等待回答、给出反馈，然后继续。练习回答与假设不会成为已确认经历，复盘提示也会重申这一点。
+练习室一次只问一个问题。Interviewing preset 的指令要求助手只问一个问题、等待回答、给出反馈，然后继续。练习回答与假设不会成为已确认经历，复盘提示也会重申这一点。 保存录音并存储其转录时，如果已挂载 Employment 通知 Remote，会各发送一条去重的通知，链接到录音或转录记录。
 
 <a id="understand-the-implementation"></a>
 <details>

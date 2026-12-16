@@ -59,6 +59,14 @@ export interface InterviewSpeech {
 /** Start a new Interviewing practice session with a prepared debrief prompt. */
 export type StartPractice = (prompt: string) => void
 
+/** Completion callbacks that let the client surface durable recording and transcript notifications. */
+export interface InterviewNotifications {
+  /** Report a finished local recording. */
+  recordingCompleted(entry: InterviewEntry): void
+  /** Report a saved transcript beside its recording. */
+  transcriptionCompleted(entry: InterviewEntry): void
+}
+
 /** Optional capture choices from the pre-join room. */
 export interface InterviewCaptureOptions {
   /** Exact audio input device; the system default when omitted. */
@@ -197,12 +205,15 @@ export class InterviewController {
    * @param bridge - trusted desktop API; recording is unavailable without it.
    * @param speech - Host transcription operations, absent when the composition has none.
    * @param startPractice - opens a new Interviewing session with a debrief prompt.
+   * @param contextSource - Host context drawer operations, absent when the composition has none.
+   * @param notifications - optional completion callbacks for recording and transcript notifications.
    */
   constructor(
     private readonly bridge: InterviewDesktopBridge | undefined,
     private readonly speech: InterviewSpeech | undefined,
     private readonly startPractice: StartPractice | undefined,
     private readonly contextSource?: InterviewContextSource,
+    private readonly notifications?: InterviewNotifications,
   ) {}
 
   /** Live microphone and camera stream while capturing, for a local preview element. */
@@ -303,7 +314,10 @@ export class InterviewController {
     try {
       await this.queue
       const result = id === undefined ? undefined : await this.bridge.user({ op: 'finish', id, durationMs })
-      this.state.set({ phase: 'idle', recordings: result !== undefined && isLibrary(result) ? result.recordings : this.state.getSnapshot().recordings })
+      const recordings = result !== undefined && isLibrary(result) ? result.recordings : this.state.getSnapshot().recordings
+      this.state.set({ phase: 'idle', recordings })
+      const saved = id === undefined ? undefined : recordings.find(candidate => candidate.id === id)
+      if (saved !== undefined) this.notifications?.recordingCompleted(saved)
     } catch (_error) {
       if (id !== undefined) await this.bridge.user({ op: 'discard', id }).catch(() => undefined)
       this.state.set({ ...this.state.getSnapshot(), phase: 'idle', failure: 'save' })
@@ -361,7 +375,11 @@ export class InterviewController {
         providerId: catalog.selection.providerId,
       }, abort.signal)
       const stored = await this.bridge.user({ op: 'transcript', id, transcript: storedTranscript(transcript, entry.durationMs) })
-      if (isLibrary(stored)) this.state.set({ phase: 'idle', recordings: stored.recordings })
+      if (isLibrary(stored)) {
+        this.state.set({ phase: 'idle', recordings: stored.recordings })
+        const updated = stored.recordings.find(candidate => candidate.id === id)
+        if (updated !== undefined) this.notifications?.transcriptionCompleted(updated)
+      }
     } catch (_error) {
       if (!abort.signal.aborted) this.state.set({ ...this.state.getSnapshot(), failure: 'transcribe' })
     } finally {

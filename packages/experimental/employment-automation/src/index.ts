@@ -6,7 +6,7 @@ import Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type { ApplyAutomationMode, ApplyAutomationSettings } from './automation-settings.ts'
 import type {} from './policy.ts'
-import { automationDomain, reconcileScheduledRun } from './runner.ts'
+import { automationDomain, observeScheduledRunOutcome, reconcileScheduledRun } from './runner.ts'
 
 export type { ApplyPolicy } from './policy.ts'
 
@@ -79,11 +79,19 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const domain = await ctx.storageDomain.open(automationDomain)
   ctx.effect(() => () => domain.close(), 'employment-automation: domain')
   let passing = false
+  const observe = async (): Promise<void> => {
+    try {
+      await observeScheduledRunOutcome(ctx, domain)
+    } catch (error: unknown) {
+      ctx.logger.warn('employment-automation: the scheduled Apply run outcome could not be observed', error)
+    }
+  }
   const pass = async (): Promise<void> => {
     if (passing) return
     passing = true
     try {
       await reconcileScheduledRun(ctx, domain, currentPolicy(config))
+      await observe()
     } catch (error: unknown) {
       ctx.logger.warn('employment-automation: the scheduled Apply run could not be reconciled', error)
     } finally {
@@ -94,4 +102,5 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // a Host that composes the controller later from starting without the run.
   ctx.inject(['sessionController'], () => { void pass() })
   ctx.on('loader/volatile-update', () => { void pass() })
+  ctx.on('schedule/changed', () => { void observe() })
 }

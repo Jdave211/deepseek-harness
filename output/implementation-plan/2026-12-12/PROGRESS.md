@@ -12,7 +12,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 3 — one complete Apply workflow | Complete: slices 3.1–3.4, verified submission, reconciliation and keyless Apply replay | No live portal |
 | 4 — Outbound | Local code path complete: durable state, action-ledger send seam, reconciliation, contained recovery and keyless Outbound replay. Production adapter and live tests pending | No live provider |
 | 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
-| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.2 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening and four keyless replays green. Slices 6.3–6.7 remain | No live account or provider |
+| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.3 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe and four keyless replays green. Slices 6.4–6.7 remain | No live account or provider |
 | 7 — realtime Interview | Not started | — |
 | 8 — evaluation and releases | Not started; baseline suites only | — |
 
@@ -239,7 +239,7 @@ Implemented `packages/experimental/employment-outbound`:
 
 Checks: `packages/experimental/employment-outbound/tests/outbound.spec.ts` (contact identity, suppression, revisions, restart), `tests/tools.spec.ts` through the protected Outbound policy including fake-provider send, dispatch-time suppression, lost-receipt reconciliation, rejected-lookup failure, idempotent double reconcile, budget release and startup recovery and the Loader-booted shipped `preset-outbound` row in `packages/bundle/employment/tests/preset-composition.spec.ts` with a late-tool denial.
 
-Not implemented yet: a production provider adapter and live-account tests, reply classification, follow-up cancellation, cross-campaign suppression, and calendar invitations. The send/reconcile seam is tested with a fake adapter. Address normalization is lowercase/trim only, and suppression is checked when drafting rather than immediately before dispatch; both are recorded as limitations. `snapshots/session/employment-outbound` records the Outbound preset and replays keylessly, pinning `outbound_contact`, `outbound_message`, `outbound_thread` and `outbound_send`.
+Not implemented yet: a production provider adapter and live-account tests, reply classification, follow-up cancellation, cross-campaign suppression, and calendar invitations. The send/reconcile seam is tested with a fake adapter. Address normalization is lowercase/trim only, and suppression remains local to this domain rather than synchronized with provider-side blocks or cross-campaign suppression; both are recorded as limitations. `snapshots/session/employment-outbound` records the Outbound preset and replays keylessly, pinning `outbound_contact`, `outbound_message`, `outbound_thread` and `outbound_send`.
 
 ## Phase 5 (slice) — Interview preparation and one-way imports
 
@@ -356,16 +356,49 @@ Changed files added or updated in this slice:
 
 Not verified: live provider, portal, CAPTCHA spend, mailbox send, or a real scheduled run; the outbound production adapter remains external.
 
+## Phase 6.3 — notifications and user attention
+
+Implemented in new `packages/experimental/employment-notifications` plus producer hooks in Apply, Outbound, Automation and Interview:
+
+- The `employment_notifications` storage domain (version 1) stores one record per deterministic identity derived from the SHA-256 prefix of the business dedupe key. Each notification carries event kind, severity, a structured deep link (`sessionId`, `taskId`, `recordKind`, `recordId`), the channels enabled when it was created, creation time and optional acknowledgement time. A repeated dedupe key returns the stored record with `duplicate: true` and delivers no channel again, even after acknowledgement or restart; acknowledged records remain stored. Acknowledgement keeps the first timestamp and is idempotent.
+- `EmploymentNotifications` is a composition-level `TypertRemoteService` and `employmentNotifications` service exposing the `notifications` Remote namespace with `publish`, `list`, `acknowledge` and a coalescing `watch` stream. Its `inApp` and `desktop` config values control delivery; when no channel is enabled, emission writes no record and returns no delivery. The exported `emitNotification` helper lets producers emit when the service is mounted and logs a store failure without changing a completed action's outcome.
+- The browser half mounts the generated Remote, mirrors the unacknowledged stream, registers English and Chinese copy through the locale dictionary, and shows one unacknowledged notification at a time in `shell.overlay`. Open acknowledges and navigates to the linked Session when present; Acknowledge clears it durably; a faded toast is skipped locally until the next load. The optional desktop channel uses the browser `Notification` API while permission is already granted.
+- Apply emits one deduplicated notification for a saved blocked draft (draft identity and form revision), an exhausted weekly CAPTCHA attempt budget (weekly budget identity) and a submission pending reconciliation (submission and action identity, covering failed dispatch, dispatched-without-receipt and reconcile-without-receipt). Outbound emits for an unknown send awaiting reconciliation (message and action identity). Automation observes the managed Schedule task's latest delivery receipt and emits for each scheduled-run delivery (task and delivered message identity, linking the target Session), including on restart. Interview's browser controller reports completed recordings and stored transcripts through the notification Remote (recording identity plus creation time).
+- A keyless fixture at `packages/experimental/employment-notifications/tests/fixtures/notification-payload.json` pins the deterministic payload; service tests cover deduplication, acknowledgement and restart persistence, disabled channels, enabled-channel records and the watch stream; toast client tests cover localized copy and actions; producer tests cover every event kind and its deep link.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm exec vitest run \
+  packages/bundle/employment/tests \
+  packages/experimental/employment-actions/tests \
+  packages/experimental/employment-apply/tests \
+  packages/experimental/employment-outbound/tests \
+  packages/experimental/employment-automation/tests \
+  packages/experimental/employment-interview/tests \
+  packages/experimental/employment-memory/tests \
+  packages/experimental/employment-policy/tests \
+  packages/experimental/employment-notifications/tests
+corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t employment-
+corepack pnpm run build
+corepack pnpm run doc-sync
+corepack pnpm run constraints
+corepack pnpm run verify-client-ui-i18n
+```
+
+Result: focused Employment suite passes 29 files and 188 tests; generated catalogs, graphs, persistence data, README pairs and the Employment bundle composition test include the notification row; `build` reports 10 of 10 gates passing and 456 client artifacts; `doc-sync` reports 43 of 43 gates; `constraints` and the client UI i18n gate pass; all four keyless Employment replays pass unchanged.
+
+Not verified: live provider, portal, CAPTCHA spend, mailbox send, real scheduled run, or operating-system desktop notification permission; the desktop channel is exercised through its payload and browser-API contract only.
+
 ## Remaining work and resume point
 
-Slices 6.1 and 6.2 landed locally in reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
+Slices 6.1, 6.2 and 6.3 landed locally in reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
 
-Next actionable step: Phase 6.3 — blocked-draft and unknown-action notifications ([implementation plan](IMPLEMENTATION-PLAN.md)). The 14 December audit confirmed Phases 0–5 complete at their local scope; Phase 6.2 is complete locally and 6.3–6.7 remain before Phase 7 realtime voice.
+Next actionable step: Phase 6.4 — providers, search and connector readiness ([implementation plan](IMPLEMENTATION-PLAN.md)). The 14 December audit confirmed Phases 0–5 complete at their local scope; Phase 6.3 is complete locally and 6.4–6.7 remain before Phase 7 realtime voice.
 
 Known limitations recorded at 14 December 2026:
 
 - Browser ownership is workspace-scoped: Main's browser guests use persistent partitions per workspace and the broker envelope carries no task/session/account identity; existing-account probing and verification-message correlation remain caller-driven. Phase 6.5.
-- There is no user-facing notification for blocked drafts, unknown submissions or outbound sends awaiting reconciliation, or scheduled-run outcomes; DSH surfaces cover schedule delivery history, session change notices, background-job notices and update attention only. Phase 6.3.
 - Provider sign-in is committed; the only search provider is DeepSeek (`web-search-deepseek`) and its availability depends on the recorder's key; the mail `OutboundProvider` seam has only fixture adapters. Phase 6.4/6.6; an independent search provider, production mail adapter and live tests are external.
 - Outbound still lacks reply classification, follow-up scheduling and cancellation, cross-campaign suppression and the bounded inbound polling seam; planning produces drafts only. Phase 6.6.
 - Fact supersession is two writes (a crash can leave two apparent current versions resolved by highest version); a second process writing the same domain is unsupported; account, draft, posting and application uniqueness is serialized in one Host process only. Legacy duplicates are collapsed at Apply startup (newest account per tenant, highest-revision draft per posting).
@@ -378,6 +411,7 @@ Known limitations recorded at 14 December 2026:
 - `packages/experimental/employment-policy/**` (new)
 - `packages/experimental/employment-memory/**` (new)
 - `packages/experimental/employment-interview/src/index.ts`, `src/practice.ts`, `src/store/**`, tests, package metadata
+- `packages/experimental/employment-notifications/**` (new): durable notification domain, Remote service, locale copy, toast client, keyless payload fixture and tests
 - `packages/experimental/employment-apply/src/index.ts` (operation envelope parsing)
 - `packages/experimental/employment-apply-protected/src/index.ts`, package metadata
 - `packages/bundle/employment/cordis.patch.yml`, package metadata, README, composition test

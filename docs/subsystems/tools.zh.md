@@ -788,6 +788,50 @@ async recoverAll(): Promise<RecoveryOutcome[]>
 
 Source: [`packages/experimental/employment-actions/src/index.ts`](../../packages/experimental/employment-actions/src/index.ts)
 
+<a id="ctxemploymentnotifications--employmentnotifications"></a>
+
+### `ctx.employmentNotifications` — `EmploymentNotifications`
+
+The `employmentNotifications` Host service.
+
+```ts cordis-catalog
+/**
+ * Emit one notification for enabled channels.
+ * @param input - typed event kind, severity, dedupe key and deep link.
+ * @returns the created or existing notification and channels delivered now.
+ */
+async emit(input: NotificationInput): Promise<NotificationEmitResult>
+
+/**
+ * Publish one notification from a trusted browser surface.
+ * @param input - event kind, severity, dedupe key and deep link.
+ * @returns the created or existing notification and channels delivered now.
+ */
+@Remote('publish') async publish(input: NotificationInput): Promise<NotificationEmitResult>
+
+/**
+ * Read every unacknowledged notification in creation order.
+ * @returns durable unacknowledged notifications.
+ */
+@Remote('list') // oxlint-disable-next-line typescript/require-await -- Remote callers expect a promise result async list(): Promise<EmploymentNotification[]>
+
+/**
+ * Acknowledge one notification; repeated calls preserve the first acknowledgement.
+ * @param id - notification identity.
+ * @returns the acknowledged notification, or null when absent.
+ */
+@Remote('acknowledge') async acknowledge(id: string): Promise<EmploymentNotification | null>
+
+/**
+ * Follow unacknowledged notifications, yielding a baseline then each change.
+ * @param signal - Client observation lifetime.
+ * @returns current notifications and every later change, coalesced before the next read.
+ */
+@Remote({ mode: 'stream' }) async *watch(signal: AbortSignal): AsyncIterable<NotificationSnapshot>
+```
+
+Source: [`packages/experimental/employment-notifications/src/index.ts`](../../packages/experimental/employment-notifications/src/index.ts)
+
 <a id="ctxenvironmentoption--environmentoptionservice"></a>
 
 ### `ctx.environmentOption` — `EnvironmentOptionService`

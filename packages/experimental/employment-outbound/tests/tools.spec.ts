@@ -14,6 +14,7 @@ import Tools from '@deepseek-ai/dsh-tools'
 import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import EmploymentActions from '@deepseek-ai/dsh-employment-actions'
+import EmploymentNotifications from '@deepseek-ai/dsh-employment-notifications'
 import OutboundStore from '@deepseek-ai/dsh-employment-outbound/store'
 import * as OutboundTools from '@deepseek-ai/dsh-employment-outbound'
 import { recoverOutbound } from '@deepseek-ai/dsh-employment-outbound'
@@ -36,6 +37,7 @@ async function harness() {
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
+  await ctx.plugin(EmploymentNotifications, { inApp: true, desktop: false })
   await ctx.plugin(EmploymentActions)
   await ctx.plugin(OutboundStore)
   const agent = { session: { id: 'outbound-tool-session' } } as Agent
@@ -159,6 +161,13 @@ it('reconciles a lost receipt and releases or fails the action by provider evide
   expect((unknown.message as { actionId?: string }).actionId).toBeDefined()
   expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 1, confirmed: 0 })
   expect(ctx.employmentActions.core.getOutbox(brandString<ActionId>((unknown.message as { actionId: string }).actionId))).toBeDefined()
+  const actionId = (unknown.message as { actionId: string }).actionId
+  expect(await ctx.employmentNotifications.list()).toEqual([expect.objectContaining({
+    kind: 'outbound_send_unknown',
+    severity: 'warning',
+    dedupeKey: `outbound:send-unknown:${messageId}:${actionId}`,
+    deepLink: { sessionId: 'outbound-tool-session', recordKind: 'outbound_message', recordId: messageId },
+  })])
 
   const reconciled = await call(ctx, agent, 'outbound_send', {
     op: 'reconcile', id: messageId, providerMessageId: 'provider-lost',
@@ -166,6 +175,7 @@ it('reconciles a lost receipt and releases or fails the action by provider evide
   expect(reconciled.message).toMatchObject({ status: 'sent', providerMessageId: 'provider-lost' })
   expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ reserved: 0, confirmed: 1 })
   expect(ctx.employmentActions.core.getOutbox(brandString<ActionId>((unknown.message as { actionId: string }).actionId))).toBeUndefined()
+  expect(await ctx.employmentNotifications.list()).toHaveLength(1)
   const twice = await call(ctx, agent, 'outbound_send', {
     op: 'reconcile', id: messageId, providerMessageId: 'provider-lost',
   }, 'reconcile-twice')

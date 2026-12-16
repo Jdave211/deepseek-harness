@@ -247,6 +247,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-employment-automation` | yes | Apply automation policy: autonomy modes, full-send powers and run limits |
 | `@deepseek-ai/dsh-employment-interview` | yes | Interview practice, scoped preparation imports, local recording and transcription |
 | `@deepseek-ai/dsh-employment-memory` | yes | Versioned shared memory for Career Harness Apply and Outbound work |
+| `@deepseek-ai/dsh-employment-notifications` | yes | Durable Career Harness notifications, acknowledgement, toast inbox and optional desktop delivery |
 | `@deepseek-ai/dsh-employment-outbound` | no | Durable outbound contacts, suppressions, message drafts and thread links |
 | `@deepseek-ai/dsh-employment-policy` | yes | Career Harness preset capability manifests and dispatch policy |
 | `@deepseek-ai/dsh-employment-resume` | yes | Tailor source-backed resume PDFs to a job listing and verify their exact upload bytes |
