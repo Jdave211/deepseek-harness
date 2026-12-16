@@ -12,7 +12,9 @@
 
 Employment 将 home 与浏览器状态保存在 `apps/desktop/.desktop-dev/`。启动器将 [Employment 组合包](../packages/bundle/employment/cordis.patch.yml) 加入桌面配置，保留用户设置，并在迁移时备份原生成的 home 补丁。设置 `DSH_HOME` 或 `DSH_DESKTOP_USER_DATA_DIR` 可覆盖相应路径。
 
-应用直接进入工作区。Employment 组合禁用内置供应商账号、充值通知、托管模型和搜索适配器、推荐及遥测。开始使用智能体前，请在 Models 中配置独立模型提供商。跳过供应商欢迎页不会提供模型凭证。原包标识与许可证署名保持不变。
+应用直接进入工作区。Employment 组合禁用内置 DeepSeek 供应商账号、其托管 Messages 模型和搜索适配器、充值通知、推荐及遥测。开始使用智能体前，请在 Models 中配置独立模型提供商，无需 Career Harness 账号。跳过供应商欢迎页不会提供模型凭证。原包标识与许可证署名保持不变。
+
+网页搜索可使用任一已配置的提供方：可选的 DeepSeek 提供方使用 DeepSeek 账号或 API Key，而 Brave Search 保持独立，从 `BRAVE_SEARCH_API_KEY` 凭据引用（或绑定的 `apiKeyEnv`）读取订阅令牌，不会把密钥写入配置档 YAML。请在 **插件 > 网页搜索与获取** 中选择提供方。多查询研究中有来源失败时，成功结果会保留，结果会把失败查询报告为不完整覆盖；`apply_jobs` 无法访问来源的检索轮次会记录为带原因的不完整覆盖，绝不会作为没有在招职位的证明。
 
 设置中的“申请自动化”保存自主模式、直接提交权限与运行限制。直接提交会在“自动化任务”中保留一个周期性任务，每隔数天启动新的 Apply 会话；提交前审核会删除该任务。策略不是权限：模式本身不会授予浏览器访问、创建账号、消耗验证码余额或提供模型凭据。
 
@@ -20,4 +22,8 @@ Employment 将 home 与浏览器状态保存在 `apps/desktop/.desktop-dev/`。�
 
 各预设组合不同的能力集。Apply 拥有可见浏览器代理与简历工具，并受其保护守卫约束；Outbound 保留研究、文件与调度工具；Interviewing 仅限练习对话及其专属指令。因此 Apply 能力不会出现在 Interviewing 或 Outbound 会话中。早期原型的领域服务保存在 `archive/pre-dsh-prototype`，尚未接入此部署。
 
-在插件页连接自己的 AgentMail、Gmail、Google 日历及 Notion 账号。Google 应用注册由维护者或自部署用户配置一次，此后用户分别授权。申请能力页可输入隐藏密码、验证码服务密钥、按网站保存有限授权及导入简历 PDF。具体行为与限制见[申请能力](../packages/experimental/employment-apply/README.zh.md)及[简历工具](../packages/experimental/employment-resume/README.zh.md)。Interviewing 打开一个默认关闭摄像头的预览房间，每次只问一个问题，并提供本地录制控件；其 preset 不包含 Apply 工具。开启摄像头即进入视频面试，不开启则只录制语音。面试录音保留在本机：排练卡片或输入框旁的控件负责录制，插件页的面试录音或 Interviewing 会话面板可回放、用本地 SenseVoice 模型转录或删除。复盘会根据带时间戳的转录准备一段未发送的审查提示，并将练习回答与已确认经历区分开，详见[面试录音](../packages/experimental/employment-interview/README.zh.md)。本地协议和测试网站验证不代表真实招聘网站或付费验证码服务已验证。
+在插件页连接自己的 AgentMail、Gmail、Google 日历及 Notion 账号。Google 应用注册由维护者或自部署用户配置一次，此后用户分别授权。申请能力页可输入隐藏密码、验证码服务密钥、按网站保存有限授权及导入简历 PDF。具体行为与限制见[申请能力](../packages/experimental/employment-apply/README.zh.md)及[简历工具](../packages/experimental/employment-resume/README.zh.md)。
+
+AgentMail 是推荐默认的邮件发送适配器，在其插件设置中通过 OAuth 或 `AGENTMAIL_API_KEY` 凭据引用配置（[AgentMail 设置](../packages/connector/agentmail/README.zh.md)）。当用户为发送而连接账号时，Gmail 也是受支持的发送适配器：其默认权限为只读，只有该账号在授权前把 `scope` 配置为包含发送权限时才会请求 `gmail.send`（[Gmail 设置](../packages/connector/gmail/README.zh.md)）。获准预设中的连接器工具在模型派发时保持只读；变更工具会被拒绝，生产发送适配器接线与真实邮箱测试仍属于外部工作。
+
+Interviewing 打开一个默认关闭摄像头的预览房间，每次只问一个问题，并提供本地录制控件；其 preset 不包含 Apply 工具。开启摄像头即进入视频面试，不开启则只录制语音。面试录音保留在本机：排练卡片或输入框旁的控件负责录制，插件页的面试录音或 Interviewing 会话面板可回放、用本地 SenseVoice 模型转录或删除。复盘会根据带时间戳的转录准备一段未发送的审查提示，并将练习回答与已确认经历区分开，详见[面试录音](../packages/experimental/employment-interview/README.zh.md)。本地协议和测试网站验证不代表真实招聘网站或付费验证码服务已验证。

@@ -25,7 +25,9 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用此包
 
-源码部署说明见 [Employment](../../../employment/README.zh.md)。请在现有插件页进行配置。
+源码部署说明见 [Employment](../../../employment/README.zh.md)。在 **插件 > AgentMail** 中连接自己的 AgentMail 账号。托管端点为 `https://mcp.agentmail.to/mcp`。默认使用 OAuth（`authMode: oauth`）；插件设置区域也接受个人 API 密钥（`authMode: api-key`），它保存为凭据引用 `AGENTMAIL_API_KEY`，不会写入配置档 YAML。
+
+AgentMail 是求职外联推荐默认的发送适配器：它把申请邮件放在独立邮箱中，使交付物与回执可路由到用户账号邮箱。连接账号后，其工具在获准预设中仅以只读方式参与模型派发；连接器邮件变更工具会在派发时被拒绝，对外发送经 Employment outbound 动作账本与已配置的发送适配器执行。本地 OAuth 与 MCP 协议测试使用提供方替身；真实访问需要用户自己的 AgentMail 授权或 API 密钥。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现

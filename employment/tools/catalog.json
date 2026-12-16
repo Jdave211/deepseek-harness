@@ -54,8 +54,8 @@
     {
       "id": "agentmail",
       "capability": "Employer-facing mailbox",
-      "choice": "AgentMail official MCP and Node SDK",
-      "status": "hosted plugin wired with per-user OAuth or API key; local protocol tests pass; no user connected",
+      "choice": "AgentMail official MCP and Node SDK (recommended default send adapter)",
+      "status": "hosted plugin wired with per-user OAuth or AGENTMAIL_API_KEY; read-only for model dispatch; local protocol tests pass; no user connected",
       "source": "https://github.com/agentmail-to/agentmail-mcp",
       "endpoint": "https://mcp.agentmail.to/mcp",
       "license": "MIT bridge/SDK; external service terms",
@@ -64,21 +64,22 @@
       ],
       "requires": [
         "AgentMail account and selected inbox",
-        "action broker before write tools"
+        "OAuth consent or AGENTMAIL_API_KEY credential reference",
+        "outbound action ledger and narrow send adapter before writes"
       ]
     },
     {
       "id": "gmail",
       "capability": "Legacy inbox and receipt/reply coverage",
       "choice": "Official Google Gmail MCP; workspace-mcp fallback",
-      "status": "hosted plugin wired; app registration required before individual account consent; local protocol tests pass",
+      "status": "hosted plugin wired read-only by default (gmail.readonly); app registration required before individual account consent; local protocol tests pass",
       "source": "https://developers.google.com/workspace/guides/mcp-server-tools",
       "endpoint": "https://gmailmcp.googleapis.com/mcp/v1",
       "license": "Google service terms; MIT community fallback",
       "requires": [
         "Google Cloud AI-agent OAuth client",
         "Google account consent",
-        "read-only scope initially",
+        "read-only scope initially; add gmail.send only when connecting that account for sending",
         "verify PKCE/callback compatibility with DSH"
       ]
     },
@@ -158,8 +159,8 @@
     {
       "id": "discovery",
       "capability": "Job discovery and company research",
-      "choice": "Employer ATS feeds + ordinary HTTP; optional JobSpy and SearXNG",
-      "status": "prototype sources exist but are not migrated",
+      "choice": "Brave Search API provider beside DeepSeek; employer ATS feeds and HTTP; optional JobSpy and SearXNG",
+      "status": "Brave Search provider wired and selectable in web settings; live key validation external; prototype ATS sources not migrated",
       "source": "https://github.com/speedyapply/JobSpy",
       "alternatives": [
         "https://github.com/searxng/searxng"
@@ -167,7 +168,13 @@
       "license": "JobSpy MIT; SearXNG AGPL-3.0",
       "requires": [
         "source coverage and freshness accounting",
+        "Brave Search subscription token or DeepSeek key",
         "exact employer/tenant/requisition normalization"
+      ],
+      "sourcePath": "packages/web/web-search-brave",
+      "credentialEnv": [
+        "BRAVE_SEARCH_API_KEY",
+        "DEEPSEEK_API_KEY"
       ]
     },
     {

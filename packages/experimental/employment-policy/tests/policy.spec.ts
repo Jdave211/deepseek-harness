@@ -65,9 +65,11 @@ it('admits every Apply domain tool the scheduled runner names and denies the res
     'pdf_read', 'document_read', 'document_edit', 'document_render', 'document_convert', 'resume_import', 'mcp__firecrawl__jobs_search',
     'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit', 'apply_account', 'apply_draft', 'apply_submit',
     'resume_inspect', 'resume_tailor',
-    'memory_context', 'memory_fact', 'memory_role', 'mcp__gmail__get_message',
+    'memory_context', 'memory_fact', 'memory_role', 'mcp__gmail__get_message', 'mcp__gmail__search_emails',
+    'mcp__agentmail__list_inboxes', 'mcp__agentmail__get_thread',
   ]
-  const denied = ['bash', 'read_file', 'write_file', 'browser_eval', 'cordis', 'subagent', 'mcp__gmail__send_message']
+  const denied = ['bash', 'read_file', 'write_file', 'browser_eval', 'cordis', 'subagent', 'mcp__gmail__send_message',
+    'mcp__gmail__draft_email', 'mcp__gmail__mark_email_read', 'mcp__agentmail__send_message', 'mcp__agentmail__create_inbox']
   const ran = fixtures(ctx, [...allowed, ...denied])
   for (const [index, name] of allowed.entries()) {
     expect(await dispatch(ctx, agent, name, `apply-ok-${String(index)}`)).toMatchObject({ isError: false })
@@ -126,10 +128,13 @@ it('denies connector mutations and shell in Outbound while admitting outreach an
     'pdf_read', 'document_read', 'document_edit', 'document_render', 'document_convert',
     'mcp__firecrawl__jobs_search', 'mcp__firecrawl__people_company_search', 'mcp__firecrawl__firecrawl_scrape',
     'memory_context', 'memory_fact', 'memory_role', 'outbound_contact', 'outbound_message', 'outbound_thread', 'outbound_send', 'web_fetch', 'web_search',
-    'present', 'mcp__gmail__get_message', 'mcp__apollo__apollo_mixed_people_api_search',
+    'present', 'mcp__gmail__get_message', 'mcp__gmail__list_drafts', 'mcp__agentmail__list_messages', 'mcp__apollo__apollo_mixed_people_api_search',
     'mcp__perplexity__perplexity_search', 'mcp__perplexity__perplexity_research',
   ]
-  const denied = ['bash', 'write_file', 'read_file', 'subagent', 'apply_record', 'mcp__gmail__send_message', 'mcp__apollo__apollo_emailer_messages_send_now', 'mcp__apollo__search_and_create',
+  const denied = ['bash', 'write_file', 'read_file', 'subagent', 'apply_record', 'mcp__gmail__send_message',
+    'mcp__gmail__draft_email', 'mcp__gmail__trash_email', 'mcp__gmail__archive_email', 'mcp__gmail__mark_email_read',
+    'mcp__agentmail__send_message', 'mcp__agentmail__delete_message', 'mcp__agentmail__update_message',
+    'mcp__apollo__apollo_emailer_messages_send_now', 'mcp__apollo__search_and_create',
     'mcp__perplexity__send_message', 'mcp__firecrawl__firecrawl_interact', 'mcp__firecrawl__firecrawl_monitor_create', 'unknown_tool']
   const ran = fixtures(ctx, [...allowed, ...denied])
   for (const [index, name] of allowed.entries()) {
@@ -142,6 +147,22 @@ it('denies connector mutations and shell in Outbound while admitting outreach an
     })
   }
   expect(ran).toEqual(allowed)
+})
+
+it('admits only read-shaped connector operations and refuses mail mutations', () => {
+  for (const name of [
+    'mcp__gmail__get_message', 'mcp__gmail__search_emails', 'mcp__gmail__list_labels', 'mcp__gmail__list_drafts',
+    'mcp__gmail__get_attachment', 'mcp__agentmail__list_inboxes', 'mcp__agentmail__get_message',
+    'mcp__agentmail__get_thread', 'mcp__agentmail__search_messages', 'mcp__agentmail__retrieve_attachment',
+  ]) expect(Policy.isReadOnlyConnectorTool(name), name).toBe(true)
+  for (const name of [
+    'mcp__gmail__send_message', 'mcp__gmail__send_email', 'mcp__gmail__draft_email', 'mcp__gmail__create_draft',
+    'mcp__gmail__delete_email', 'mcp__gmail__trash_email', 'mcp__gmail__archive_email', 'mcp__gmail__mark_email_read',
+    'mcp__gmail__modify_labels', 'mcp__gmail__update_label', 'mcp__gmail__reply_email', 'mcp__gmail__forward_email',
+    'mcp__agentmail__send_message', 'mcp__agentmail__create_inbox', 'mcp__agentmail__delete_message',
+    'mcp__agentmail__update_draft', 'mcp__agentmail__reply_to_message', 'mcp__agentmail__create_draft',
+    'mcp__agentmail__add_label',
+  ]) expect(Policy.isReadOnlyConnectorTool(name), name).toBe(false)
 })
 
 it('does not restrict dispatch outside the guarded preset scope', async () => {

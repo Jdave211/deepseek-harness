@@ -12,9 +12,21 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 3 — one complete Apply workflow | Complete: slices 3.1–3.4, verified submission, reconciliation and keyless Apply replay | No live portal |
 | 4 — Outbound | Local code path complete: durable state, action-ledger send seam, reconciliation, contained recovery and keyless Outbound replay. Production adapter and live tests pending | No live provider |
 | 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
-| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.3 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe and four keyless replays green. Slices 6.4–6.7 remain | No live account or provider |
+| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.4 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe, independent Brave Search beside DeepSeek with incomplete-coverage reporting, hardened read-only connector admission and credential setup docs, and four keyless replays green. Slices 6.5–6.7 remain | No live account or provider |
 | 7 — realtime Interview | Not started | — |
 | 8 — evaluation and releases | Not started; baseline suites only | — |
+
+## Recorded product decisions
+
+User decisions recorded 15–16 December 2026 (full list in [implementation plan §2.1](IMPLEMENTATION-PLAN.md#21-recorded-product-decisions)):
+
+- The existing inline in-harness browser (Electron sidebar webview driven by Main over CDP) is the single Employment browser runtime; Playwright is test-only and no external browser process or fallback provider is planned.
+- AgentMail and Gmail can both send when connected by the user; AgentMail is the recommended default dedicated job-application mailbox so deliverables/receipts route to the user's account email, and Gmail gains send scopes only when the user connects it for sending.
+- Brave Search is the first independent search adapter (Firecrawl optional later); reply classification is deterministic rules first with an optional versioned model judge behind recorded evidence/rubric.
+- Phase 7 ships no fake realtime provider: build provider-agnostic scaffolding and test through boundary doubles; adapter order once credentials exist is Gemini Live first, OpenAI gpt-realtime-2.1/mini second, xAI optional (gpt-live-1.1 not first because of two-system billing).
+- Phase 8 configures judge model/key through settings, requires 100% pass on deterministic hard checks, and compares semantic quality to recorded versioned baselines.
+- Notifications: in-app default, desktop opt-in via Electron Main when unfocused (browser fallback), global and per-kind mute, durable acknowledge, local-only fade skip.
+- Browser isolation (6.5): tab leases bound to task + session + account; persistent partitions keyed by account + origin.
 
 ## Phase 0 — composition and isolation
 
@@ -390,16 +402,56 @@ Result: focused Employment suite passes 29 files and 188 tests; generated catalo
 
 Not verified: live provider, portal, CAPTCHA spend, mailbox send, real scheduled run, or operating-system desktop notification permission; the desktop channel is exercised through its payload and browser-API contract only.
 
+## Phase 6.4 — providers, search and connector readiness
+
+Implemented:
+
+- New `packages/web/web-search-brave` registers `brave-search` on `ctx.web` as an independent direct HTTPS GET provider beside DeepSeek. It reads the subscription token from the live credential reference `BRAVE_SEARCH_API_KEY` (or configured `apiKeyEnv`) without writing secrets into profile YAML, supports live `baseURL`, `count` (1–20) and `safesearch` config, rejects redirects and malformed responses, maps Brave web results (`url`, `title`, `description`, `page_age`) into seam sources with URL deduplication, and exposes localized picker metadata in all eight shipped locales. Base composition mounts it beside the DeepSeek providers; generated config, dependency, module, capability-seam and composition catalogs include it.
+- The Employment composition keeps the Brave provider enabled while disabling the hosted DeepSeek Messages search adapter, and enables the **Web search and fetch** Plugins settings card so Brave Search and DeepSeek providers are selectable. Controller tests cover the Brave provider option, description and saved selection.
+- `web_search` multi-query failures no longer abort or discard successful sibling results: the result carries an explicit `incomplete` list of failed queries with bounded reasons, rendered output appends the coverage-incomplete line, and a call with no successful sources does not report `No results found.` when coverage is incomplete. A call whose queries all fail still returns the first failure as an error. The model-facing output schema, tool READMEs and PTC/SDK/Web system-prompt snapshots were updated; `apply_jobs discover` already records failed passes as incomplete coverage with a reason.
+- Connector read-only admission now also rejects mail mutation verbs (`draft`, `reply`, `forward`, `mark`, `unmark`, `archive`, `trash`, `star`, `snooze`, `pin`, `label`, `flag`, `mute`, `block`, `report` and their reversed forms), and policy tests pin Gmail and AgentMail read names as admitted and send/mutation names as denied in Apply and Outbound. Connector mutation tools remain refused at model dispatch.
+- Live credential setup is documented in the AgentMail, Gmail and Employment READMEs and the tool stack: AgentMail is the recommended default send adapter using OAuth or an `AGENTMAIL_API_KEY` credential reference; Gmail stays on the `gmail.readonly` scope by default and requests `gmail.send` only when the user configures that account's scope for sending and reconnects. A Gmail plugin test pins the default consent scope without send access and the explicit send-scope opt-in. Both providers remain supported send adapters through the outbound action ledger, with production send wiring and live mailbox validation still external.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm exec vitest run \
+  packages/web/web-search-brave/tests packages/web/tool-web/tests packages/web/web/tests \
+  packages/bundle/base/tests packages/bundle/employment/tests \
+  packages/experimental/employment-policy/tests \
+  packages/experimental/employment-apply/tests/postings.spec.ts \
+  packages/experimental/employment-apply/tests/tools.spec.ts \
+  packages/connector/gmail/tests packages/connector/agentmail/tests \
+  packages/client/ui-settings-web-search/tests
+corepack pnpm exec vitest run \
+  packages/api/settings-controller/tests/provider-sign-in.host.spec.ts \
+  packages/client/ui-settings-models/tests/provider-sign-in.client.spec.tsx \
+  packages/llm/llm-pi-ai/tests/login.spec.ts \
+  packages/llm/llm-pi-ai/tests/native-auth.spec.ts \
+  packages/llm/llm-pi-ai/tests/discovery.spec.ts
+corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t "ptc"
+corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t "tool-error-details|web-search|employment-|desktop-ptc"
+corepack pnpm run typecheck
+corepack pnpm run build
+corepack pnpm run doc-sync
+corepack pnpm run constraints
+corepack pnpm run verify-client-ui-i18n
+```
+
+Result: focused web/bundle/policy/connector/settings suite passes 19 files and 341 tests; provider sign-in host/client and llm route suite passes 5 files and 74 tests; PTC snapshots pass 53 tests and focused web-search/employment/tool-error-details snapshots pass 14 tests; full keyless snapshot suite passes 327 tests with 2 skipped; `typecheck` reports 5 gates passing; `build` reports 10 gates passing and 456 client artifacts; `doc-sync` reports 43 of 43 gates; `constraints` and the client UI i18n gate pass; the new Brave provider meets the per-file 100% coverage gate, and the changed `tool-web` search and `employment-policy` files pass their coverage thresholds.
+
+Not verified: live Brave or DeepSeek search credentials, live Gmail/AgentMail authorization or sending, production send-adapter wiring, live provider sign-in against real accounts, or any external action.
+
 ## Remaining work and resume point
 
-Slices 6.1, 6.2 and 6.3 landed locally in reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
+Slices 6.1, 6.2, 6.3 and 6.4 landed locally in reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
 
-Next actionable step: Phase 6.4 — providers, search and connector readiness ([implementation plan](IMPLEMENTATION-PLAN.md)). The 14 December audit confirmed Phases 0–5 complete at their local scope; Phase 6.3 is complete locally and 6.4–6.7 remain before Phase 7 realtime voice.
+Next actionable step: Phase 6.5 — browser ownership, imports and account verification ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.4 is complete locally and 6.5–6.7 remain before Phase 7 realtime voice.
 
 Known limitations recorded at 14 December 2026:
 
-- Browser ownership is workspace-scoped: Main's browser guests use persistent partitions per workspace and the broker envelope carries no task/session/account identity; existing-account probing and verification-message correlation remain caller-driven. Phase 6.5.
-- Provider sign-in is committed; the only search provider is DeepSeek (`web-search-deepseek`) and its availability depends on the recorder's key; the mail `OutboundProvider` seam has only fixture adapters. Phase 6.4/6.6; an independent search provider, production mail adapter and live tests are external.
+- Browser ownership is workspace-scoped on the inline in-harness browser: Main's sidebar webview guests use persistent partitions per workspace and the broker envelope carries no task/session/account identity; existing-account probing and verification-message correlation remain caller-driven. Phase 6.5 applies leases keyed to task + session + account and partitions keyed to account + origin to this same inline browser; no external browser provider is planned.
+- Provider sign-in is committed. Search ships the DeepSeek providers and the independent Brave Search provider (`web-search-brave`), selectable in **Web search and fetch**; live Brave key validation remains external (Firecrawl optional later). The mail `OutboundProvider` seam has only fixture adapters; AgentMail (recommended default) and Gmail (when the user connects it for sending) are both supported adapters, with production wiring and live tests external. Phase 6.6.
 - Outbound still lacks reply classification, follow-up scheduling and cancellation, cross-campaign suppression and the bounded inbound polling seam; planning produces drafts only. Phase 6.6.
 - Fact supersession is two writes (a crash can leave two apparent current versions resolved by highest version); a second process writing the same domain is unsupported; account, draft, posting and application uniqueness is serialized in one Host process only. Legacy duplicates are collapsed at Apply startup (newest account per tenant, highest-revision draft per posting).
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step.
@@ -412,6 +464,10 @@ Known limitations recorded at 14 December 2026:
 - `packages/experimental/employment-memory/**` (new)
 - `packages/experimental/employment-interview/src/index.ts`, `src/practice.ts`, `src/store/**`, tests, package metadata
 - `packages/experimental/employment-notifications/**` (new): durable notification domain, Remote service, locale copy, toast client, keyless payload fixture and tests
+- `packages/web/web-search-brave/**` (new): Brave Search provider, locale metadata, tests and bilingual README
+- `packages/web/tool-web/src/search.ts`, tests and README pairs: incomplete multi-query coverage reporting
+- `packages/experimental/employment-policy/src/index.ts`, tests: mail mutation verb hardening for connector admission
+- `packages/connector/{agentmail,gmail}/README*`, `packages/connector/gmail/tests/plugin.spec.ts`, `employment/README*`, `employment/tools/{STACK.md,catalog.json}`: credential setup and read-only send scope documentation
 - `packages/experimental/employment-apply/src/index.ts` (operation envelope parsing)
 - `packages/experimental/employment-apply-protected/src/index.ts`, package metadata
 - `packages/bundle/employment/cordis.patch.yml`, package metadata, README, composition test

@@ -1,5 +1,7 @@
 /** The shipped Employment composition wires every preset through one capability manifest. */
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { scheduledRunPrompt } from '@deepseek-ai/dsh-employment-automation/src/runner.ts'
 import { INTERVIEW_TOOL_NAMES } from '@deepseek-ai/dsh-employment-interview'
@@ -46,6 +48,17 @@ function policyConfig(rows: Row[]): Policy.Config {
   }
   return Policy.Config({ preset })
 }
+
+it('keeps the web settings page enabled with Brave selectable beside DeepSeek', () => {
+  const file = fileURLToPath(new URL('../cordis.patch.yml', import.meta.url))
+  const parsed = parseEntryYaml(readFileSync(file, 'utf8'))
+  if (!Array.isArray(parsed)) throw new Error('Employment patch must parse to a patch list')
+  const disabled = parsed.flatMap((entry): string[] => isRecord(entry) && entry.disabled === true && typeof entry.id === 'string'
+    ? [entry.id] : [])
+  expect(disabled).toContain('web-search-deepseek')
+  expect(disabled).not.toContain('ui-settings-web-search')
+  expect(disabled).not.toContain('web-search-brave')
+})
 
 it('mounts shared stores once at composition level', () => {
   const rows = compositionRows()

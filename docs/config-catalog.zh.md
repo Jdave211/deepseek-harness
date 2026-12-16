@@ -1423,7 +1423,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-employment-policy`
 
 - `inject`: `tools`
-- `source`: [`packages/experimental/employment-policy/src/index.ts:194`](../packages/experimental/employment-policy/src/index.ts)
+- `source`: [`packages/experimental/employment-policy/src/index.ts:197`](../packages/experimental/employment-policy/src/index.ts)
 
 ```ts config-catalog
 /** Loader configuration naming the preset whose catalog this row enforces. */
@@ -6420,6 +6420,33 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-fetch-http -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-brave -->
+<a id="deepseek-aidsh-web-search-brave"></a>
+
+## `@deepseek-ai/dsh-web-search-brave`
+
+- `inject`: `web`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/web/web-search-brave/src/index.ts:28`](../packages/web/web-search-brave/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration read at each search operation. */
+export interface Config {
+  /** Credential reference holding the Brave Search subscription token; defaults to `BRAVE_SEARCH_API_KEY`. */
+  apiKeyEnv: Volatile<string>
+  /** Brave Search API base URL; defaults to the official endpoint. */
+  baseURL: Volatile<string | undefined>
+  /** Results requested per search, from 1 through 20; a smaller request limit wins. */
+  count: Volatile<number>
+  /** Safe-search filter sent to Brave: `off`, `moderate`, or `strict`. */
+  safesearch: Volatile<BraveSafeSearch>
+}
+
+/** Safe-search filtering choices accepted by the Brave Search API. */
+export type BraveSafeSearch = 'off' | 'moderate' | 'strict'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-brave -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-deepseek -->
 <a id="deepseek-aidsh-web-search-deepseek"></a>

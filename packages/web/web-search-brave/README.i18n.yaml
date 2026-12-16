@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/web/web-search-brave/README.md
+/:
+  en: 08d676adaed81ede
+  zh: 298a3b256acf92dc
+/deepseek-ai-dsh-web-search-brave:
+  en: 23b3b489226ea646
+  zh: d406f4628ddf7e69
+/deepseek-ai-dsh-web-search-brave/summary:
+  en: 3323d17b6a30202c
+  zh: 7503e989e0923a63
+/deepseek-ai-dsh-web-search-brave/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 3eaa889f39470150
+/deepseek-ai-dsh-web-search-brave/use-this-package:
+  en: 01bf4812d8d01977
+  zh: 0c15de272a3f52a5
+/deepseek-ai-dsh-web-search-brave/understand-the-implementation:
+  en: e8e124a1e09aed01
+  zh: d215a9421567e034
+/deepseek-ai-dsh-web-search-brave/further-exploration:
+  en: 847641316cca7ba1
+  zh: b29a41ceaacfef27
+/deepseek-ai-dsh-web-search-brave/model-experience:
+  en: 01275829293ef90d
+  zh: ffe3cfaec61bd567
+/deepseek-ai-dsh-web-search-brave/model-experience/kv-cache-effect:
+  en: 79d4635c90954fac
+  zh: 51decc800ef0c6ca
+/deepseek-ai-dsh-web-search-brave/known-limitations-and-deferred-work:
+  en: 050200c76858446f
+  zh: e6a89ae5313e7dc5
+/deepseek-ai-dsh-web-search-brave/known-limitations-and-deferred-work/dev-note:
+  en: 2da86366e1344ad1
+  zh: b45222206fda4d3a

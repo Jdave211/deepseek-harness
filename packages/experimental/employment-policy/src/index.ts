@@ -122,6 +122,9 @@ const readTokens = new Set(['load', 'list', 'get', 'search', 'retrieve', 'fetch'
 const mutationTokens = new Set([
   'create', 'send', 'delete', 'update', 'remove', 'invite', 'set', 'put', 'post', 'patch', 'upsert', 'execute', 'register',
   'write', 'append', 'add', 'book', 'cancel', 'share', 'move', 'copy', 'upload', 'modify', 'manage', 'insert', 'format', 'sort', 'resize',
+  // Mail mutations that are not named by their effect on the message store.
+  'draft', 'reply', 'forward', 'mark', 'unmark', 'archive', 'unarchive', 'trash', 'untrash', 'star', 'unstar',
+  'snooze', 'pin', 'unpin', 'label', 'flag', 'unflag', 'mute', 'unmute', 'block', 'unblock', 'report',
 ])
 
 /** Cloud-document operations edit files; they confer no mail, invitation, publishing or sharing authority. */

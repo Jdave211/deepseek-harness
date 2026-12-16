@@ -63,7 +63,7 @@ Call `web_search` with a `queries` array of one to `searchMaxQueries` non-empty 
 web_search({ queries: ['deepseek harness documentation'] })
 ```
 
-If any query in a multi-query call fails, `web_search` aborts the remaining searches, waits for every started search to settle, discards successful results, and returns `Error: <message>` for the first failure.
+If a query in a multi-query call fails, `web_search` keeps the successful sibling results and returns them with an `incomplete` list naming each failed query and a bounded reason; the rendered text appends `Coverage is incomplete for: <query> (<reason>).` so missing sources are never presented as complete. When every query in the call fails, or a single-query call fails, `web_search` returns `Error: <message>` for the first failure.
 
 ### Using web_fetch
 
@@ -114,7 +114,7 @@ The package is built on one separation and one registration rule:
 
 ### Search flow
 
-`web_search` validates the arguments (non-empty array, count bound, non-blank strings), collapses exact duplicates to first occurrence, then runs one to `searchMaxQueries` distinct searches concurrently through `ctx.web`. Each search request carries, as `llmProvider`, the provider route of the calling Session's latest model request, which is the request that called the tool, so `ctx.web` selects the provider that the Agent's readiness check for that route asked. A failure aborts the batch via a fused signal; the call waits for every started search to settle before returning the first failure. Successful results merge round-robin by rank, deduplicate by URL, cap at `searchMaxResults`, and format into the model-facing text.
+`web_search` validates the arguments (non-empty array, count bound, non-blank strings), collapses exact duplicates to first occurrence, then runs one to `searchMaxQueries` distinct searches concurrently through `ctx.web`. Each search request carries, as `llmProvider`, the provider route of the calling Session's latest model request, which is the request that called the tool, so `ctx.web` selects the provider that the Agent's readiness check for that route asked. A failed query does not abort its siblings: all queries settle, successful results merge round-robin by rank, deduplicate by URL, cap at `searchMaxResults`, and carry the failed queries in `incomplete`; when every query fails, the first failure is thrown. The merged content and sources then format into the model-facing text.
 
 ### Readiness flow
 

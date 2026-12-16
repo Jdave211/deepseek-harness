@@ -25,7 +25,9 @@ Connect each user’s Gmail account in Plugins. The app maintainer configures a 
 <a id="use-this-package"></a>
 ## Use this package
 
-See the [Employment deployment](../../../employment/README.md) for source launch. Configure the capability in the existing Plugins page.
+See the [Employment deployment](../../../employment/README.md) for source launch. The app maintainer configures a Google Desktop OAuth client once (`clientId` and optional `clientSecretRef`, stored through the credential service and never inline); each user then connects their own account in **Plugins > Gmail** at `https://gmailmcp.googleapis.com/mcp/v1`.
+
+The default scope is `https://www.googleapis.com/auth/gmail.readonly`: the account searches, reads application receipts and recruiter replies, and does not allow sending or changing mail. Gmail is an additional supported send adapter only when the user connects an account for sending; for that account, configure `scope` to include `https://www.googleapis.com/auth/gmail.send` together with `https://www.googleapis.com/auth/gmail.readonly` before consent, then reconnect so the new grant requests the send scope. An account connected with the default scope stays read-only. Connector mail-mutation tools are refused at model dispatch, and outbound sends go through the Employment outbound action ledger and a configured send adapter. Live access requires the operator's Google OAuth registration and the user's Google consent; local OAuth and MCP protocol tests use provider doubles.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

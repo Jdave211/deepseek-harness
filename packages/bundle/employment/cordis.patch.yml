@@ -427,8 +427,6 @@
   disabled: true
 - id: llm-deepseek
   disabled: true
-- id: ui-settings-web-search
-  disabled: true
 - id: web-search-deepseek
   disabled: true
 - id: creation-recommendations

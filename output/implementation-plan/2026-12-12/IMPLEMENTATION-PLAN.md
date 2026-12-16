@@ -31,6 +31,19 @@ Preserve the original desktop shell and Apply / Outbound / Interviewing session 
 
 The older prototype under `archive/pre-dsh-prototype` contains useful examples of fact history, exact role keys, transactions and job leases. It is reference material to port selectively into Cordis services, not a second runtime to reactivate.
 
+## 2.1 Recorded product decisions
+
+User decisions recorded 15–16 December 2026; these supersede older wording in the sequence below where they differ.
+
+- **Browser runtime:** the existing inline in-harness browser (Electron sidebar webview operated by the Main broker over CDP) is the single Employment browser runtime for Apply and Outbound. Playwright stays a test harness only; no external Playwright browser process or fallback browser provider is planned. Slice 6.5 ownership/lease hardening applies to this inline browser.
+- **Mail:** both AgentMail and Gmail are supported send adapters when connected by the user. AgentMail is the recommended default so job-application outreach uses a dedicated mailbox and deliverables/receipts route to the user's account email; Gmail gains send scopes only when the user connects it for sending.
+- **Search:** Brave Search is the first independent search adapter (Firecrawl optional later) beside DeepSeek, selectable through the web settings card.
+- **Reply classification:** deterministic rules first; an optional versioned model judge only behind recorded evidence/rubric, recording its version.
+- **Realtime Interview (Phase 7):** do not ship a fake realtime provider. Build provider-agnostic scaffolding — capability descriptor, registry/config, opaque credential references, session/turn/interruption lifecycle, audio transport boundary, Host-enforced duration and spend caps, retention choices, transcript/evidence persistence, device release and text/record-and-review fallback — and test the lifecycle through boundary doubles, not a shipped fake provider. Recommended adapter order once credentials exist: Google Gemini Live first, OpenAI gpt-realtime-2.1 (or mini) second, xAI optional; keep OpenAI gpt-live-1.1 out of the initial adapter order because of its two-system billing.
+- **Evaluation and releases (Phase 8):** judge model/key configured explicitly through settings; deterministic hard checks require 100% pass; semantic gates compare against recorded versioned baselines.
+- **Notifications:** in-app enabled by default, desktop opt-in through Electron Main when unfocused (browser fallback), global plus per-kind mute, durable acknowledgement and local-only fade skip.
+- **Browser isolation:** tab lease ownership is bound to task + session + account; persistent browser partitions are keyed by account + origin.
+
 ## 3. Specific gaps to fix first
 
 1. **The Apply composition blocks required domain tools.** The protected guard's `SAFE` set at [index.ts:7](../../../packages/experimental/employment-apply-protected/src/index.ts#L7) omits `apply_answers`, `apply_record` and `apply_jobs`, all registered by the Apply plugin. The [scheduled runner](../../../packages/experimental/employment-automation/src/runner.ts) instructs the agent to call those tools. Add full-composition tests and make the intended domain tools dispatchable; keep arbitrary code and unguarded browser mutation excluded.
@@ -86,7 +99,7 @@ Diagram: main `tools → agent → verify → result`, with `facts` and `events`
 
 Extend `employment-apply`, `employment-resume`, the Electron broker and browser-guest ownership. Add exact candidate/account/tenant/requisition identity, primary-source JD snapshots, role-fit evaluation, saved form checkpoints and review manifests. Keep fit judgment independent of channel selection and authority. Route search through a verified independent provider; source failures produce incomplete coverage, not an empty-market claim.
 
-Keep generated passwords and verification secrets broker-side. Add correlated account/verification-message state, existing-account checks and recovery. Apply browser actions to the owned visible tab; attach an optional fallback provider only when it can obey the same task/grant/outcome checks. CAPTCHA attempts need observed portal acceptance and enforced attempt/spend limits. Record concrete user-action blockers when the selected execution provider requires them.
+Keep generated passwords and verification secrets broker-side. Add correlated account/verification-message state, existing-account checks and recovery. Apply browser actions to the owned visible tab of the existing inline in-harness browser (Electron sidebar webview driven by Main over CDP); no external browser process or fallback provider is planned. CAPTCHA attempts need observed portal acceptance and enforced attempt/spend limits. Record concrete user-action blockers when the selected execution provider requires them.
 
 Bind each resume to the confirmed fact snapshot and exact JD. Preserve current source-quote, rendering and byte-hash checks. Add claim-to-source checks, stale-dependency rejection, post-upload parsed-field inspection and exact artifact-to-submission binding. Existing verbatim-paragraph tailoring remains the initial supported mode; claim-preserving rewriting or original-layout editing requires a separately evaluated extension.
 
@@ -157,7 +170,7 @@ Diagram: the same `main` box, `mode = Outbound`, main `tools`, `events`, `verify
 
 Add `packages/experimental/employment-outbound`. Own contact/remit evidence, draft/message versions, mailbox/thread/provider IDs, reply classification, suppression and follow-up state. Read candidate/role/company data from `employment-memory`; dispatch through `employment-actions`.
 
-Reuse AgentMail/Gmail/Calendar connection setup. Introduce narrow provider adapters for message lookup/send, thread reconciliation and calendar operations. Request additional Google scopes only when the feature needs them. Check recipient, purpose, content/attachment hash, active suppression and send authority immediately before dispatch. Calendar invitations are a separate action class. Never infer delivery or a human relationship from provider acceptance alone.
+Reuse AgentMail/Gmail/Calendar connection setup. Both AgentMail and Gmail can send when connected; AgentMail is the recommended default so job-application sends use a dedicated mailbox and deliverables/receipts route to the user's account email. Introduce narrow provider adapters for message lookup/send, thread reconciliation and calendar operations. Request additional Google scopes only when the user connects Gmail for sending. Check recipient, purpose, content/attachment hash, active suppression and send authority immediately before dispatch. Calendar invitations are a separate action class. Never infer delivery or a human relationship from provider acceptance alone.
 
 Start inbound continuation with bounded polling/cursors through DSH scheduling; add authenticated, deduplicated webhooks when deployment warrants them. A new human reply or opt-out cancels pending follow-ups before they can send. Link exact application/role identities where evidence permits; ambiguous messages stay unmapped.
 
@@ -217,7 +230,7 @@ Acceptance: each event produces one acknowledgeable notification linking to the 
 
 Owners: `llm-pi-ai` and `settings-controller` provider sign-in, `web` seam and settings, `employment-connections`, connector bundles, test doubles.
 
-Finish provider sign-in and credential handling without writing secrets into profile YAML. Register an independent search provider beside DeepSeek, selectable through the web settings card, and record incomplete coverage when a source fails. Verify connector read-only admission and document the live credential setup; provide fake search and mail provider doubles so tests and fixtures never depend on recorder credentials.
+Finish provider sign-in and credential handling without writing secrets into profile YAML. Register Brave Search as the first independent search provider beside DeepSeek (Firecrawl optional later), selectable through the web settings card, and record incomplete coverage when a source fails. Verify connector read-only admission and document the live credential setup; both AgentMail and Gmail remain supported send adapters (AgentMail default, Gmail when the user connects it for send), and provider doubles keep tests and fixtures independent of recorder credentials.
 
 Acceptance: search runs with either provider configured and surfaces missing coverage; provider sign-in flow passes its host and client tests; connector scope checks stay read-only; fixtures replay without any provider key.
 
@@ -225,7 +238,7 @@ Acceptance: search runs with either provider configured and surfaces missing cov
 
 Owners: Electron Main broker and browser guests, `employment-vault`, `employment-apply`, `employment-resume`.
 
-Carry trusted task, session and account identity on the Main broker envelope; grant explicit tab leases and partition policy per task/account so one task cannot act on another's browser or account (closing the audit's gap 5). Add the existing-account probe and verified-message correlation through read-only connectors with broker-side secret references, and surface browser interruptions (authentication, verification, rate limit, restricted) as task-local blockers that feed Slice 6.3. Keep imported passwords, bookmarks and resume bytes out of tool results and logs.
+Carry trusted task, session and account identity on the Main broker envelope for the existing inline in-harness browser (sidebar Electron webview, Main-owned CDP); grant explicit tab leases bound to task + session + account and persistent partitions keyed by account + origin so one task cannot act on another's browser or account (closing the audit's gap 5) while an account keeps its login. Playwright remains test-only. Add the existing-account probe and verified-message correlation through read-only connectors with broker-side secret references, and surface browser interruptions (authentication, verification, rate limit, restricted) as task-local blockers that feed Slice 6.3. Keep imported passwords, bookmarks and resume bytes out of tool results and logs.
 
 Acceptance: a synthetic two-task fixture cannot operate on the other task's tab, account or partition; a verification interruption blocks only the dependent task; imported credentials never appear in results or logs.
 
@@ -233,7 +246,7 @@ Acceptance: a synthetic two-task fixture cannot operate on the other task's tab,
 
 Owners: `employment-outbound`, `employment-actions`, DSH Schedule, `employment-memory`.
 
-Implement reply classification over provider lookup evidence with a recorded rubric/version, queue follow-ups through DSH Schedule and cancel them before send on a reply or opt-out, extend suppression across campaigns, and define the bounded inbound polling seam. Keep the production AgentMail/Gmail adapter and live-account tests external, exercised through a fake provider until credentials exist.
+Implement deterministic rule-based reply classification first (optional versioned model judge only behind recorded evidence/rubric, both recording their version), queue follow-ups through DSH Schedule and cancel them before send on a reply or opt-out, extend suppression across campaigns, and define the bounded inbound polling seam. Keep the production mail adapters (AgentMail default; Gmail when connected for sending) and live-account tests external, exercised through a provider double until credentials exist.
 
 Acceptance: a reply or opt-out cancels a queued follow-up before dispatch; suppression survives across campaigns; classification records its evidence and version; planning performs zero external writes.
 
@@ -243,15 +256,15 @@ Record the credential and live-validation checklist for portal, mail and realtim
 
 Acceptance: the local gates are green on a clean tree; the checklist explicitly names every remaining live-only validation and the credentials it needs.
 
-Explicitly deferred by this phase: production mail and realtime provider adapters and their live-account validation, monetary CAPTCHA spending policy, claim-preserving resume rewriting or original-layout editing, a fallback browser execution provider, and an optional Notion projection.
+Explicitly deferred by this phase: production mail adapters (AgentMail default, Gmail when connected for sending) and live-account validation, production realtime provider adapters, monetary CAPTCHA spending policy, claim-preserving resume rewriting or original-layout editing, and an optional Notion projection. The existing inline in-harness browser is the only browser runtime; no separate browser provider is planned.
 
 ### Phase 7 — live Interview provider and allowance
 
 Diagram: `interview-tools`, `interviewer`, `feedback`, `local`.
 
-Introduce a realtime provider interface in the Interview package, implemented first for one supported provider. Keep ordinary text and local record-and-review available. Reuse the existing microphone/camera lifecycle. Validate audio input/output and any video support independently; a chat model selection does not imply these capabilities.
+Build provider-agnostic realtime scaffolding in the Interview package without shipping a fake realtime provider: a capability descriptor and provider registry covering transport, audio formats, barge-in/VAD, transcript/function-calling events, token/secret issuance, session-length/spend limits and retention mode. Keep ordinary text and local record-and-review available, and test the lifecycle through boundary doubles only. Reuse the existing microphone/camera lifecycle. Recommended adapter order once credentials exist: Google Gemini Live first, OpenAI gpt-realtime-2.1 (or mini) second, xAI optional; avoid OpenAI gpt-live-1.1 first because of two-system billing.
 
-Configure provider/model, opaque credential reference, duration and spend limits, capture/retention settings and disconnect fallback. Use short-lived client credentials when supported. Handle speech turns, interruptions, playback cancellation and reconnect without repeating or losing answers. Camera and recording choices remain explicit. Persist score evidence against answer segments and rubric dimensions; avoid unsupported numerical hiring/readiness probabilities.
+Configure provider/model, opaque credential reference, Host-enforced duration and spend caps, capture/retention settings and disconnect fallback. Use short-lived client credentials when supported. Handle speech turns, interruptions, playback cancellation and reconnect without repeating or losing answers; release all devices on exit. Camera and recording choices remain explicit. Persist score evidence against answer segments and rubric dimensions; avoid unsupported numerical hiring/readiness probabilities.
 
 Acceptance: interrupting the interviewer stops playback, disconnect preserves progress, budget expiry stops provider use, all devices release on exit, and the text/record-and-review fallback remains usable. Main memory remains inaccessible beyond the preparation scope.
 

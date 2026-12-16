@@ -171,6 +171,26 @@ describe('search formatting', () => {
     expect(out).toContain('Showing the first 1 sources')
   })
 
+  it('renders incomplete coverage for failed queries without discarding successful sources', () => {
+    const out = formatSearchOutput({
+      sources: [{ url: 'https://a.test' }],
+      truncated: false,
+      incomplete: [{ query: 'blocked query', reason: 'source timed out' }],
+    })
+    expect(out).toContain('[a.test](https://a.test)')
+    expect(out).toContain('Coverage is incomplete for: blocked query (source timed out).')
+  })
+
+  it('does not claim no results when every remaining query is incomplete', () => {
+    const out = formatSearchOutput({
+      sources: [],
+      truncated: false,
+      incomplete: [{ query: 'blocked query', reason: 'source timed out' }],
+    })
+    expect(out).not.toContain('No results found.')
+    expect(out).toContain('Coverage is incomplete for: blocked query (source timed out).')
+  })
+
   it('validates queries', () => {
     expect(parseSearchArgs({ queries: ['hi'] }, WEB_SEARCH_MAX_QUERIES)).toEqual(['hi'])
     expect(parseSearchArgs({ queries: ['one', 'one', ' two '] }, WEB_SEARCH_MAX_QUERIES))
@@ -691,36 +711,61 @@ describe('tool-web execution through the real registry', () => {
     await fiber.dispose()
   })
 
-  it('aborts sibling searches and waits for them to settle before reporting a batch failure', async () => {
+  it('returns partial multi-query results with incomplete coverage when one query fails', async () => {
     let siblingAborted = false
-    let releaseSibling: (() => void) | undefined
     const provider: WebSearchProvider = {
       id: 'stub-search',
       available: () => available,
       search: (request, signal) => {
         if (request.query === 'one') return Promise.reject(new Error('first search failed'))
-        return new Promise((_resolve, reject) => {
-          releaseSibling = () => { reject(new Error('sibling search stopped')) }
-          signal?.addEventListener('abort', () => {
-            siblingAborted = true
-          }, { once: true })
-        })
+        signal?.addEventListener('abort', () => { siblingAborted = true }, { once: true })
+        return Promise.resolve({ sources: [{ url: 'https://two.test' }], truncated: false })
       },
     }
     const { fiber, call } = await mountTools({ webConfig: { searchProvider: 'stub-search' }, search: provider })
-    const pending = call('web_search', { queries: ['one', 'two'] })
-    let callSettled = false
-    void pending.then(() => { callSettled = true })
-    try {
-      await vi.waitFor(() => { expect(siblingAborted).toBe(true) })
-      await Promise.resolve()
-      expect(callSettled).toBe(false)
-    } finally {
-      releaseSibling?.()
+    const out = await call('web_search', { queries: ['one', 'two'] })
+    expect(out.isError).toBe(false)
+    expect(siblingAborted).toBe(false)
+    expect(out.value).toEqual({
+      sources: [{ url: 'https://two.test' }],
+      truncated: false,
+      incomplete: [{ query: 'one', reason: 'first search failed' }],
+    })
+    expect(out.content.map(block => block.type === 'text' ? block.text : '').join('')).toContain(
+      'Coverage is incomplete for: one (first search failed).',
+    )
+    await fiber.dispose()
+  })
+
+  it('bounds non-Error partial failure reasons', async () => {
+    const provider: WebSearchProvider = {
+      id: 'stub-search',
+      available: () => available,
+      search: request => request.query === 'long'
+        ? Promise.reject('x'.repeat(600))
+        : Promise.resolve({ sources: [{ url: 'https://ok.test' }], truncated: false }),
     }
-    const out = await pending
+    const { fiber, call } = await mountTools({ webConfig: { searchProvider: 'stub-search' }, search: provider })
+    const out = await call('web_search', { queries: ['long', 'ok'] })
+    expect(out.isError).toBe(false)
+    expect(out.value).toMatchObject({
+      sources: [{ url: 'https://ok.test' }],
+      incomplete: [{ query: 'long', reason: `${'x'.repeat(499)}…` }],
+    })
+    expect(out.content.map(block => block.type === 'text' ? block.text : '').join('')).toContain(`${'x'.repeat(499)}…`)
+    await fiber.dispose()
+  })
+
+  it('rethrows the first query failure when every multi-query search fails', async () => {
+    const provider: WebSearchProvider = {
+      id: 'stub-search',
+      available: () => available,
+      search: request => Promise.reject(new Error(`${request.query} failed`)),
+    }
+    const { fiber, call } = await mountTools({ webConfig: { searchProvider: 'stub-search' }, search: provider })
+    const out = await call('web_search', { queries: ['one', 'two'] })
     expect(out.isError).toBe(true)
-    expect(out.content).toEqual([{ type: 'text', text: 'Error: first search failed' }])
+    expect(out.content).toEqual([{ type: 'text', text: 'Error: one failed' }])
     await fiber.dispose()
   })
 
@@ -948,7 +993,7 @@ describe('tool-web execution through the real registry', () => {
     const pending = executeInStep(ctx, agent, { callId: brandString<ToolCallId>('search-multi-1'), name: 'web_search', arguments: { queries: ['one', 'two'] }, signal: controller.signal })
     await vi.waitFor(() => { expect(signals).toHaveLength(2) })
     expect(signals[0]).toBe(signals[1])
-    expect(signals[0]).not.toBe(controller.signal)
+    expect(signals[0]).toBe(controller.signal)
     controller.abort(new Error('caller cancelled'))
     await pending
     expect(signals.every(signal => signal?.aborted === true)).toBe(true)
