@@ -813,7 +813,7 @@ async emit(input: NotificationInput): Promise<NotificationEmitResult>
  * Read every unacknowledged notification in creation order.
  * @returns durable unacknowledged notifications.
  */
-@Remote('list') // oxlint-disable-next-line typescript/require-await -- Remote callers expect a promise result async list(): Promise<EmploymentNotification[]>
+@Remote('list') async list(): Promise<EmploymentNotification[]>
 
 /**
  * Acknowledge one notification; repeated calls preserve the first acknowledgement.
