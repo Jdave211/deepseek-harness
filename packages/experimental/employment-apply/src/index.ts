@@ -7,13 +7,14 @@ import type {} from '@deepseek-ai/dsh-employment-automation/policy'
 import type { FactId, RoleId } from '@deepseek-ai/dsh-employment-memory'
 import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import { emitNotification } from '@deepseek-ai/dsh-employment-notifications/emit'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ApplyDraft, ApplyFit, ApplyFitStaleness } from './domain.ts'
-import type { ApplySubmission } from './types.ts'
+import type { ApplyBrokerContext, ApplyBrowserInterruption, ApplySubmission } from './types.ts'
 import { captchaBudget, submissionBudgets } from './budgets.ts'
-import { ApplyNativeClient } from './native-client.ts'
+import { ApplyBrokerError, ApplyNativeClient } from './native-client.ts'
+import { correlateVerificationMessage } from './verification.ts'
 import type {} from './store/index.ts'
 
 export const name = 'employment-apply'
@@ -187,18 +188,23 @@ const fitOperation = z.object({
 
 /** Portal account-state operations. */
 const accountOperation = z.object({
-  op: z.enum(['save', 'get', 'list']),
+  op: z.enum(['save', 'get', 'list', 'probe', 'correlate']),
   origin: z.string().min(1).optional(),
   state: z.enum(['unknown', 'existing', 'created', 'needs_user']).optional(),
   credentialRef: z.string().min(1).optional(),
   verificationRef: z.string().min(1).optional(),
   authKind: z.enum(['password', 'sso']).optional(),
   reason: z.string().min(1).optional(),
+  sender: z.string().min(1).optional(),
+  subjectContains: z.string().min(1).optional(),
+  limit: z.number().int().min(1).max(20).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.op === 'save' && (value.origin === undefined || value.state === undefined)) {
     ctx.addIssue({ code: 'custom', message: 'save requires origin and state' })
   }
-  if (value.op === 'get' && value.origin === undefined) ctx.addIssue({ code: 'custom', message: 'get requires origin' })
+  if ((value.op === 'get' || value.op === 'probe' || value.op === 'correlate') && value.origin === undefined) {
+    ctx.addIssue({ code: 'custom', message: `${value.op} requires origin` })
+  }
 })
 
 /** Submission operations. */
@@ -267,6 +273,84 @@ const draftOperation = z.object({
 export function apply(ctx: Context): void {
   const native = new ApplyNativeClient(ctx)
   const core = ctx.applyStore.core
+  const sessionTasks = new Map<string, string>()
+  const leaseAccounts = new Map<string, string>()
+  const interruptionSchema = z.object({
+    kind: z.enum(['authentication', 'verification', 'rate-limit', 'restricted']),
+    message: z.string().min(1), next: z.string().min(1),
+  }).strict()
+  const sessionIdOf = (exec: Pick<ToolRunContext, 'agent'>): string => exec.agent?.session.id ?? 'host'
+  const contextFor = (exec: Pick<ToolRunContext, 'agent'>, extra: { readonly accountId?: string; readonly taskId?: string; readonly origin?: string } = {}): ApplyBrokerContext => {
+    const sessionId = sessionIdOf(exec)
+    return {
+      taskId: extra.taskId ?? sessionTasks.get(sessionId) ?? `session:${sessionId}`,
+      sessionId,
+      ...extra.accountId === undefined ? {} : { accountId: extra.accountId },
+      ...extra.origin === undefined ? {} : { origin: extra.origin },
+    }
+  }
+  const accountIdForOrigin = (origin: string | undefined): string | undefined => {
+    if (origin === undefined) return undefined
+    try { return core.accountFor(origin)?.id } catch (_invalidOrigin) { return undefined }
+  }
+  const renderOrigin = (url: string | undefined): string | undefined => {
+    if (url === undefined) return undefined
+    try { return new URL(url).origin } catch (_invalidUrl) { return undefined }
+  }
+  const stringField = (value: unknown): string | undefined => typeof value === 'string' ? value : undefined
+  const browserContext = (exec: Pick<ToolRunContext, 'agent'>, request: Record<string, unknown>): ApplyBrokerContext => {
+    const lease = stringField(request.lease) ?? stringField(request.targetId)
+    const origin = stringField(request.origin) ?? renderOrigin(stringField(request.url))
+    const accountId = (lease === undefined ? undefined : leaseAccounts.get(lease)) ?? accountIdForOrigin(origin)
+    return contextFor(exec, { ...accountId === undefined ? {} : { accountId }, ...origin !== undefined && (request.op === 'open' || request.op === 'browser-navigate') ? { origin } : {} })
+  }
+  const rememberLeaseAccounts = (value: unknown): void => {
+    const remember = (candidate: unknown): void => {
+      if (typeof candidate !== 'object' || candidate === null) return
+      const row = candidate as Record<string, unknown>
+      const lease = stringField(row.lease) ?? stringField(row.targetId)
+      if (lease !== undefined && typeof row.accountId === 'string' && row.accountId !== '') leaseAccounts.set(lease, row.accountId)
+    }
+    if (Array.isArray(value)) { for (const item of value) remember(item); return }
+    if (typeof value === 'object' && value !== null) {
+      remember(value)
+      const targets = (value as Record<string, unknown>).targets
+      if (Array.isArray(targets)) for (const item of targets) remember(item)
+    }
+  }
+  const rememberTask = (sessionId: string | undefined, taskId: string | undefined): void => {
+    if (sessionId !== undefined && taskId !== undefined) sessionTasks.set(sessionId, taskId)
+  }
+  const recordBrowserBlocker = async (taskId: string, interruption: ApplyBrowserInterruption): Promise<void> => {
+    await ctx.employmentActions.core.saveCheckpoint({
+      taskId, phase: 'browser', state: 'blocked',
+      blockedReason: `${interruption.kind}: ${interruption.message}`,
+      unblockCondition: interruption.next,
+    })
+  }
+  const clearBrowserBlocker = async (taskId: string): Promise<void> => {
+    if (ctx.employmentActions.core.getCheckpoint(taskId)?.phase !== 'browser') return
+    const checkpoint = ctx.employmentActions.core.getCheckpoint(taskId)
+    if (checkpoint?.state !== 'blocked') return
+    await ctx.employmentActions.core.saveCheckpoint({ taskId, phase: 'browser', state: 'active' })
+  }
+  const resultInterruption = (value: unknown): ApplyBrowserInterruption | undefined => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value) || !('interruption' in value)) return undefined
+    const parsed = interruptionSchema.safeParse((value as { readonly interruption?: unknown }).interruption)
+    return parsed.success ? parsed.data : undefined
+  }
+  const requestNative = async (request: object, signal: AbortSignal, context: ApplyBrokerContext): Promise<JsonValue> => {
+    try {
+      const value = await native.request(request, signal, context)
+      rememberLeaseAccounts(value)
+      return value
+    } catch (error) {
+      if (error instanceof ApplyBrokerError && error.interruption !== undefined) {
+        await recordBrowserBlocker(context.taskId, error.interruption)
+      }
+      throw error
+    }
+  }
   const fitStatus = (fit: ApplyFit): ApplyFitStaleness => {
     const status = core.fitStaleness(fit)
     const reasons = [...status.reasons]
@@ -319,6 +403,7 @@ export function apply(ctx: Context): void {
     return { result: json({ account }) }
   }
   const saveDraft = async (request: z.infer<typeof draftOperation>, sessionId?: string) => {
+    rememberTask(sessionId, request.taskId)
     const draft = await core.saveDraft({
       postingId: request.postingId ?? '',
       ...request.roleId === undefined ? {} : { roleId: request.roleId },
@@ -393,6 +478,7 @@ export function apply(ctx: Context): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
       const { operation: request } = z.object({ operation }).parse(args)
+      const context = browserContext(exec, request)
       if (request.op === 'upload') {
         const posting = core.getPosting(request.postingId ?? '')
         if (posting === undefined) throw new Error(`unknown posting ${request.postingId ?? ''}`)
@@ -451,7 +537,7 @@ export function apply(ctx: Context): void {
         }
         const claim = await actions.claim({ actionId: intent.id, owner: 'apply-captcha', leaseMs: 60_000 })
         try {
-          const value = await native.request({ ...request, actionId: intent.id }, exec.signal)
+          const value = await requestNative({ ...request, actionId: intent.id }, exec.signal, context)
           const result = z.object({ journalId: z.string().min(1) }).loose().parse(value)
           await actions.settle({
             actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-captcha',
@@ -467,7 +553,13 @@ export function apply(ctx: Context): void {
           throw error
         }
       }
-      const value = await native.request(request, exec.signal)
+      const value = await requestNative(request, exec.signal, context)
+      rememberLeaseAccounts(value)
+      if (request.op === 'snapshot') {
+        const interruption = resultInterruption(value)
+        if (interruption !== undefined) await recordBrowserBlocker(context.taskId, interruption)
+        else await clearBrowserBlocker(context.taskId)
+      }
       if (request.op !== 'upload') return { result: value }
       const observed = z.object({
         parsedFields: z.string().min(1), parsedFieldsSha256: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -758,23 +850,26 @@ export function apply(ctx: Context): void {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'apply_account', environment: 'independent', timeoutMs: 15_000,
-    description: 'Record and review the account state for one exact portal tenant. Save whether the site account is unknown, already exists, was created during this run, or needs a user action; store only a Main-owned credential reference and an optional verification-message reference. A needs_user state requires a reason. One record exists per origin, so later observations update it instead of creating a second tenant. Passwords never enter results.',
+    name: 'apply_account', environment: 'independent', timeoutMs: 30_000,
+    description: 'Record, probe and review the account state for one exact portal tenant. Probe checks Main-owned credential references without revealing values; correlate searches connected read-only mail tools for a verification-message reference and records needs_user without returning message bodies or secrets. Save whether the site account is unknown, already exists, was created during this run, or needs a user action; store only a Main-owned credential reference and an optional verification-message reference. A needs_user state requires a reason. One record exists per origin, so later observations update it instead of creating a second tenant. Passwords never enter results.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
-          op: { type: 'string', required: true, enum: ['save', 'get', 'list'] },
-          origin: { type: 'string', description: 'save/get: exact portal origin.' },
+          op: { type: 'string', required: true, enum: ['save', 'get', 'list', 'probe', 'correlate'] },
+          origin: { type: 'string', description: 'save/get/probe/correlate: exact portal origin.' },
           state: { type: 'string', enum: ['unknown', 'existing', 'created', 'needs_user'], description: 'save: current account state.' },
           credentialRef: { type: 'string', description: 'save: saved Main credential reference, never a password.' },
           verificationRef: { type: 'string', description: 'save: read-only verification message reference.' },
           authKind: { type: 'string', enum: ['password', 'sso'], description: 'save: how an existing account authenticates.' },
           reason: { type: 'string', description: 'save: why the account needs a user action.' },
+          sender: { type: 'string', description: 'correlate: optional sender address or domain to search.' },
+          subjectContains: { type: 'string', description: 'correlate: optional verification subject fragment.' },
+          limit: { type: 'number', description: 'correlate: maximum matches (1-20).' },
         } },
     },
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    async execute(args) {
+    async execute(args, exec) {
       const { operation: request } = z.object({ operation: accountOperation }).parse(args)
       switch (request.op) {
         case 'save': return await saveAccount(request)
@@ -784,6 +879,38 @@ export function apply(ctx: Context): void {
           return { result: json({ account }) }
         }
         case 'list': return { result: json({ accounts: core.listAccounts() }) }
+        case 'probe': {
+          const origin = request.origin ?? ''
+          const probe = z.object({
+            origin: z.string().min(1), state: z.enum(['existing', 'unknown']), credentialRef: z.string().min(1).optional(),
+            credentialRefs: z.array(z.string().min(1)),
+          }).strict().parse(await requestNative({ op: 'probe-account', origin }, exec.signal, contextFor(exec, { origin })))
+          const current = core.accountFor(origin)
+          if (probe.state === 'existing' && probe.credentialRef !== undefined && current?.state !== 'created') {
+            const account = await core.saveAccount({ origin, state: 'existing', credentialRef: probe.credentialRef,
+              ...current?.verificationRef === undefined ? {} : { verificationRef: current.verificationRef },
+              ...current?.authKind === undefined ? {} : { authKind: current.authKind } })
+            return { result: json({ probe, account }) }
+          }
+          return { result: json({ probe, ...current === undefined ? {} : { account: current } }) }
+        }
+        case 'correlate': {
+          const origin = request.origin ?? ''
+          const matches = await correlateVerificationMessage(ctx, exec.agent, {
+            origin, ...request.sender === undefined ? {} : { sender: request.sender },
+            ...request.subjectContains === undefined ? {} : { subjectContains: request.subjectContains },
+            ...request.limit === undefined ? {} : { limit: request.limit },
+          }, exec.signal)
+          const matched = matches[0]
+          if (matched === undefined) return { result: json({ origin, matched: false, messages: [] }) }
+          const current = core.accountFor(origin)
+          const account = await core.saveAccount({
+            origin, state: 'needs_user', reason: 'email verification required', verificationRef: matched.verificationRef,
+            ...current?.credentialRef === undefined ? {} : { credentialRef: current.credentialRef },
+            ...current?.authKind === undefined ? {} : { authKind: current.authKind },
+          })
+          return { result: json({ origin, matched: true, account, messages: matches }) }
+        }
       }
     },
   }))
@@ -901,12 +1028,16 @@ export function apply(ctx: Context): void {
           throw new Error(`submission is ${submission.state}, not unknown or dispatched`)
         }
         if (submission.actionId === undefined) throw new Error('submission has no action identity to reconcile')
+        const evidenceContext = browserContext(exec, { lease: request.lease, op: 'evidence' })
         const evidence = z.object({
           url: z.string().min(1), title: z.string(), text: z.string().min(1), textSha256: z.string().regex(/^[a-f0-9]{64}$/u),
           receiptText: z.string().min(1).optional(), capturedAt: z.number().int().nonnegative(),
-        }).strict().parse(await native.request({
+        }).strict().parse(await requestNative({
           op: 'evidence', lease: request.lease, receiptSelector: request.receiptSelector,
-        }, exec.signal))
+        }, exec.signal, {
+          ...evidenceContext, accountId: submission.accountId,
+          ...submission.taskId === undefined ? {} : { taskId: submission.taskId },
+        }))
         const actions = ctx.employmentActions.core
         if (evidence.receiptText === undefined) {
           const pending = await core.settleSubmission(submission.id, {
@@ -942,6 +1073,7 @@ export function apply(ctx: Context): void {
       const draft = core.getDraft(request.draftId ?? '')
       if (draft === undefined) throw new Error(`unknown draft ${request.draftId ?? ''}`)
       if (draft.accountId === undefined) throw new Error('submission requires a draft account binding')
+      rememberTask(sessionIdOf(exec), draft.taskId)
       if (draft.resumeArtifactId === undefined || draft.resumeSha256 === undefined) throw new Error('submission requires a bound resume artifact')
       const submission = await core.prepareSubmission({
         applicationId: request.applicationId ?? '',
@@ -1003,6 +1135,10 @@ export function apply(ctx: Context): void {
         }
         const claim = await actions.claim({ actionId: intent.id, owner: 'apply-submit', leaseMs: 60_000 })
         await core.markSubmissionDispatched(submission.id, intent.id)
+        const clickContext = contextFor(exec, {
+          ...submission.taskId === undefined ? {} : { taskId: submission.taskId },
+          ...draft.accountId === undefined ? {} : { accountId: draft.accountId },
+        })
         const clickResult = z.object({
           journalId: z.string().min(1),
           evidence: z.object({
@@ -1012,10 +1148,10 @@ export function apply(ctx: Context): void {
         }).loose()
         let result: z.infer<typeof clickResult>
         try {
-          result = clickResult.parse(await native.request({
+          result = clickResult.parse(await requestNative({
             op: 'click', lease: request.lease, selector: request.selector, purpose: 'apply',
             operationId: request.operationId, actionId: intent.id, captureEvidence: true, receiptSelector: request.receiptSelector,
-          }, exec.signal))
+          }, exec.signal, clickContext))
         } catch (error) {
           const message = error instanceof Error ? error.message : 'submission dispatch failed'
           await actions.settle({ actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-submit',
@@ -1062,13 +1198,23 @@ export function apply(ctx: Context): void {
     },
   }))
 
-  const browserJson = async (request: object, signal: AbortSignal): Promise<JsonValue> => json(await native.request(request, signal))
+  const browserJson = async (request: object, signal: AbortSignal, exec: Pick<ToolRunContext, 'agent'>): Promise<JsonValue> => {
+    const context = browserContext(exec, request as Record<string, unknown>)
+    const value = await requestNative(request, signal, context)
+    rememberLeaseAccounts(value)
+    if ((request as { op?: string }).op === 'browser-snapshot') {
+      const interruption = resultInterruption(value)
+      if (interruption !== undefined) await recordBrowserBlocker(context.taskId, interruption)
+      else await clearBrowserBlocker(context.taskId)
+    }
+    return json(value)
+  }
   ctx.tools.register(defineTool({
     name: 'browser_list', environment: 'independent', timeoutMs: 15_000,
     description: 'List the tabs of the visible inline browser. Each tab returns a targetId, title and URL; pass a targetId to the other browser tools, or omit it to use the first tab. Use browser_navigate to open a URL when no tab exists.',
     parameters: {}, output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    async execute(_args, exec) { return { result: await browserJson({ op: 'browser-list' }, exec.signal) } },
+    async execute(_args, exec) { return { result: await browserJson({ op: 'browser-list' }, exec.signal, exec) } },
   }))
   ctx.tools.register(defineTool({
     name: 'browser_navigate', environment: 'independent', timeoutMs: 30_000,
@@ -1081,7 +1227,7 @@ export function apply(ctx: Context): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
       const request = z.object({ url: z.string().min(1), targetId: z.string().min(1).optional() }).strict().parse(args)
-      return { result: await browserJson({ op: 'browser-navigate', ...request }, exec.signal) }
+      return { result: await browserJson({ op: 'browser-navigate', ...request }, exec.signal, exec) }
     },
   }))
   ctx.tools.register(defineTool({
@@ -1092,7 +1238,7 @@ export function apply(ctx: Context): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
       const request = z.object({ targetId: z.string().min(1).optional() }).strict().parse(args)
-      return { result: await browserJson({ op: 'browser-snapshot', ...request }, exec.signal) }
+      return { result: await browserJson({ op: 'browser-snapshot', ...request }, exec.signal, exec) }
     },
   }))
   ctx.tools.register(defineTool({
@@ -1103,7 +1249,7 @@ export function apply(ctx: Context): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
       const request = z.object({ uid: z.number().int().min(1), targetId: z.string().min(1).optional() }).strict().parse(args)
-      return { result: await browserJson({ op: 'browser-click', ...request }, exec.signal) }
+      return { result: await browserJson({ op: 'browser-click', ...request }, exec.signal, exec) }
     },
   }))
   ctx.tools.register(defineTool({
@@ -1119,7 +1265,7 @@ export function apply(ctx: Context): void {
     async execute(args, exec) {
       const request = z.object({ uid: z.number().int().min(1), value: z.string().max(20_000), targetId: z.string().min(1).optional() })
         .strict().parse(args)
-      return { result: await browserJson({ op: 'browser-fill', ...request }, exec.signal) }
+      return { result: await browserJson({ op: 'browser-fill', ...request }, exec.signal, exec) }
     },
   }))
   ctx.tools.register(defineTool({
@@ -1133,7 +1279,7 @@ export function apply(ctx: Context): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
       const request = z.object({ expression: z.string().max(20_000), targetId: z.string().min(1).optional() }).strict().parse(args)
-      return { result: await browserJson({ op: 'browser-eval', ...request }, exec.signal) }
+      return { result: await browserJson({ op: 'browser-eval', ...request }, exec.signal, exec) }
     },
   }))
   ctx.tools.register(defineTool({
@@ -1144,7 +1290,7 @@ export function apply(ctx: Context): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute(args, exec) {
       const request = z.object({ targetId: z.string().min(1).optional() }).strict().parse(args)
-      return { result: await browserJson({ op: 'browser-screenshot', ...request }, exec.signal) }
+      return { result: await browserJson({ op: 'browser-screenshot', ...request }, exec.signal, exec) }
     },
   }))
 

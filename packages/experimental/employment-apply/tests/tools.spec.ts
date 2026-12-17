@@ -25,10 +25,13 @@ import type { ApplyAutomationSettings } from '@deepseek-ai/dsh-employment-automa
 import type {} from '@deepseek-ai/dsh-employment-automation/policy'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { expect, it, onTestFinished } from 'vitest'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { ApplyBrokerError } from '../src/native-client.ts'
+import type { ApplyBrowserInterruption } from '../src/types.ts'
 import { weekBucket } from '../src/budgets.ts'
 
 /** Boot the real Apply store, tools and protected policy over an in-memory medium. */
-async function harness(options: { policy?: ApplyAutomationSettings } = {}) {
+async function harness(options: { policy?: ApplyAutomationSettings; guard?: boolean } = {}) {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   await ctx.plugin(PersistedSessionData)
@@ -52,7 +55,7 @@ async function harness(options: { policy?: ApplyAutomationSettings } = {}) {
   await ctx.plugin({ inject: ['tools', 'systemPrompt'], async apply(inner: Context) {
     const scoped = createScope(inner, agent).ctx
     await scoped.plugin(ApplyTools)
-    await scoped.plugin(Policy, { preset: 'apply' })
+    if (options.guard !== false) await scoped.plugin(Policy, { preset: 'apply' })
   } })
   return { ctx, agent, memory: ctx.memoryStore.core }
 }
@@ -67,11 +70,13 @@ function installNativeBroker(handler: (request: Record<string, unknown>) => unkn
   const sendDescriptor = Object.getOwnPropertyDescriptor(process, 'send')
   const connectedDescriptor = Object.getOwnPropertyDescriptor(process, 'connected')
   const requests: Record<string, unknown>[] = []
-  const reply = (message: Record<string, unknown>, value?: unknown, error?: string): void => {
+  const envelopes: Record<string, unknown>[] = []
+  const reply = (message: Record<string, unknown>, value?: unknown, error?: string, interruption?: unknown): void => {
     if (typeof message.requestId !== 'string') return
     const payload: Record<string, unknown> = { type: 'employment-apply', requestId: message.requestId }
     if (error === undefined) payload.value = value
     else payload.error = error
+    if (interruption !== undefined) payload.interruption = interruption
     EventEmitter.prototype.emit.call(process, 'message', payload)
   }
   Object.defineProperty(process, 'send', {
@@ -82,10 +87,15 @@ function installNativeBroker(handler: (request: Record<string, unknown>) => unkn
         && message.cancel !== true && isRecord(message.request)) {
         const request = message.request
         requests.push(request)
+        envelopes.push(message)
         void Promise.resolve().then(() => handler(request)).then(
           (value) => { reply(message, value); callback?.(null) },
           (error: unknown) => {
-            reply(message, undefined, error instanceof Error ? error.message : String(error))
+            let errorCode: string
+            if (error instanceof ApplyBrokerError) errorCode = error.code
+            else if (error instanceof Error) errorCode = error.message
+            else errorCode = String(error)
+            reply(message, undefined, errorCode, error instanceof ApplyBrokerError ? error.interruption : undefined)
             callback?.(null)
           },
         )
@@ -102,7 +112,7 @@ function installNativeBroker(handler: (request: Record<string, unknown>) => unkn
     if (connectedDescriptor === undefined) Reflect.deleteProperty(process, 'connected')
     else Object.defineProperty(process, 'connected', connectedDescriptor)
   })
-  return { requests }
+  return { requests, envelopes }
 }
 
 /** Seed one complete, current Apply submission fixture through the shared store. */
@@ -745,4 +755,161 @@ it('recovers actions and reports blocked checkpoints through apply_submit', asyn
   const recovered = await call(ctx, agent, 'apply_submit', { op: 'recover' }, 'submit-recover')
   expect(recovered.outcomes).toEqual([expect.objectContaining({ resolution: 'failed' })])
   detach()
+})
+
+
+it('carries task/session/account context and probes credentials or correlates read-only verification mail', async () => {
+  const { ctx, agent } = await harness()
+  const origin = 'https://jobs.acme.test'
+  const posting = await ctx.applyStore.core.savePosting({
+    company: 'Acme', role: 'Engineer', url: `${origin}/1`, origin, requisition: 'R-1',
+    jd: { url: `${origin}/jd/1`, sha256: 'a'.repeat(64) },
+  })
+  const account = await ctx.applyStore.core.saveAccount({ origin, state: 'unknown' })
+  const broker = installNativeBroker((request) => {
+    if (request.op === 'tabs') return [{ lease: 'lease-a', accountId: account.id, url: `${origin}/1`, title: 'Fixture' }]
+    if (request.op === 'snapshot') return { targetId: 'lease-a', snapshot: 'main text', controls: [] }
+    if (request.op === 'probe-account') return { origin, state: 'existing', credentialRef: 'secret-1', credentialRefs: ['secret-1'] }
+    throw new Error(`unexpected ${String(request.op)}`)
+  })
+  ctx.tools.register(defineTool({
+    name: 'mcp__gmail__search_emails', description: 'fake read-only Gmail search',
+    parameters: { query: { type: 'string' } },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute() {
+      return { messages: [{ messageId: 'msg-1', subject: 'Verify your email', from: 'no-reply@jobs.acme.test', receivedAt: '2026-12-16T12:00:00Z', body: 'secret verification body' }] }
+    },
+  }))
+  await call(ctx, agent, 'apply_draft', {
+    op: 'save', postingId: posting.posting.id, accountId: account.id, taskId: 'task-a',
+    origin, url: `${origin}/1`, jdSha256: 'a'.repeat(64),
+  }, 'context-draft')
+  const tabs = await executeToolFixture(ctx, {
+    callId: ToolCallId('context-tabs'), name: 'apply_browser', arguments: { operation: { op: 'tabs' } },
+    signal: new AbortController().signal, agent,
+  })
+  expect(tabs.isError).toBe(false)
+  expect((tabs.value as { result: unknown }).result).toEqual([expect.objectContaining({ lease: 'lease-a', accountId: account.id })])
+  expect(broker.envelopes[0]).toMatchObject({ context: { taskId: 'task-a', sessionId: 'apply-tool-session' } })
+  const snapshot = await call(ctx, agent, 'apply_browser', { op: 'snapshot', lease: 'lease-a' }, 'context-snapshot')
+  expect(snapshot).toMatchObject({ targetId: 'lease-a', snapshot: 'main text' })
+  expect(broker.envelopes[1]).toMatchObject({ context: { taskId: 'task-a', sessionId: 'apply-tool-session', accountId: account.id } })
+
+  const probed = await call(ctx, agent, 'apply_account', { op: 'probe', origin }, 'account-probe')
+  expect(probed).toMatchObject({ probe: { origin, state: 'existing', credentialRef: 'secret-1', credentialRefs: ['secret-1'] },
+    account: { origin, state: 'existing', credentialRef: 'secret-1' } })
+  expect(JSON.stringify(probed)).not.toContain('password')
+
+  const correlated = await call(ctx, agent, 'apply_account', { op: 'correlate', origin }, 'account-correlate')
+  expect(correlated).toMatchObject({
+    origin, matched: true,
+    account: { origin, state: 'needs_user', verificationRef: 'gmail:msg-1' },
+    messages: [{ connector: 'gmail', messageId: 'msg-1', verificationRef: 'gmail:msg-1' }],
+  })
+  expect(JSON.stringify(correlated)).not.toContain('secret verification body')
+})
+
+it('records a browser interruption as a task-local blocker and clears it after a fresh observation', async () => {
+  const { ctx, agent } = await harness()
+  const interruption: ApplyBrowserInterruption = { kind: 'verification', message: 'The site requires verification.', next: 'Complete the visible step, then take a fresh snapshot.' }
+  let snapshotCalls = 0
+  installNativeBroker((request) => {
+    if (request.op === 'snapshot') {
+      snapshotCalls += 1
+      return snapshotCalls === 1 ? { url: 'https://jobs.acme.test/1', title: 'Verify', text: 'check', interruption } : { url: 'https://jobs.acme.test/1', title: 'Apply', text: 'ok' }
+    }
+    if (request.op === 'fill') throw new ApplyBrokerError('verification required', 'APPLY_BROWSER_VERIFICATION_REQUIRED', interruption)
+    throw new Error(`unexpected ${String(request.op)}`)
+  })
+  const blocked = await call(ctx, agent, 'apply_browser', { op: 'snapshot', lease: 'lease-1' }, 'interruption-snapshot')
+  expect(blocked).toMatchObject({ interruption: { kind: 'verification' } })
+  const checkpoint = ctx.employmentActions.core.getCheckpoint('session:apply-tool-session')
+  expect(checkpoint).toMatchObject({ taskId: 'session:apply-tool-session', phase: 'browser', state: 'blocked',
+    blockedReason: 'verification: The site requires verification.', unblockCondition: interruption.next })
+  expect(ctx.employmentActions.core.blockedCheckpoints()).toHaveLength(1)
+
+  const cleared = await call(ctx, agent, 'apply_browser', { op: 'snapshot', lease: 'lease-1' }, 'interruption-clear')
+  expect(cleared).toMatchObject({ text: 'ok' })
+  expect(ctx.employmentActions.core.getCheckpoint('session:apply-tool-session')).toMatchObject({ phase: 'browser', state: 'active' })
+  await call(ctx, agent, 'apply_browser', { op: 'snapshot', lease: 'lease-1' }, 'interruption-clear-again')
+
+  const failed = await call(ctx, agent, 'apply_browser', { op: 'fill', lease: 'lease-1', selector: '#name', value: 'x', purpose: 'apply', operationId: 'fill-1' }, 'interruption-fill')
+    .catch((error: unknown) => error)
+  expect(String(failed)).toContain('The site requires verification')
+  expect(ctx.employmentActions.core.getCheckpoint('session:apply-tool-session')).toMatchObject({ phase: 'browser', state: 'blocked' })
+})
+
+
+it('maps interruption replies and explicit verification codes from the native client', async () => {
+  const { ctx, agent } = await harness()
+  let mode: 'code' | 'auth' = 'code'
+  installNativeBroker((request) => {
+    if (request.op !== 'snapshot') throw new Error(`unexpected ${String(request.op)}`)
+    if (mode === 'code') throw new ApplyBrokerError('verification required', 'APPLY_BROWSER_VERIFICATION_REQUIRED')
+    throw new ApplyBrokerError('authentication required', 'APPLY_BROWSER_VERIFICATION_REQUIRED', {
+      kind: 'authentication', message: 'The site requires sign-in.', next: 'Sign in in the visible tab.',
+    })
+  })
+  const codeOnly = await call(ctx, agent, 'apply_browser', { op: 'snapshot', lease: 'lease-1' }, 'interruption-code')
+    .catch((error: unknown) => error)
+  expect(String(codeOnly)).toContain('The site requires verification or recovery')
+  mode = 'auth'
+  const auth = await call(ctx, agent, 'apply_browser', { op: 'snapshot', lease: 'lease-1' }, 'interruption-auth')
+    .catch((error: unknown) => error)
+  expect(String(auth)).toContain('The site requires sign-in')
+  expect(ctx.employmentActions.core.getCheckpoint('session:apply-tool-session')).toMatchObject({
+    phase: 'browser', state: 'blocked', blockedReason: 'authentication: The site requires sign-in.',
+  })
+})
+
+it('probes unknown and created accounts, handles unmatched correlation and records generic browser-snapshot blockers', async () => {
+  const { ctx, agent } = await harness({ guard: false })
+  const origin = 'https://jobs.acme.test'
+  let probeState: 'unknown' | 'existing' = 'unknown'
+  let snapshotCalls = 0
+  const interrupt = { kind: 'authentication', message: 'The site requires sign-in.', next: 'Sign in in the visible tab.' }
+  const broker = installNativeBroker((request) => {
+    if (request.op === 'probe-account') return { origin, state: probeState, ...probeState === 'existing' ? { credentialRef: 'secret-1' } : {}, credentialRefs: probeState === 'existing' ? ['secret-1'] : [] }
+    if (request.op === 'browser-list') return { targets: [null, { targetId: 'lease-b', accountId: 'acct-b' }, {}] }
+    if (request.op === 'browser-navigate') return { targetId: 'lease-c', url: 'https://jobs.acme.test/1', title: 'Fixture' }
+    if (request.op === 'browser-snapshot') {
+      snapshotCalls += 1
+      return snapshotCalls <= 2 ? { targetId: 'lease-b', snapshot: 'check', interruption: interrupt } : { targetId: 'lease-b', snapshot: 'ok' }
+    }
+    if (request.op === 'generate-password') return { id: 'secret-1', label: 'x', origin, kind: 'password' }
+    if (request.op === 'fill') throw new Error('offline')
+    throw new Error(`unexpected ${String(request.op)}`)
+  })
+  const unknown = await call(ctx, agent, 'apply_account', { op: 'probe', origin }, 'probe-unknown')
+  expect(unknown).toEqual({ probe: { origin, state: 'unknown', credentialRefs: [] } })
+  await ctx.applyStore.core.saveAccount({ origin, state: 'created', credentialRef: 'generated-ref' })
+  probeState = 'existing'
+  const preserved = await call(ctx, agent, 'apply_account', { op: 'probe', origin }, 'probe-created')
+  expect(preserved.probe).toEqual({ origin, state: 'existing', credentialRef: 'secret-1', credentialRefs: ['secret-1'] })
+  expect(preserved.account).toMatchObject({ state: 'created', credentialRef: 'generated-ref' })
+  const unmatched = await call(ctx, agent, 'apply_account', { op: 'correlate', origin }, 'correlate-none')
+  expect(unmatched).toEqual({ origin, matched: false, messages: [] })
+
+  const callTool = async (name: string, args: object, id: string) => await executeToolFixture(ctx, {
+    callId: ToolCallId(id), name, arguments: args, signal: new AbortController().signal, agent,
+  })
+  expect((await callTool('browser_list', {}, 'browser-list')).isError).toBe(false)
+  expect((await callTool('browser_navigate', { url: 'not a url' }, 'browser-navigate')).isError).toBe(false)
+  expect(broker.envelopes.find(message => message.request !== undefined
+    && (message.request as { op?: string }).op === 'browser-navigate')?.context).toMatchObject({ sessionId: 'apply-tool-session' })
+  expect((await callTool('browser_snapshot', { targetId: 'lease-b' }, 'browser-snapshot-1')).isError).toBe(false)
+  expect(broker.envelopes.find(message => message.request !== undefined
+    && (message.request as { op?: string }).op === 'browser-snapshot')?.context).toMatchObject({ accountId: 'acct-b' })
+  expect(ctx.employmentActions.core.getCheckpoint('session:apply-tool-session')).toMatchObject({ phase: 'browser', state: 'blocked' })
+  expect((await callTool('browser_snapshot', { targetId: 'lease-b' }, 'browser-snapshot-2')).isError).toBe(false)
+  expect(ctx.employmentActions.core.getCheckpoint('session:apply-tool-session')).toMatchObject({ phase: 'browser', state: 'blocked' })
+  expect((await callTool('browser_snapshot', { targetId: 'lease-b' }, 'browser-snapshot-3')).isError).toBe(false)
+  expect(ctx.employmentActions.core.getCheckpoint('session:apply-tool-session')).toMatchObject({ phase: 'browser', state: 'active' })
+
+  const generated = await call(ctx, agent, 'apply_browser', { op: 'generate-password', origin: 'not a url', label: 'x' }, 'invalid-origin')
+  expect(generated).toMatchObject({ id: 'secret-1' })
+  const generic = await call(ctx, agent, 'apply_browser', { op: 'fill', lease: 'lease-b', selector: '#name', value: 'x', purpose: 'apply', operationId: 'fill-offline' }, 'fill-offline')
+    .catch((error: unknown) => error)
+  expect(String(generic)).toContain('offline')
 })

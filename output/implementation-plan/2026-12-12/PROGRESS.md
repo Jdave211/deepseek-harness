@@ -511,15 +511,44 @@ corepack pnpm exec vitest run \
 
 Result: `hygiene` reports 31 of 31 gates passing, `check:i18n` 3 of 3, `lint` passes, `typecheck` 5 of 5, `build` 10 of 10 with 456 client artifacts, `doc-sync` 43 of 43, `test:docs` 21 of 21, and the focused client/Employment/web/desktop suite passes 80 files and 1332 tests. The four Playwright browser tests in `employment-apply-browser.spec.ts` could not run because the Playwright Chromium binary is not installed on this machine; the test file change was linted and typechecked.
 
+## Phase 6.5 — browser ownership, imports and account verification
+
+Implemented:
+
+- Main broker envelopes now carry trusted `taskId`, `sessionId`, optional `accountId` and `origin`. `ApplyNativeClient` sends the context on each request; Host tools derive Session identity from `exec.agent`, bind a drafted task through the Session task map, and resolve account identity from the Apply store or the lease-to-account map learned from `tabs`/`browser-list` results. Non-browser Host operations use the explicit `host` identity.
+- `DesktopBrowserGuests` binds every Employment tab lease to task + session + account and selects a persistent partition keyed by account + origin, so the same account keeps its login across tasks while another task or account cannot list or address the tab. Generic Browser tabs keep the workspace-scoped behavior. The Main-requested visible browser opening carries the context through `ApplyDesktopBridge.onOpen` and Sidebar Browser tab params into `DesktopBrowserBridge.acquire`; the broker filters all guest operations by context and rejects cross-task or cross-account targets.
+- `EmploymentVault.probeAccount` checks Main-owned credential references without returning plaintext, usernames or ciphertext. `apply_account` gains `probe`, which records an existing account state from that reference, and `correlate`, which invokes only fixed read-only Gmail/AgentMail search tools through the tool pipeline, returns bounded message references without message bodies, and records `needs_user` with a read-only `verificationRef`.
+- Browser interruptions are returned as structured `ApplyBrowserInterruption` values on snapshots and broker errors. Host `apply_browser` and `browser_snapshot` record a task-local `employment-actions` checkpoint (`phase: 'browser'`, blocked reason with kind, unblock condition from Main guidance); `apply_submit` errors record the same blocker for the submission task. A fresh non-interrupted snapshot clears only the browser-phase blocker, so unrelated tasks and non-browser blockers remain unchanged.
+- Imported passwords, bookmarks and resume bytes stay outside tool results and logs: account probing and correlation return references/counts only, existing vault redaction still covers page output, and tests pin the secret, username and body exclusions.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm exec vitest run \
+  packages/experimental/employment-apply/tests packages/experimental/employment-resume/tests \
+  packages/experimental/employment-automation/tests packages/experimental/employment-policy/tests \
+  apps/desktop/tests/employment-vault.spec.ts apps/desktop/tests/employment-phase2-gate.spec.ts \
+  apps/desktop/tests/employment-resume-import.spec.ts apps/desktop/tests/employment-browser-ownership.spec.ts \
+  apps/desktop/tests/keyboard.spec.ts packages/client/ui-sidebar-browser/tests
+corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t "employment-apply"
+DSH_SNAPSHOT=refresh corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t "employment-apply"
+corepack pnpm run typecheck
+corepack pnpm run lint
+```
+
+Result: focused host/desktop/sidebar suite passes 34 files and 224 tests; the employment-apply recorded snapshot was refreshed for the new `apply_account` schema and replays unchanged; the full keyless snapshot suite passed 325 tests and skipped 2, while two `cua-native` loader snapshots timed out under parallel load and passed when rerun alone (6 passed); `typecheck` reports 5 of 5 gates passing; repository lint, `hygiene` (31/31), `check:i18n` (3/3), `doc-sync` (43/43), `test:docs` (21/21) and `build` (10/10, 456 artifacts) pass. The browser-backed Playwright file was not re-run because the local Playwright Chromium binary is still absent; its Main broker behavior is covered by the direct ownership fixture and typecheck/lint.
+
+Not verified: live Gmail or AgentMail connector responses, real portal account-existence responses beyond Main credential references, or browser partition reuse across a Desktop process restart. Real browser cookies and external-provider behavior remain external credential checks.
+
 ## Remaining work and resume point
 
 Slices 6.1, 6.2, 6.3 and 6.4 landed locally in reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
 
-Next actionable step: Phase 6.5 — browser ownership, imports and account verification ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.4 and its hygiene/i18n gate-debt cleanup are complete locally, and 6.5–6.7 remain before Phase 7 realtime voice.
+Next actionable step: Phase 6.6 — outbound completion without a live provider ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.4, its hygiene/i18n gate-debt cleanup and Phase 6.5 are complete locally, and 6.6–6.7 remain before Phase 7 realtime voice.
 
 Known limitations recorded at 14 December 2026:
 
-- Browser ownership is workspace-scoped on the inline in-harness browser: Main's sidebar webview guests use persistent partitions per workspace and the broker envelope carries no task/session/account identity; existing-account probing and verification-message correlation remain caller-driven. Phase 6.5 applies leases keyed to task + session + account and partitions keyed to account + origin to this same inline browser; no external browser provider is planned.
+- The inline in-harness browser now binds Employment task leases to task + session + account and keys persistent partitions by account + origin; generic tabs remain workspace-scoped. Existing-account probing checks Main credential references and verification-message correlation relies on read-only connector tool output, with live mailboxes external; no external browser provider is planned.
 - Provider sign-in is committed. Search ships the DeepSeek providers and the independent Brave Search provider (`web-search-brave`), selectable in **Web search and fetch**; live Brave key validation remains external (Firecrawl optional later). The mail `OutboundProvider` seam has only fixture adapters; AgentMail (recommended default) and Gmail (when the user connects it for sending) are both supported adapters, with production wiring and live tests external. Phase 6.6.
 - Outbound still lacks reply classification, follow-up scheduling and cancellation, cross-campaign suppression and the bounded inbound polling seam; planning produces drafts only. Phase 6.6.
 - Fact supersession is two writes (a crash can leave two apparent current versions resolved by highest version); a second process writing the same domain is unsupported; account, draft, posting and application uniqueness is serialized in one Host process only. Legacy duplicates are collapsed at Apply startup (newest account per tenant, highest-revision draft per posting).
@@ -542,4 +571,6 @@ Known limitations recorded at 14 December 2026:
 - `packages/bundle/employment/cordis.patch.yml`, package metadata, README, composition test
 - `packages/experimental/employment-interview/cordis.patch.yml`
 - `tsconfig.base.json`, `tsconfig.host.json`, `scripts/experimental-package-policy.ts`, `scripts/check-workspace-constraints.ts`
+- `apps/desktop/src/{browser-guests.ts,employment-apply.ts,employment-vault.ts,employment-errors.ts,main.ts,preload-app.ts,preload-browser.ts}`; `packages/client/ui-sidebar-browser/src/{types.ts,client/index.ts,client/browser/BrowserController.ts,client/browser/BrowserPage.ts,client/electron/ElectronWebViewImpl.ts,client/view/BrowserBody.tsx}`
+- `packages/experimental/employment-apply/src/{index.ts,native-client.ts,types.ts,verification.ts}` and tests; `packages/experimental/employment-automation/src/client/apply/register.ts`; `snapshots/session/employment-apply/tool-schemas.expected.json`
 - README pairs and generated documentation for the changed packages

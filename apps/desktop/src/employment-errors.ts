@@ -1,5 +1,6 @@
 /** Secret-free Apply failures transported from Main to the model-facing broker. @module */
 import { HarnessError } from '@deepseek-ai/dsh-error'
+import type { ApplyBrowserInterruption } from '@deepseek-ai/dsh-employment-apply/types'
 
 /** Stable Apply conditions; foreign page and provider errors never enter these messages. */
 export type ApplyFailureCode =
@@ -32,6 +33,16 @@ export type ApplyFailureCode =
 
 /** Main-owned operation failure with a safe machine-readable condition. */
 export class ApplyOperationError extends HarnessError {
-  /** @param code - Public recovery condition without page content or secret values. */
-  constructor(code: ApplyFailureCode) { super(code, code); this.name = 'ApplyOperationError' }
+  /** Safe task-local blocker classification when an operation observed a browser interruption. */
+  readonly interruption?: ApplyBrowserInterruption
+
+  /**
+   * @param code - Public recovery condition without page content or secret values.
+   * @param interruption - fixed interruption guidance when present.
+   */
+  constructor(code: ApplyFailureCode, interruption?: ApplyBrowserInterruption) {
+    super(code, code)
+    this.name = 'ApplyOperationError'
+    if (interruption !== undefined) this.interruption = interruption
+  }
 }

@@ -1,5 +1,5 @@
 /** Main-only Apply browser broker. No operation returns a password or puts it on the clipboard. @module */
-import type { ApplySecretRef } from '@deepseek-ai/dsh-employment-apply/types'
+import type { ApplyBrokerContext, ApplySecretRef } from '@deepseek-ai/dsh-employment-apply/types'
 import { browserLoginScript } from './browser-login-fill.ts'
 import type { ImportedBrowserLogin } from './browser-password-import.ts'
 import { ApplyOperationError } from './employment-errors.ts'
@@ -19,6 +19,12 @@ const id = z.string().min(1).max(200)
 const url = z.url().max(4096)
 const selector = z.string().min(1).max(1000)
 const purpose = z.enum(['create_account', 'apply'])
+const brokerContext = z.object({
+  taskId: z.string().min(1).max(200),
+  sessionId: z.string().min(1).max(200),
+  accountId: z.string().min(1).max(200).optional(),
+  origin: z.string().min(1).max(4096).optional(),
+}).strict()
 const userRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('state') }).strict(),
   z.object({ op: z.literal('put-secret'), label: z.string().min(1).max(120), origin: url,
@@ -40,6 +46,7 @@ const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('tabs') }).strict(),
   z.object({ op: z.literal('snapshot'), lease: id }).strict(),
   z.object({ op: z.literal('generate-password'), origin: url, label: z.string().min(1).max(120) }).strict(),
+  z.object({ op: z.literal('probe-account'), origin: url }).strict(),
   z.object({ op: z.literal('fill-password'), lease: id, selector,
     secretRef: id, purpose }).strict(),
   z.object({ op: z.literal('fill'), lease: id, selector, value: z.string().max(20_000), purpose }).strict(),
@@ -96,10 +103,20 @@ interface AxSnapshot {
   readonly nodes: Map<number, AxCachedNode>
 }
 
+/** One Main-owned browser guest with its trusted lease binding, when present. */
+export interface ApplyBrowserGuestEntry {
+  readonly lease: string
+  readonly guest: ApplyBrowserGuest
+  readonly taskId?: string
+  readonly sessionId?: string
+  readonly accountId?: string
+  readonly origin?: string
+}
+
 /** Native feature dependencies; the UI opener remains owned by the existing sidebar. */
 export interface EmploymentApplyHost {
-  guests(): readonly { readonly lease: string; readonly guest: ApplyBrowserGuest }[]
-  open(url: string): void
+  guests(context?: ApplyBrokerContext): readonly ApplyBrowserGuestEntry[]
+  open(request: { readonly url: string; readonly context?: ApplyBrokerContext }): void
   readonly storagePath: string
   readonly artifactRoot: string
   readonly profilePatch: string
@@ -210,14 +227,21 @@ export class DesktopEmploymentApply {
     return source
   }
 
-  /** Validate the disjoint model protocol; authority and plaintext-secret writes have no route here. */
-  async agent(input: unknown, signal: AbortSignal): Promise<unknown> {
+  /**
+   * Validate the disjoint model protocol; authority and plaintext-secret writes have no route here.
+   * @param input - untrusted broker request body.
+   * @param signal - caller cancellation.
+   * @param context - trusted task/session/account identity carried on the Main envelope.
+   * @returns the credential-free operation result.
+   */
+  async agent(input: unknown, signal: AbortSignal, context?: ApplyBrokerContext): Promise<unknown> {
     const request = agentRequest.parse(input)
+    const owner = context === undefined ? undefined : brokerContext.parse(context) as ApplyBrokerContext
     signal.throwIfAborted()
     if (request.op === 'browser-list' || request.op === 'browser-navigate' || request.op === 'browser-snapshot'
       || request.op === 'browser-click' || request.op === 'browser-fill' || request.op === 'browser-eval'
       || request.op === 'browser-screenshot') {
-      return await this.browser(request, signal)
+      return await this.browser(request, signal, owner)
     }
     if (request.op === 'import-resume') return this.importResume(request.name, request.bytes)
     if (request.op === 'resume-context') {
@@ -226,25 +250,28 @@ export class DesktopEmploymentApply {
     }
     if (request.op === 'reconcile') return { actionId: request.actionId, state: this.vault.cancelUndispatched(request.actionId) }
     if (request.op === 'state') return { ...this.vault.state(), resumes: this.sources() }
+    if (request.op === 'probe-account') return this.vault.probeAccount(request.origin)
     if (request.op === 'generate-password') return this.vault.generate(request.origin, request.label)
     if (request.op === 'open') {
       this.vault.authorize(request.url)
-      this.host.open(request.url)
+      const origin = applyOrigin(request.url)
+      this.host.open({ url: request.url, ...owner === undefined ? {} : { context: { ...owner, origin } } })
       return { state: 'opening', url: request.url, next: 'Read tabs after the visible browser attaches.' }
     }
-    if (request.op === 'tabs') return this.host.guests().flatMap(({ lease, guest }) => {
+    if (request.op === 'tabs') return this.visibleGuests(owner).flatMap(({ lease, guest, accountId }) => {
       try {
         this.vault.authorize(guest.getURL())
-        return [{ lease, url: this.vault.redact(guest.getURL()), title: this.vault.redact(guest.getTitle()) }]
+        return [{ lease, url: this.vault.redact(guest.getURL()), title: this.vault.redact(guest.getTitle()),
+          ...accountId === undefined ? {} : { accountId } }]
       }
       catch (_error) { return [] /* Ungranted tabs never leave Main. */ }
     })
-    const previous = this.queues.get(request.lease) ?? Promise.resolve()
+    const queueKey = `${owner?.taskId ?? ''}\n${owner?.sessionId ?? ''}\n${request.lease}`
+    const previous = this.queues.get(queueKey) ?? Promise.resolve()
     const task = previous.catch((_error: unknown) => { /* A failed operation does not poison the tab queue. */ })
       .then(async () => {
         signal.throwIfAborted()
-        const target = this.host.guests().find(item => item.lease === request.lease)
-        if (target === undefined) throw new ApplyOperationError('APPLY_BROWSER_GUEST_UNAVAILABLE')
+        const target = this.leaseTarget(request.lease, owner)
         const guest = target.guest
         const origin = applyOrigin(guest.getURL())
         let admittedPurpose: 'create_account' | 'apply' | 'captcha' | undefined
@@ -299,7 +326,7 @@ export class DesktopEmploymentApply {
         if (request.op !== 'captcha') {
           const text = await run('return document.body.innerText.slice(0,24000);')
           const interruption = browserInterruption(guest.getURL(), guest.getTitle(), typeof text === 'string' ? text : '')
-          if (interruption !== undefined && interruption.kind !== 'authentication') throw new ApplyOperationError('APPLY_BROWSER_VERIFICATION_REQUIRED')
+          if (interruption !== undefined && interruption.kind !== 'authentication') throw new ApplyOperationError('APPLY_BROWSER_VERIFICATION_REQUIRED', interruption)
         }
         const field = `const e=document.querySelector(${JSON.stringify('selector' in request ? request.selector : '')}); if(!e) throw Error('field missing');`
         if (request.op === 'fill-password') {
@@ -421,8 +448,8 @@ export class DesktopEmploymentApply {
           throw new ApplyOperationError('APPLY_UNKNOWN_OUTCOME_RECONCILE_BEFORE_RETRY')
         }
       })
-    this.queues.set(request.lease, task)
-    try { return await task } finally { if (this.queues.get(request.lease) === task) this.queues.delete(request.lease) }
+    this.queues.set(queueKey, task)
+    try { return await task } finally { if (this.queues.get(queueKey) === task) this.queues.delete(queueKey) }
   }
 
   /** Latest accessibility snapshot per target; click and fill name its UIDs. */
@@ -440,35 +467,42 @@ export class DesktopEmploymentApply {
     request: Extract<z.infer<typeof agentRequest>, { op: 'browser-list' | 'browser-navigate' | 'browser-snapshot'
       | 'browser-click' | 'browser-fill' | 'browser-eval' | 'browser-screenshot' }>,
     signal: AbortSignal,
+    context?: ApplyBrokerContext,
   ): Promise<unknown> {
     signal.throwIfAborted()
     if (request.op === 'browser-list') {
       return {
-        targets: this.host.guests().map(({ lease, guest }) => ({
+        targets: this.visibleGuests(context).map(({ lease, guest, accountId }) => ({
           targetId: lease,
           url: this.vault.redact(guest.getURL()),
           title: this.vault.redact(guest.getTitle()),
+          ...accountId === undefined ? {} : { accountId },
         })),
       }
     }
     if (request.op === 'browser-navigate') {
-      const existing = this.host.guests()
-      let target = request.targetId === undefined ? existing[0] : existing.find(item => item.lease === request.targetId)
+      const existing = this.visibleGuests(context)
+      let target = request.targetId === undefined ? existing[0] : this.leaseTarget(request.targetId, context)
       if (target === undefined) {
-        if (request.targetId !== undefined) throw new ApplyOperationError('APPLY_BROWSER_TARGET_NOT_FOUND')
-        this.host.open(request.url)
+        const origin = new URL(request.url).origin
+        this.host.open({ url: request.url, ...context === undefined ? {} : { context: { ...context, origin } } })
         const deadline = Date.now() + 10_000
         while (target === undefined && Date.now() < deadline) {
           signal.throwIfAborted()
-          target = this.host.guests()[0]
+          const visible = this.visibleGuests(context)
+          target = visible.find(item => !existing.some(previous => previous.lease === item.lease)) ?? visible[0]
           if (target === undefined) await new Promise<void>((resolve) => { setTimeout(resolve, 100) })
         }
         if (target === undefined) throw new ApplyOperationError('APPLY_BROWSER_GUEST_UNAVAILABLE')
       }
       await target.guest.loadURL(request.url)
-      return { targetId: target.lease, url: this.vault.redact(target.guest.getURL()), title: this.vault.redact(target.guest.getTitle()) }
+      return { targetId: target.lease, url: this.vault.redact(target.guest.getURL()), title: this.vault.redact(target.guest.getTitle()),
+        ...target.accountId === undefined ? {} : { accountId: target.accountId } }
     }
-    const target = this.browserTarget(request.targetId)
+    const target = request.targetId === undefined
+      ? this.visibleGuests(context)[0]
+      : this.leaseTarget(request.targetId, context)
+    if (target === undefined) throw new ApplyOperationError('APPLY_BROWSER_GUEST_UNAVAILABLE')
     if (request.op === 'browser-snapshot') {
       const snapshot = await this.captureSnapshot(target.guest)
       this.snapshots.set(target.lease, snapshot)
@@ -485,9 +519,7 @@ export class DesktopEmploymentApply {
     }
     if (request.op === 'browser-click' || request.op === 'browser-fill') {
       const interruption = browserInterruption(target.guest.getURL(), target.guest.getTitle(), cached?.text)
-      if (interruption !== undefined && interruption.kind !== 'authentication') {
-        throw new ApplyOperationError('APPLY_BROWSER_VERIFICATION_REQUIRED')
-      }
+      if (interruption !== undefined && interruption.kind !== 'authentication') throw new ApplyOperationError('APPLY_BROWSER_VERIFICATION_REQUIRED', interruption)
       // A mutation consumes its snapshot even when the outcome is uncertain; retries need a new observation.
       this.snapshots.delete(target.lease)
     }
@@ -544,11 +576,25 @@ export class DesktopEmploymentApply {
     return { path, bytes: Buffer.from(data, 'base64').length }
   }
 
-  /** @param targetId - tab identity from browser-list. @returns the matching tab, or the first one. */
-  private browserTarget(targetId: string | undefined): { lease: string; guest: ApplyBrowserGuest } {
-    const guests = this.host.guests()
-    const target = targetId === undefined ? guests[0] : guests.find(item => item.lease === targetId)
-    if (target === undefined) throw new ApplyOperationError(targetId === undefined ? 'APPLY_BROWSER_GUEST_UNAVAILABLE' : 'APPLY_BROWSER_TARGET_NOT_FOUND')
+  /** List only guests whose trusted lease binding matches the supplied task/session/account context. */
+  private visibleGuests(context?: ApplyBrokerContext): readonly ApplyBrowserGuestEntry[] {
+    const guests = this.host.guests(context)
+    if (context === undefined) return guests
+    return guests.filter((item) => {
+      const bound = item.taskId !== undefined || item.sessionId !== undefined || item.accountId !== undefined
+      if (!bound) return true
+      if (item.taskId !== context.taskId || item.sessionId !== context.sessionId) return false
+      return context.accountId === undefined || item.accountId === context.accountId
+    })
+  }
+
+  /** Resolve one lease only inside its exact task/session/account binding. */
+  private leaseTarget(lease: string, context?: ApplyBrokerContext): ApplyBrowserGuestEntry {
+    const target = this.visibleGuests(context).find(item => item.lease === lease)
+    if (target === undefined) throw new ApplyOperationError('APPLY_BROWSER_TARGET_NOT_FOUND')
+    if (context !== undefined && target.accountId !== undefined && context.accountId !== target.accountId) {
+      throw new ApplyOperationError('APPLY_BROWSER_TARGET_NOT_FOUND')
+    }
     return target
   }
 
@@ -638,19 +684,23 @@ export class DesktopEmploymentApply {
       const running = new Map<string, AbortController>()
       return (message) => {
         if (typeof message !== 'object' || message === null || !('type' in message) || message.type !== 'employment-apply') return false
-        const envelope = z.object({ type: z.literal('employment-apply'), requestId: z.uuid(),
+        const envelope = z.object({ type: z.literal('employment-apply'), requestId: z.uuid(), context: brokerContext.optional(),
           request: z.unknown().optional(), cancel: z.boolean().optional() }).safeParse(message)
         if (!envelope.success) { host.fail(new Error('Invalid Apply broker envelope')); return true }
-        const { requestId, request, cancel } = envelope.data
+        const { requestId, request, cancel, context } = envelope.data
         if (cancel === true) { running.get(requestId)?.abort(); return true }
+        if (context === undefined) { host.fail(new Error('Invalid Apply broker envelope: missing ownership context')); return true }
         const controller = new AbortController(); running.set(requestId, controller)
         const deadline = setTimeout(() => { controller.abort() }, 125_000)
-        void this.agent(request, AbortSignal.any([controller.signal, host.signal])).then((value) => {
+        void this.agent(request, AbortSignal.any([controller.signal, host.signal]), context as ApplyBrokerContext).then((value) => {
           if (child.connected) child.send({ type: 'employment-apply', requestId, value }, (error) => { if (error) host.fail(error) })
         }, (error: unknown) => {
           // Foreign errors may contain page text or provider credentials. Return only stable, secret-free codes.
-          if (child.connected) child.send({ type: 'employment-apply', requestId, error: error instanceof ApplyOperationError ? error.code : 'APPLY_OPERATION_FAILED_CHECK_GRANT_OR_RECONCILE' },
-            (error) => { if (error) host.fail(error) })
+          const failure = error instanceof ApplyOperationError ? error : undefined
+          if (child.connected) child.send({ type: 'employment-apply', requestId,
+            error: failure?.code ?? 'APPLY_OPERATION_FAILED_CHECK_GRANT_OR_RECONCILE',
+            ...failure?.interruption === undefined ? {} : { interruption: failure.interruption } },
+          (error) => { if (error) host.fail(error) })
         }).finally(() => { clearTimeout(deadline); running.delete(requestId) })
           .catch((error: unknown) => { host.fail(error instanceof Error ? error : new Error('Apply reply failed')) })
         return true

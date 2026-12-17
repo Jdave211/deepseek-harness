@@ -1,11 +1,9 @@
 /** Recognize explicit access interruptions without bypassing verification or guessing completion. */
 
+import type { ApplyBrowserInterruption } from '@deepseek-ai/dsh-employment-apply/types'
+
 /** Browser state that requires account recovery or user verification before normal automation resumes. */
-export interface BrowserInterruption {
-  readonly kind: 'authentication' | 'verification' | 'rate-limit' | 'restricted'
-  readonly message: string
-  readonly next: string
-}
+export type BrowserInterruption = ApplyBrowserInterruption
 
 /**
  * Classify visible access barriers; normal profile/job content is not treated as an interruption.

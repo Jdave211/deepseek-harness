@@ -13,7 +13,8 @@
     "src/domain.ts",
     "src/native-client.ts",
     "src/store/index.ts",
-    "src/types.ts"
+    "src/types.ts",
+    "src/verification.ts"
   ],
   "references": [
     {

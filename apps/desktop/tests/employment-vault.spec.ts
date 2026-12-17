@@ -108,3 +108,16 @@ it('cancels an undispatched Host action and rejects a delayed dispatch', () => {
   vault.settle(dispatchedJournal, 'dispatched')
   expect(vault.cancelUndispatched('dispatched-action')).toBe('dispatched')
 })
+
+it('probes existing account credentials without returning plaintext or ciphertext', () => {
+  const { vault, path } = fixture()
+  const secret = 'Imported"Password-2026!'
+  const imported = vault.importLogins([{ url: 'https://jobs.example.test/login', username: 'candidate@example.test', password: secret }])
+  expect(imported).toEqual({ added: 1, skipped: 0 })
+  const probe = vault.probeAccount('https://jobs.example.test/apply')
+  expect(probe).toMatchObject({ origin: 'https://jobs.example.test', state: 'existing', credentialRefs: [expect.any(String)] })
+  expect(JSON.stringify(probe)).not.toContain(secret)
+  expect(JSON.stringify(probe)).not.toContain('candidate@example.test')
+  expect(readFileSync(path, 'utf8')).not.toContain(secret)
+  expect(vault.probeAccount('https://other.example.test')).toEqual({ origin: 'https://other.example.test', state: 'unknown', credentialRefs: [] })
+})

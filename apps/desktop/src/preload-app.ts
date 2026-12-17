@@ -1,4 +1,5 @@
 import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/types'
+import type { ApplyOpenRequest } from '@deepseek-ai/dsh-employment-apply/types'
 /** Origin-scoped boot, native directory selection, host paths of picked files, and update presentation with native confirmation actions. */
 
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -24,7 +25,7 @@ function createProductApi(): DshDesktopProductApi {
     apply: {
       user: request => ipcRenderer.invoke(DESKTOP_IPC.employmentApplyUser, request),
       onOpen(listener) {
-        const receive = (_event: Electron.IpcRendererEvent, url: string): void => { listener(url) }
+        const receive = (_event: Electron.IpcRendererEvent, request: ApplyOpenRequest): void => { listener(request) }
         ipcRenderer.on(DESKTOP_IPC.employmentApplyOpen, receive)
         return () => { ipcRenderer.off(DESKTOP_IPC.employmentApplyOpen, receive) }
       },

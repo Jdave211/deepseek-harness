@@ -48,6 +48,6 @@ export async function registerApplySetup(ctx: Context): Promise<() => Promise<vo
     name: 'plugins.detail.section', id: 'employment.apply', locale: 'employment.apply', order: -20,
     inject: () => ({ controller, hooks: { setup: controller.state } }),
   }, ApplySetup))
-  if (bridge !== undefined) ctx.effect(() => bridge.onOpen((url) => { ctx.sidebarRight.openTab('browser', { params: { url } }) }), 'employment.apply: visible browser')
+  if (bridge !== undefined) ctx.effect(() => bridge.onOpen((request) => { ctx.sidebarRight.openTab('browser', { params: { url: request.url, ...request.context === undefined ? {} : { owner: request.context } } }) }), 'employment.apply: visible browser')
   return async () => { await unmountApplyRemote() }
 }

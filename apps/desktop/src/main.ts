@@ -502,11 +502,11 @@ async function main(): Promise<void> {
   const browserGuests = new DesktopBrowserGuests(() => hostUrl, process.env.DSH_DESKTOP_ACCOUNT_ONBOARDING === '0')
   const bookmarkStore = new DesktopBookmarkStore(app.getPath('userData'), async path => (await app.getFileIcon(path, { size: 'small' })).toDataURL())
   const employmentApply = new DesktopEmploymentApply({
-    guests: () => {
+    guests: (context) => {
       if (mainWindow === undefined || mainWindow.isDestroyed()) throw new Error('Apply workspace is unavailable')
-      return browserGuests.owned(mainWindow.webContents)
+      return browserGuests.owned(mainWindow.webContents, context)
     },
-    open: url => mainWindow?.webContents.send(DESKTOP_IPC.employmentApplyOpen, url),
+    open: request => mainWindow?.webContents.send(DESKTOP_IPC.employmentApplyOpen, request),
     storagePath: join(app.getPath('userData'), 'employment', 'apply-vault.json'),
     artifactRoot: join(process.env.DSH_HOME ?? app.getPath('userData'), 'employment', 'resumes'),
     profilePatch: join(process.env.DSH_HOME ?? app.getPath('userData'), 'profiles', 'desktop', 'cordis.patch.yml'),

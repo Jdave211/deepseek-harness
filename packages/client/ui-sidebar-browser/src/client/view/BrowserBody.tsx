@@ -75,6 +75,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const saved = useStore(state => state.byTab[tab.id])
   const initial = useRef(saved)
   const initialUrl = useRef(tab.navigation.params?.url)
+  const owner = useRef(tab.navigation.params?.owner)
   const viewportId = useId()
   const [mountEpoch, setMountEpoch] = useState(0)
   const [loginStatus, setLoginStatus] = useState<'idle' | 'busy' | 'filled' | 'empty' | 'failed'>('idle')
@@ -89,7 +90,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   useLayoutEffect(() => {
     const hide = mount({
       tabId: tab.id, signal: tab.signal, viewportId, applicationOrigin: window.location.origin,
-      initial: initial.current, initialUrl: initialUrl.current,
+      initial: initial.current, initialUrl: initialUrl.current, owner: owner.current,
       openTab: (url) => { tab.actions.openTab('browser', { params: { url }, revealIfOpened: false }) },
     })
     setMountEpoch(value => value + 1)

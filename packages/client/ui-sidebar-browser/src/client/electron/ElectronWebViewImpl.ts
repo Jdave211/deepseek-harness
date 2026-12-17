@@ -1,6 +1,6 @@
 /** Electron navigation and guest lifetime, independent from DOM placement. */
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { DesktopBrowserBridge, DesktopBrowserLeaseId } from '../../types.ts'
+import type { DesktopBrowserAcquireRequest, DesktopBrowserBridge, DesktopBrowserLeaseId } from '../../types.ts'
 import type { ElectronWebviewPresentation, WebviewElement } from './ElectronWebviewPresentation.ts'
 import { emptyBrowserFrame, type BrowserFrame, type BrowserFrameState, type BrowserLoadError } from '../browser/BrowserFrame.ts'
 import type { BrowserPageOptions } from '../browser/BrowserPage.ts'
@@ -151,7 +151,9 @@ export class ElectronWebViewImpl implements BrowserFrame {
     const attachmentAborted = (): boolean => attachmentSignal.aborted
     this.workspaceKey ??= await this.workspace(attachmentSignal)
     if (attachmentAborted()) return
-    const reservation = await this.bridge.acquire(this.workspaceKey)
+    const owner = this.options.owner
+    const request: DesktopBrowserAcquireRequest = { workspace: this.workspaceKey, ...owner }
+    const reservation = await this.bridge.acquire(owner === undefined ? this.workspaceKey : request)
     if (attachmentAborted()) { await this.release(reservation.lease); return }
     this.lease = reservation.lease
     this.guestLifetime = new AbortController()

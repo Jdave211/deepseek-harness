@@ -22,7 +22,7 @@ Employment 将 home 与浏览器状态保存在 `apps/desktop/.desktop-dev/`。�
 
 各预设组合不同的能力集。Apply 拥有可见浏览器代理与简历工具，并受其保护守卫约束；Outbound 保留研究、文件与调度工具；Interviewing 仅限练习对话及其专属指令。因此 Apply 能力不会出现在 Interviewing 或 Outbound 会话中。早期原型的领域服务保存在 `archive/pre-dsh-prototype`，尚未接入此部署。
 
-在插件页连接自己的 AgentMail、Gmail、Google 日历及 Notion 账号。Google 应用注册由维护者或自部署用户配置一次，此后用户分别授权。申请能力页可输入隐藏密码、验证码服务密钥、按网站保存有限授权及导入简历 PDF。具体行为与限制见[申请能力](../packages/experimental/employment-apply/README.zh.md)及[简历工具](../packages/experimental/employment-resume/README.zh.md)。
+在插件页连接自己的 AgentMail、Gmail、Google 日历及 Notion 账号。Google 应用注册由维护者或自部署用户配置一次，此后用户分别授权。申请能力页可输入隐藏密码、验证码服务密钥、按网站保存有限授权及导入简历 PDF；其标签把租约绑定到任务、会话与账号，并在账号与来源分区中保留登录，而 `apply_account` 只探测已保存凭据引用并通过只读连接器关联验证消息。具体行为与限制见[申请能力](../packages/experimental/employment-apply/README.zh.md)及[简历工具](../packages/experimental/employment-resume/README.zh.md)。
 
 AgentMail 是推荐默认的邮件发送适配器，在其插件设置中通过 OAuth 或 `AGENTMAIL_API_KEY` 凭据引用配置（[AgentMail 设置](../packages/connector/agentmail/README.zh.md)）。当用户为发送而连接账号时，Gmail 也是受支持的发送适配器：其默认权限为只读，只有该账号在授权前把 `scope` 配置为包含发送权限时才会请求 `gmail.send`（[Gmail 设置](../packages/connector/gmail/README.zh.md)）。获准预设中的连接器工具在模型派发时保持只读；变更工具会被拒绝，生产发送适配器接线与真实邮箱测试仍属于外部工作。
 

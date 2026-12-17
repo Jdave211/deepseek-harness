@@ -95,6 +95,20 @@ export class EmploymentVault {
       .map(({ ciphertext: _ciphertext, username, ...login }) => ({ ...login, ...username === undefined ? {} : { username } }))
   }
 
+  /**
+   * Probe Main-side credentials for one portal tenant without revealing any value.
+   * @param origin - exact portal origin.
+   * @returns existing state plus credential references and login labels only.
+   */
+  probeAccount(origin: string): { readonly origin: string; readonly state: 'existing' | 'unknown'; readonly credentialRef?: string; readonly credentialRefs: readonly string[] } {
+    const normalized = applyOrigin(origin)
+    const credentialRefs = this.data.secrets
+      .filter(item => item.kind === 'password' && item.origin === normalized)
+      .map(item => item.id)
+    return { origin: normalized, state: credentialRefs.length > 0 ? 'existing' : 'unknown',
+      ...credentialRefs[0] === undefined ? {} : { credentialRef: credentialRefs[0] }, credentialRefs }
+  }
+
   /** Remove one saved credential reference. */
   remove(id: string): void { this.commit(() => { this.data.secrets = this.data.secrets.filter(item => item.id !== id) }) }
 

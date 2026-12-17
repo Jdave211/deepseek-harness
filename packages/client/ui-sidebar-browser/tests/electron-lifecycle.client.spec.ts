@@ -178,3 +178,14 @@ it('ignores superseded and aborted load promises, but publishes an active naviga
   await vi.waitFor(() => { expect(h.frame.getSnapshot().error).toBeDefined() })
   expect(error).toHaveBeenCalledOnce()
 })
+
+it('passes trusted Employment task, session and account ownership to the native bridge', async () => {
+  const owner = { taskId: 'task-a', sessionId: 'session-a', accountId: 'account-a', origin: 'https://jobs.example.test' }
+  const h = electronFixture(undefined, owner)
+  fixtures.push(h)
+  h.mount()
+  h.frame.loadUrl({ kind: 'https', url: 'https://jobs.example.test/1', title: 'Jobs' })
+  const guest = await h.guest()
+  expect(h.bridge.acquire).toHaveBeenCalledExactlyOnceWith({ workspace: 'cwd:/workspace', ...owner })
+  expect(guest.element.getAttribute('partition')).toBe(h.reservation.partition)
+})

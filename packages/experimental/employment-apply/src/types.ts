@@ -47,10 +47,31 @@ export type ApplyUserRequest =
   | { readonly op: 'configure-google'; readonly clientId: string; readonly clientSecretConfigured: boolean }
   | { readonly op: 'configure-agentmail'; readonly mode: 'oauth' | 'api-key' }
 
+/** Trusted task, session and optional account identity carried on the Main broker envelope. */
+export interface ApplyBrokerContext {
+  readonly taskId: string
+  readonly sessionId: string
+  readonly accountId?: string | undefined
+  readonly origin?: string | undefined
+}
+
+/** Browser-interruption classification surfaced to task-local checkpoints. */
+export interface ApplyBrowserInterruption {
+  readonly kind: 'authentication' | 'verification' | 'rate-limit' | 'restricted'
+  readonly message: string
+  readonly next: string
+}
+
+/** Main-requested visible browser opening with its trusted owner context. */
+export interface ApplyOpenRequest {
+  readonly url: string
+  readonly context?: ApplyBrokerContext | undefined
+}
+
 /** Desktop methods available only to the application's trusted top-level renderer. */
 export interface ApplyDesktopBridge {
   user(request: ApplyUserRequest): Promise<ApplyState>
-  onOpen(listener: (url: string) => void): () => void
+  onOpen(listener: (request: ApplyOpenRequest) => void): () => void
 }
 
 /** Where a saved answer applies. */

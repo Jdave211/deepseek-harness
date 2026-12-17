@@ -12,7 +12,7 @@ import { createBrowserControllers } from './browser/BrowserController.ts'
 import type { BrowserInjected } from './browser/BrowserController.ts'
 import { createIframePage } from './pages.ts'
 import { createElectronPage } from './electron/pages.ts'
-import type { DesktopBrowserBridge } from '../types.ts'
+import type { DesktopBrowserBridge, DesktopBrowserOwner } from '../types.ts'
 import { browserWorkspace } from './electron/workspace.ts'
 import type { BrowserPageFactory } from './browser/BrowserPage.ts'
 import { BROWSER_ID, browserDefinition } from './definition.tsx'
@@ -28,11 +28,12 @@ export type { BrowserFailure, BrowserHistoryEntry, BrowserNavigationStatus, Brow
 export type { SidebarBrowserKey } from './locales.ts'
 export type { BrowserState } from './browser/store.ts'
 export type { BrowserAddressFailure, BrowserAddressResult, BrowserTarget } from './browser/url.ts'
+export type { DesktopBrowserAcquireRequest, DesktopBrowserBridge, DesktopBrowserLeaseId, DesktopBrowserOwner, DesktopBrowserReservation } from '../types.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
   interface SidebarRightTabParamsMap {
-    /** Optional initial Browser URL. */
-    browser: { readonly url?: string }
+    /** Optional initial Browser URL and trusted Employment owner context. */
+    browser: { readonly url?: string; readonly owner?: DesktopBrowserOwner }
   }
 }
 

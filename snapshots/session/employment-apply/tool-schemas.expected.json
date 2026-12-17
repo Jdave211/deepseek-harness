@@ -2,7 +2,7 @@
   "initial": [
     {
       "name": "apply_account",
-      "description": "Record and review the account state for one exact portal tenant. Save whether the site account is unknown, already exists, was created during this run, or needs a user action; store only a Main-owned credential reference and an optional verification-message reference. A needs_user state requires a reason. One record exists per origin, so later observations update it instead of creating a second tenant. Passwords never enter results.",
+      "description": "Record, probe and review the account state for one exact portal tenant. Probe checks Main-owned credential references without revealing values; correlate searches connected read-only mail tools for a verification-message reference and records needs_user without returning message bodies or secrets. Save whether the site account is unknown, already exists, was created during this run, or needs a user action; store only a Main-owned credential reference and an optional verification-message reference. A needs_user state requires a reason. One record exists per origin, so later observations update it instead of creating a second tenant. Passwords never enter results.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -15,12 +15,14 @@
                 "enum": [
                   "save",
                   "get",
-                  "list"
+                  "list",
+                  "probe",
+                  "correlate"
                 ]
               },
               "origin": {
                 "type": "string",
-                "description": "save/get: exact portal origin."
+                "description": "save/get/probe/correlate: exact portal origin."
               },
               "state": {
                 "type": "string",
@@ -51,6 +53,18 @@
               "reason": {
                 "type": "string",
                 "description": "save: why the account needs a user action."
+              },
+              "sender": {
+                "type": "string",
+                "description": "correlate: optional sender address or domain to search."
+              },
+              "subjectContains": {
+                "type": "string",
+                "description": "correlate: optional verification subject fragment."
+              },
+              "limit": {
+                "type": "number",
+                "description": "correlate: maximum matches (1-20)."
               }
             },
             "required": [

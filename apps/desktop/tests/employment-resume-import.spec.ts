@@ -24,6 +24,7 @@ it('stages the exact PDF supplied by the read-authorized tool and returns its so
   const hash = createHash('sha256').update(bytes).digest('hex')
   const result = await broker.agent({ op: 'import-resume', name: 'Resume.pdf', bytes: Array.from(bytes) }, new AbortController().signal)
   expect(result).toEqual({ id: hash, name: 'Resume.pdf', sha256: hash })
+  expect(JSON.stringify(result)).not.toContain('Synthetic import fixture')
   expect(readFileSync(join(root, 'resumes', 'imports', `${hash}.pdf`))).toEqual(bytes)
   expect(broker.user({ op: 'state' })).toMatchObject({ grants: [] })
 })

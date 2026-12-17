@@ -2,6 +2,7 @@
 import { createSnapshotStore, type BoundActions, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { DesktopBrowserOwner } from '../../types.ts'
 import type { BrowserFrameState } from './BrowserFrame.ts'
 import type { BrowserPage, BrowserPageFactory } from './BrowserPage.ts'
 import { currentBrowserTarget, type BrowserTabState } from './BrowserPersistence.ts'
@@ -27,6 +28,7 @@ export interface BrowserControllerOptions {
   readonly actions: BoundActions<BrowserStore>
   readonly createPage: BrowserPageFactory
   readonly openTab: (url: string) => void
+  readonly owner?: DesktopBrowserOwner | undefined
 }
 
 /** Owns input validation and page lifetime without inspecting the carrier type. */
@@ -47,6 +49,7 @@ export class BrowserController implements HostObservable<BrowserControllerState>
     this.checkpoint = options.initial
     this.page = options.createPage({
       initial: options.initial,
+      ...options.owner === undefined ? {} : { owner: options.owner },
       persist: (state) => {
         if (this.disposed) return
         this.checkpoint = state
@@ -190,6 +193,8 @@ export interface BrowserMountRequest {
   readonly initial: BrowserTabState | undefined
   readonly initialUrl: string | undefined
   readonly openTab: (url: string) => void
+  /** Trusted Employment identity supplied by the opening request. */
+  readonly owner?: DesktopBrowserOwner | undefined
 }
 
 /** Plain Slot callbacks and a framework-bound state source, not a desktop protocol. */
