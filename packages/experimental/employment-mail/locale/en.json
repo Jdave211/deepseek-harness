@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mail",
+    "description": "AgentMail and Gmail adapters for outbound sends and bounded read-only inbound reply polling."
+  }
+}

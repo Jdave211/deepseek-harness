@@ -570,3 +570,35 @@ it('cancels follow-ups and classifies replies discovered during provider reconci
   expect(ctx.outboundStore.core.contactFor('ada@example.test')?.suppressed).toBe(true)
   expect(schedule.edit).toHaveBeenCalledWith({ id: 'followup-schedule-1', action: 'delete' })
 })
+
+it('persists the inbound cursor across polls and skips already processed provider message ids', async () => {
+  const { ctx, agent } = await harness()
+  const poll = vi.fn(async (request: { readonly cursor?: string }) => ({
+    messages: request.cursor === undefined
+      ? [{ providerMessageId: 'cursor-msg-1', providerThreadId: 'cursor-thread', from: 'ada@example.test', text: 'I am interested.', receivedAt: 9_000 }]
+      : [
+        { providerMessageId: 'cursor-msg-1', providerThreadId: 'cursor-thread', from: 'ada@example.test', text: 'I am interested.', receivedAt: 9_000 },
+        { providerMessageId: 'cursor-msg-2', providerThreadId: 'cursor-thread', from: 'ada@example.test', text: 'Still interested.', receivedAt: 9_001 },
+      ],
+    nextCursor: request.cursor === undefined ? 'stored-cursor' : undefined,
+  }))
+  ctx.provide('outboundInboundPoller', { poll })
+  ctx.provide('outboundProvider', { send: async () => { throw new Error('never send') }, lookup: async () => { throw new Error('never lookup') } })
+  await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'cursor-contact')
+  const first = await call(ctx, agent, 'outbound_thread', { op: 'poll', accountId: 'cursor-account' }, 'cursor-poll-1')
+  expect(poll.mock.calls[0]?.[0]).toMatchObject({ accountId: 'cursor-account' })
+  expect(poll.mock.calls[0]?.[0]).not.toHaveProperty('cursor')
+  expect(first).toMatchObject({ nextCursor: 'stored-cursor', skippedDuplicates: [] })
+  expect((first.replies as unknown[])).toHaveLength(1)
+  expect(ctx.outboundStore.core.inboundCursor('cursor-account')).toMatchObject({
+    cursor: 'stored-cursor', seenMessageIds: ['cursor-msg-1'],
+  })
+  const second = await call(ctx, agent, 'outbound_thread', { op: 'poll', accountId: 'cursor-account' }, 'cursor-poll-2')
+  expect(poll.mock.calls[1]?.[0]).toMatchObject({ accountId: 'cursor-account', cursor: 'stored-cursor' })
+  expect(second.skippedDuplicates).toEqual(['cursor-msg-1'])
+  expect((second.replies as unknown[])).toHaveLength(1)
+  expect(second).not.toHaveProperty('nextCursor')
+  expect(ctx.outboundStore.core.inboundCursor('cursor-account')?.seenMessageIds).toEqual(['cursor-msg-1', 'cursor-msg-2'])
+})

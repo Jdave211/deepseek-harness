@@ -180,3 +180,32 @@ describe('follow-ups and reply classifications', () => {
     await expect(core.markFollowUp('missing', 'sent')).rejects.toThrow('unknown follow-up')
   })
 })
+
+describe('inbound polling cursors', () => {
+  it('persists cursor and dedupe window across restart and bounds validation', async () => {
+    const pool = new MemoryMediaPool()
+    await once(pool, async (core) => {
+      expect(() => core.inboundCursor(' ')).toThrow('account id')
+      expect(core.inboundCursor('account-1')).toBeUndefined()
+      await expect(core.recordInboundCursor('account-1', ' ', [])).rejects.toThrow('non-empty')
+      await expect(core.recordInboundCursor('', undefined, [])).rejects.toThrow('account id')
+      const first = await core.recordInboundCursor('account-1', 'cursor-1', ['m-1', 'm-2', 'm-1', ' '])
+      expect(first).toMatchObject({ accountId: 'account-1', cursor: 'cursor-1', seenMessageIds: ['m-1', 'm-2'] })
+    })
+    await once(pool, async (core) => {
+      expect(core.inboundCursor('account-1')).toMatchObject({ cursor: 'cursor-1', seenMessageIds: ['m-1', 'm-2'] })
+      const next = await core.recordInboundCursor('account-1', undefined, ['m-2', 'm-3'])
+      expect(next.cursor).toBeUndefined()
+      expect(next.seenMessageIds).toEqual(['m-1', 'm-2', 'm-3'])
+    })
+  })
+
+  it('caps the retained dedupe window at 500 message ids', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const ids = Array.from({ length: 510 }, (_, index) => `m-${String(index)}`)
+    const saved = await core.recordInboundCursor('account-1', 'next', ids)
+    expect(saved.seenMessageIds).toHaveLength(500)
+    expect(saved.seenMessageIds[0]).toBe('m-10')
+  })
+})

@@ -167,18 +167,18 @@ export async function observeScheduledRunOutcome(
     checkpoint.taskId === delivery.targetSessionId || checkpoint.taskId === `session:${delivery.targetSessionId}`) ?? false
   const session = ctx.get('sessions')?.get(delivery.targetSessionId)
   const lastTurnEnd = session === undefined ? undefined : (await session.readEvents()).findLast(event => event.type === 'turn/end')
-  const outcome = blocked
-    ? { kind: 'scheduled_run_blocked' as const, severity: 'warning' as const }
-    : lastTurnEnd === undefined
-      ? undefined
-      : lastTurnEnd.data.reason.kind === 'completed'
-        ? { kind: 'scheduled_run_completed' as const, severity: 'info' as const }
-        : lastTurnEnd.data.reason.kind === 'blocked'
-          ? { kind: 'scheduled_run_blocked' as const, severity: 'warning' as const }
-          : { kind: 'scheduled_run_failed' as const, severity: 'error' as const }
+  let outcome: { readonly kind: 'scheduled_run_blocked' | 'scheduled_run_completed' | 'scheduled_run_failed'; readonly severity: 'warning' | 'info' | 'error' } | undefined
+  if (blocked) {
+    outcome = { kind: 'scheduled_run_blocked', severity: 'warning' }
+  } else if (lastTurnEnd !== undefined) {
+    if (lastTurnEnd.data.reason.kind === 'completed') outcome = { kind: 'scheduled_run_completed', severity: 'info' }
+    else if (lastTurnEnd.data.reason.kind === 'blocked') outcome = { kind: 'scheduled_run_blocked', severity: 'warning' }
+    else outcome = { kind: 'scheduled_run_failed', severity: 'error' }
+  }
   if (outcome === undefined) return
-  const outcomeName = outcome.kind === 'scheduled_run_completed' ? 'completed'
-    : outcome.kind === 'scheduled_run_blocked' ? 'blocked' : 'failed'
+  let outcomeName = 'failed'
+  if (outcome.kind === 'scheduled_run_completed') outcomeName = 'completed'
+  else if (outcome.kind === 'scheduled_run_blocked') outcomeName = 'blocked'
   await emitNotification(ctx, {
     kind: outcome.kind,
     severity: outcome.severity,

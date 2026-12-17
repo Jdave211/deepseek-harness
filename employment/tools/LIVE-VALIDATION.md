@@ -44,6 +44,8 @@ Still live-only:
 
 Fixture-covered locally:
 
+- Production AgentMail and Gmail adapters are mounted by `packages/experimental/employment-mail` from **Settings > Preferences > Mail** or the bundle config: HTTP doubles pin bearer/API-key auth, Gmail OAuth grant scope checks (read-only grants refuse sends with `gmail.send` guidance), token refresh and concurrency, raw RFC 822 encoding, send receipts, lookup/action-search reconciliation with recipient/body-hash verification, bounded read-only polling (`include_spam`/`include_trash` for AgentMail, `includeSpamTrash=true` + `in:anywhere` for Gmail), retry/backoff, truncation and missing-credential failures without logging bodies or secrets. Disabled selection mounts neither provider nor poller.
+- Durable inbound polling cursors and message-id deduplication across restarts are pinned by `employment-outbound/tests/{outbound,tools}.spec.ts`; `employment-mail/tests/{agentmail,gmail,oauth-grant,http,plugin,live}.spec.ts` keep live calls env-gated behind `DSH_EMPLOYMENT_LIVE=1` and explicit credentials.
 - Contact normalization, suppression blocking drafts and closing open threads, versioned messages, durable restart state and cross-campaign suppression cancellation are pinned by `employment-outbound/tests/outbound.spec.ts` and `tools.spec.ts`.
 - Deterministic reply classification with recorded rule evidence/version, optional rubric-versioned judge ordering and invalid judge rejection are pinned by `employment-outbound/tests/reply.spec.ts`.
 - Follow-up creation through a Schedule double without provider sends, cancellation before dispatch on reply/opt-out/suppression, action-ledger dispatch only when due, and zero external writes while planning are pinned by `employment-outbound/tests/tools.spec.ts`.
@@ -53,9 +55,8 @@ Fixture-covered locally:
 
 Still live-only:
 
-- Production `outboundProvider` sender implementations for AgentMail (default) and Gmail (when connected for sending); the repository mounts only the seam and provider doubles. No live outbound send, attachment delivery, bounce handling, thread identifier or provider-side receipt has been verified.
-- A production inbound polling or webhook adapter for the bounded read-only seam, including mailbox Spam/Trash coverage, cursor durability, deduplication and provider rate limits.
-- Real AgentMail and Gmail OAuth or API-key connection, Google OAuth client registration and consent, token refresh and revocation, send-scope consent and provider policy compliance.
+- Real AgentMail and Gmail sends, attachments, bounce handling, provider thread identifiers, receipts, real OAuth/API-key connection, Google client registration/consent, refresh/revocation, send-scope consent and provider policy compliance. Local HTTP doubles do not prove live service compatibility.
+- Live inbox/Spam/Trash polling, rate limits and provider-side cursor behavior; durable local cursor/dedupe behavior is fixture-covered.
 - Live reply/opt-out handling against a real mailbox and cross-campaign suppression persistence across a real Desktop restart; provider-side suppression synchronization is not implemented.
 - Optional judge execution against a configured model provider with a recorded rubric version and model budget; only the seam and validation are tested locally.
 - Real Schedule wakeup delivery for recovery and follow-up dispatches inside the running Desktop Host, and actual receipt/reply timing across mail providers.

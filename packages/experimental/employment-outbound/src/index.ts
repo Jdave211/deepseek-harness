@@ -8,6 +8,10 @@ import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
 import { emitNotification } from '@deepseek-ai/dsh-employment-notifications/emit'
 import type {} from './store/index.ts'
 import type { OutboundProvider } from './provider.ts'
+export type { OutboundProvider, OutboundProviderLookup, OutboundSendReceipt, OutboundSendRequest } from './provider.ts'
+export type {
+  OutboundInboundMessage, OutboundInboundPage, OutboundInboundPoller, OutboundInboundPollRequest,
+} from './inbound.ts'
 import { recoverOutbound } from './recover.ts'
 import {
   cancelOutboundFollowUp, createOutboundFollowUp, recordOutboundReply, suppressOutboundAddress,
@@ -157,8 +161,8 @@ export function apply(ctx: Context): void {
       await core.markQueued(message.id, reserved.intent.id)
       try {
         const receipt = await provider.send({
-          actionId: reserved.intent.id, messageId: message.id, address: contact.address,
-          subject: message.subject, body: message.body,
+          actionId: reserved.intent.id, messageId: message.id, accountId,
+          address: contact.address, subject: message.subject, body: message.body,
         })
         const sent = await core.markSent(message.id, receipt)
         await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
@@ -320,14 +324,25 @@ export function apply(ctx: Context): void {
           }) }
         }
         case 'poll': {
+          const accountId = request.accountId ?? ''
+          const stored = core.inboundCursor(accountId)
+          const cursor = request.cursor ?? stored?.cursor
           const page = await pollOutboundInbound(ctx, {
-            accountId: request.accountId ?? '',
-            ...request.cursor === undefined ? {} : { cursor: request.cursor },
+            accountId,
+            ...cursor === undefined ? {} : { cursor },
             ...request.limit === undefined ? {} : { limit: request.limit },
             signal: exec.signal,
           })
+          const seenBefore = new Set(stored?.seenMessageIds ?? [])
           const replies: Record<string, unknown>[] = []
+          const skippedDuplicates: string[] = []
+          const observedIds: string[] = []
           for (const message of page.messages) {
+            if (seenBefore.has(message.providerMessageId) || observedIds.includes(message.providerMessageId)) {
+              skippedDuplicates.push(message.providerMessageId)
+              continue
+            }
+            observedIds.push(message.providerMessageId)
             const providerThreadId = message.providerThreadId ?? message.providerMessageId
             const existingThread = core.listThreads().find(candidate => candidate.providerThreadId === providerThreadId)
             let thread = existingThread
@@ -352,9 +367,12 @@ export function apply(ctx: Context): void {
               cancelledFollowUpIds: recorded.cancelledFollowUps.map(followUp => followUp.id),
             })
           }
+          const savedCursor = await core.recordInboundCursor(
+            accountId, page.nextCursor, page.messages.map(message => message.providerMessageId),
+          )
           return { result: json({
-            messages: page.messages, replies,
-            ...page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor },
+            messages: page.messages, replies, skippedDuplicates,
+            ...savedCursor.cursor === undefined ? {} : { nextCursor: savedCursor.cursor },
             truncated: page.truncated === true,
           }) }
         }

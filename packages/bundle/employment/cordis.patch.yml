@@ -36,6 +36,20 @@
         recoveryMaxDelayMs: 3600000
         recoveryMaxDeliveries: 3
 - insert:
+    - id: employment-mail
+      name: '@deepseek-ai/dsh-employment-mail'
+      config:
+        provider: none
+        accountId: ''
+        authMode: auto
+        credentialRef: AGENTMAIL_API_KEY
+        agentmailGrantKey: mcp-client/agentmail
+        gmailGrantKey: mcp-client/gmail
+        agentmailBaseUrl: https://api.agentmail.to/v0
+        gmailBaseUrl: https://gmail.googleapis.com/gmail/v1
+        timeoutMs: 20000
+        maxRetries: 2
+- insert:
     - id: employment-notifications
       name: '@deepseek-ai/dsh-employment-notifications'
       config:

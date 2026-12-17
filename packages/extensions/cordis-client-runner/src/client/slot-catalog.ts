@@ -5167,6 +5167,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-settings-general InteractionGroup id \'interaction\'',
       'client-ui-settings-general DataGroup id \'data\'',
       'employment-automation AutomationSection id \'employment-automation\'',
+      'employment-mail MailSection id \'employment-mail\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'settings.general.group\', () => ctx.slots.register(\n      { name: \'settings.general.group\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

@@ -144,3 +144,13 @@ export interface OutboundFollowUp {
   readonly createdAt: number
   readonly updatedAt: number
 }
+
+/** Durable bounded inbound polling cursor and dedupe window for one mail account. */
+export interface OutboundInboundCursor {
+  readonly accountId: string
+  /** Opaque provider cursor for the next page; absent when the page has no successor. */
+  readonly cursor?: string | undefined
+  /** Recently observed provider message ids retained for restart-safe deduplication. */
+  readonly seenMessageIds: readonly string[]
+  readonly updatedAt: number
+}

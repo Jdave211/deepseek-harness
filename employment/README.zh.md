@@ -24,6 +24,6 @@ Employment 将 home 与浏览器状态保存在 `apps/desktop/.desktop-dev/`。�
 
 在插件页连接自己的 AgentMail、Gmail、Google 日历及 Notion 账号。Google 应用注册由维护者或自部署用户配置一次，此后用户分别授权。申请能力页可输入隐藏密码、验证码服务密钥、按网站保存有限授权及导入简历 PDF；其标签把租约绑定到任务、会话与账号，并在账号与来源分区中保留登录，而 `apply_account` 只探测已保存凭据引用并通过只读连接器关联验证消息。具体行为与限制见[申请能力](../packages/experimental/employment-apply/README.zh.md)及[简历工具](../packages/experimental/employment-resume/README.zh.md)。
 
-AgentMail 是推荐默认的邮件发送适配器，在其插件设置中通过 OAuth 或 `AGENTMAIL_API_KEY` 凭据引用配置（[AgentMail 设置](../packages/connector/agentmail/README.zh.md)）。当用户为发送而连接账号时，Gmail 也是受支持的发送适配器：其默认权限为只读，只有该账号在授权前把 `scope` 配置为包含发送权限时才会请求 `gmail.send`（[Gmail 设置](../packages/connector/gmail/README.zh.md)）。获准预设中的连接器工具在模型派发时保持只读；变更工具会被拒绝，生产发送适配器接线与真实邮箱测试仍属于外部工作。
+AgentMail 是推荐默认的邮件发送与只读轮询适配器，通过 OAuth 或 `AGENTMAIL_API_KEY` 凭据引用配置（[AgentMail 设置](../packages/connector/agentmail/README.zh.md)）。当用户为发送而连接账号时，Gmail 也是受支持的发送适配器：其默认权限为只读，只有该账号在授权前把 `scope` 配置为包含发送权限时才会请求 `gmail.send`（[Gmail 设置](../packages/connector/gmail/README.zh.md)）。在**设置 > 偏好设置 > 邮件**中选择服务商与账号；禁用时不会挂载适配器。生产适配器位于 [employment-mail](../packages/experimental/employment-mail/README.zh.md)，获准预设中的连接器工具在模型派发时保持只读，发送通过操作账本对账，受限回复轮询使用持久化游标去重，真实邮箱测试仍属于外部工作。
 
 Interviewing 打开一个默认关闭摄像头的预览房间，每次只问一个问题，并提供本地录制控件；其 preset 不包含 Apply 工具。开启摄像头即进入视频面试，不开启则只录制语音。面试录音保留在本机：排练卡片或输入框旁的控件负责录制，插件页的面试录音或 Interviewing 会话面板可回放、用本地 SenseVoice 模型转录或删除。复盘会根据带时间戳的转录准备一段未发送的审查提示，并将练习回答与已确认经历区分开，详见[面试录音](../packages/experimental/employment-interview/README.zh.md)。本地协议和测试网站验证不代表真实招聘网站或付费验证码服务已验证。

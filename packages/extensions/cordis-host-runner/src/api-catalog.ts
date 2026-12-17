@@ -10477,7 +10477,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NotificationKind',
-    declaration: 'export type NotificationKind = \'scheduled_run_delivered\' | \'apply_submission_unknown\' | \'outbound_send_unknown\' | \'draft_blocked\' | \'captcha_budget_exhausted\' | \'interview_recording_completed\' | \'interview_transcription_completed\';',
+    declaration: 'export type NotificationKind = \'scheduled_run_delivered\' | \'scheduled_run_completed\' | \'scheduled_run_failed\' | \'scheduled_run_blocked\' | \'apply_submission_unknown\' | \'outbound_send_unknown\' | \'draft_blocked\' | \'captcha_budget_exhausted\' | \'interview_recording_completed\' | \'interview_transcription_completed\';',
   },
   {
     name: 'NotificationRecordKind',

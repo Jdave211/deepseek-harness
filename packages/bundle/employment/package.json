@@ -46,6 +46,7 @@
     "@deepseek-ai/dsh-employment-apply-protected": "workspace:*",
     "@deepseek-ai/dsh-employment-automation": "workspace:*",
     "@deepseek-ai/dsh-employment-interview": "workspace:*",
+    "@deepseek-ai/dsh-employment-mail": "workspace:*",
     "@deepseek-ai/dsh-employment-memory": "workspace:*",
     "@deepseek-ai/dsh-employment-notifications": "workspace:*",
     "@deepseek-ai/dsh-employment-outbound": "workspace:*",

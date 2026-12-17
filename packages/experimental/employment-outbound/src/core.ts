@@ -2,17 +2,17 @@
 import { createHash } from 'node:crypto'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type {
-  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundMessage, OutboundMessageInput,
-  OutboundReplyClassification, OutboundReplyEvidence, OutboundReplyOutcome, OutboundSuppression, OutboundThread,
-  OutboundThreadInput,
+  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundInboundCursor,
+  OutboundMessage, OutboundMessageInput, OutboundReplyClassification, OutboundReplyEvidence, OutboundReplyOutcome,
+  OutboundSuppression, OutboundThread, OutboundThreadInput,
 } from './domain.ts'
 import type { OutboundSendReceipt } from './provider.ts'
 import { outboundDomain } from './domain.ts'
 
 export type {
-  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundMessage, OutboundMessageInput,
-  OutboundMessageStatus, OutboundReplyClassification, OutboundReplyEvidence, OutboundReplyOutcome, OutboundSuppression,
-  OutboundThread, OutboundThreadInput,
+  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundInboundCursor,
+  OutboundMessage, OutboundMessageInput, OutboundMessageStatus, OutboundReplyClassification, OutboundReplyEvidence,
+  OutboundReplyOutcome, OutboundSuppression, OutboundThread, OutboundThreadInput,
 } from './domain.ts'
 
 /**
@@ -554,6 +554,47 @@ export class OutboundCore {
       .filter(item => (filter.threadId === undefined || item.threadId === filter.threadId)
         && (filter.contactId === undefined || item.contactId === filter.contactId))
       .sort((left, right) => right.replyAt - left.replyAt || right.createdAt - left.createdAt)
+  }
+
+  /**
+   * Read the durable inbound polling cursor for one account.
+   * @param accountId - connected mail account identity.
+   * @returns the cursor record, or undefined before the first poll.
+   */
+  inboundCursor(accountId: string): OutboundInboundCursor | undefined {
+    if (accountId.trim() === '') throw new Error('inbound cursor requires an account id')
+    return this.domain.table('inbound_cursors').get(accountId)
+  }
+
+  /**
+   * Persist the next provider cursor and merge observed message ids into the
+   * bounded restart-safe deduplication window.
+   * @param accountId - connected mail account identity.
+   * @param cursor - opaque provider cursor for the next page, or undefined.
+   * @param messageIds - provider message ids observed on this page.
+   * @returns the durable cursor record.
+   */
+  recordInboundCursor(accountId: string, cursor: string | undefined, messageIds: readonly string[]): Promise<OutboundInboundCursor> {
+    return this.serialize(async () => {
+      if (accountId.trim() === '') throw new Error('inbound cursor requires an account id')
+      if (cursor !== undefined && (cursor.trim() === '' || cursor.length > 1000)) {
+        throw new Error('inbound cursor must be non-empty and at most 1000 characters')
+      }
+      const previous = this.inboundCursor(accountId)
+      const seen: string[] = []
+      for (const id of [...(previous?.seenMessageIds ?? []), ...messageIds]) {
+        if (id.trim() === '' || seen.includes(id)) continue
+        seen.push(id)
+      }
+      const record: OutboundInboundCursor = {
+        accountId,
+        ...cursor === undefined ? {} : { cursor },
+        seenMessageIds: seen.slice(-500),
+        updatedAt: Date.now(),
+      }
+      await this.domain.table('inbound_cursors').put(accountId, record)
+      return record
+    })
   }
 
 }

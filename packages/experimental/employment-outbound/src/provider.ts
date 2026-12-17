@@ -4,6 +4,8 @@
 export interface OutboundSendRequest {
   readonly actionId: string
   readonly messageId: string
+  /** Connected provider account selected for this send. */
+  readonly accountId?: string | undefined
   readonly address: string
   readonly subject: string
   readonly body: string

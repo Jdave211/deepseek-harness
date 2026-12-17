@@ -2,13 +2,14 @@
 import z from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type {
-  OutboundContact, OutboundFollowUp, OutboundMessage, OutboundReplyClassification, OutboundSuppression, OutboundThread,
+  OutboundContact, OutboundFollowUp, OutboundInboundCursor, OutboundMessage, OutboundReplyClassification,
+  OutboundSuppression, OutboundThread,
 } from './types.ts'
 
 export type {
-  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundMessage, OutboundMessageInput,
-  OutboundMessageStatus, OutboundReplyClassification, OutboundReplyEvidence, OutboundReplyOutcome, OutboundSuppression,
-  OutboundThread, OutboundThreadInput,
+  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundInboundCursor,
+  OutboundMessage, OutboundMessageInput, OutboundMessageStatus, OutboundReplyClassification, OutboundReplyEvidence,
+  OutboundReplyOutcome, OutboundSuppression, OutboundThread, OutboundThreadInput,
 } from './types.ts'
 
 const contactSchema: z.ZodType<OutboundContact> = z.object({
@@ -102,10 +103,18 @@ const followUpSchema: z.ZodType<OutboundFollowUp> = z.object({
   updatedAt: z.number().int().nonnegative(),
 }).strict()
 
+const inboundCursorSchema: z.ZodType<OutboundInboundCursor> = z.object({
+  accountId: z.string().min(1).max(200),
+  cursor: z.string().max(1000).optional(),
+  seenMessageIds: z.array(z.string().min(1).max(500)).max(1000),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
 /** Durable outbound state shared by every Outbound task. */
 export const outboundDomain = defineDomain({
   name: 'employment_outbound',
-  version: 1,
+  version: 2,
+  compatibleVersions: [1],
   tables: {
     contacts: domainTable<string, OutboundContact>(contactSchema),
     messages: domainTable<string, OutboundMessage>(messageSchema),
@@ -113,5 +122,6 @@ export const outboundDomain = defineDomain({
     suppressions: domainTable<string, OutboundSuppression>(suppressionSchema),
     classifications: domainTable<string, OutboundReplyClassification>(replyClassificationSchema),
     followups: domainTable<string, OutboundFollowUp>(followUpSchema),
+    inbound_cursors: domainTable<string, OutboundInboundCursor>(inboundCursorSchema),
   },
 })

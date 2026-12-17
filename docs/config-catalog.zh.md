@@ -1377,6 +1377,47 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-interview -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-mail -->
+<a id="deepseek-aidsh-employment-mail"></a>
+
+## `@deepseek-ai/dsh-employment-mail`
+
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/experimental/employment-mail/src/index.ts:27`](../packages/experimental/employment-mail/src/index.ts)
+
+```ts config-catalog
+/** Volatile provider and account selection; secrets are never configuration fields. */
+export interface Config {
+  /** Selected send and inbound provider; `none` mounts no adapter. */
+  readonly provider: Volatile<MailProviderChoice>
+  /** AgentMail inbox id or Gmail account path (`me` or an email address). */
+  readonly accountId: Volatile<string>
+  /** AgentMail credential source: API key reference, connector OAuth, or key first. */
+  readonly authMode: Volatile<AgentMailAuthMode>
+  /** Credential reference holding the AgentMail API key. */
+  readonly credentialRef: Volatile<string>
+  /** Credential record key of the AgentMail connector OAuth grant. */
+  readonly agentmailGrantKey: Volatile<string>
+  /** Credential record key of the Gmail connector OAuth grant. */
+  readonly gmailGrantKey: Volatile<string>
+  /** AgentMail REST API base URL. */
+  readonly agentmailBaseUrl: Volatile<string>
+  /** Gmail REST API base URL. */
+  readonly gmailBaseUrl: Volatile<string>
+  /** Per-request HTTP timeout in milliseconds. */
+  readonly timeoutMs: Volatile<number>
+  /** Bounded retries for idempotent provider reads. */
+  readonly maxRetries: Volatile<number>
+}
+
+/** Configured mail provider selection. */
+export type MailProviderChoice = 'none' | 'agentmail' | 'gmail'
+
+/** AgentMail credential source selection. */
+export type AgentMailAuthMode = 'auto' | 'api-key' | 'oauth'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-mail -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-employment-memory -->
 <a id="deepseek-aidsh-employment-memory"></a>
 
