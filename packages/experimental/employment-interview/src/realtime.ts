@@ -113,6 +113,22 @@ export type InterviewRealtimeTransportEvent =
   | { readonly type: 'function_call'; readonly callId: string; readonly name: string }
   | { readonly type: 'disconnected'; readonly reason: string }
 
+/** One provider audio chunk exchanged at the connection boundary. */
+export interface InterviewRealtimeAudioChunk {
+  /** Base64-encoded audio bytes in the negotiated provider format. */
+  readonly data: string
+  /** MIME type including sample rate, such as `audio/pcm;rate=24000`. */
+  readonly mimeType: string
+}
+
+/** One provider video frame exchanged at the connection boundary. */
+export interface InterviewRealtimeVideoChunk {
+  /** Base64-encoded frame bytes. */
+  readonly data: string
+  /** Frame MIME type, such as `image/jpeg`. */
+  readonly mimeType: string
+}
+
 /** Playback boundary used to cancel interviewer audio. */
 export interface InterviewRealtimePlaybackControl {
   /** Cancel any queued or playing model audio. */
@@ -127,6 +143,12 @@ export interface InterviewRealtimeConnection {
   onEvent(listener: (event: InterviewRealtimeTransportEvent) => void): () => void
   /** Close the provider connection. */
   disconnect(): Promise<void>
+  /** Send one input audio chunk to the provider. */
+  sendAudio?(chunk: InterviewRealtimeAudioChunk): Promise<void> | void
+  /** Send one video frame to the provider when camera capture is enabled. */
+  sendVideoFrame?(chunk: InterviewRealtimeVideoChunk): Promise<void> | void
+  /** Subscribe to provider audio output for playback; returns the unsubscribe function. */
+  onAudio?(listener: (chunk: InterviewRealtimeAudioChunk) => void): () => void
 }
 
 /** Request adapter connection handoff after credential issuance. */
@@ -782,6 +804,50 @@ export class InterviewRealtimeSessionRuntime {
       segments: this.deps.persistence.listRealtimeSegments(this.session.id),
       practice: this.deps.persistence.practiceProgress(this.session.practiceId),
     }
+  }
+
+  /** Remaining Host-enforced session time before the duration or spend cap stops provider use. */
+  get remainingMs(): number {
+    const elapsed = this.scheduler.now() - this.session.startedAt
+    const durationMs = this.session.maxSessionSeconds * 1000
+    const spendMs = this.session.maxSpendUSD * 60_000 / this.session.usdPerMinute
+    return Math.max(0, Math.min(durationMs, spendMs) - elapsed)
+  }
+
+  /**
+   * Subscribe to provider output audio for local playback.
+   * @param listener - receives base64 audio chunks in the descriptor output format.
+   * @returns disposer removing the listener; no-op when the provider emits no audio.
+   */
+  onAudio(listener: (chunk: InterviewRealtimeAudioChunk) => void): () => void {
+    return this.connection?.onAudio?.(listener) ?? (() => undefined)
+  }
+
+  /**
+   * Send one input audio chunk while the Host allowance remains active.
+   * @param chunk - base64 audio in the descriptor input format.
+   */
+  async sendAudio(chunk: InterviewRealtimeAudioChunk): Promise<void> {
+    if (this.session.status !== 'active') throw new Error('realtime session is not active')
+    await this.expireIfDue()
+    if (!this.isActive()) throw new Error(`realtime allowance budget exhausted: ${String(this.session.stopReason)}`)
+    const connection = this.connection
+    if (connection?.sendAudio === undefined) throw new Error('realtime provider does not accept input audio')
+    await connection.sendAudio(chunk)
+  }
+
+  /**
+   * Send one video frame while camera capture is enabled and the session remains active.
+   * @param frame - base64 frame bytes and MIME type.
+   */
+  async sendVideoFrame(frame: InterviewRealtimeVideoChunk): Promise<void> {
+    if (!this.descriptor.video || !this.session.camera) throw new Error('realtime camera capture is not enabled')
+    if (this.session.status !== 'active') throw new Error('realtime session is not active')
+    await this.expireIfDue()
+    if (!this.isActive()) throw new Error(`realtime allowance budget exhausted: ${String(this.session.stopReason)}`)
+    const connection = this.connection
+    if (connection?.sendVideoFrame === undefined) throw new Error('realtime provider does not accept video frames')
+    await connection.sendVideoFrame(frame)
   }
 
   /** Wait for queued transport events to finish persisting. */

@@ -234,6 +234,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // Apply publishes the Main journal adapter as its own runtime entry.
   '@deepseek-ai/dsh-employment-apply': ['lib/journal.js', 'lib/native-client.js'],
   // Outbound publishes the composition-level recovery wakeup service as its own runtime entry.
+  // Interview publishes the realtime adapter preference plugin as its own runtime entry.
+  '@deepseek-ai/dsh-employment-interview': ['lib/realtime-plugin.js'],
   '@deepseek-ai/dsh-employment-outbound': ['lib/recovery.js'],
   // Resume editing publishes its second plugin entry, worker assets and third-party notices.
   '@deepseek-ai/dsh-employment-resume': ['lib/documents.js', 'lib/documents-*.js', 'assets/*.mjs', 'assets/*.py', 'assets/*.ttf', 'assets/*.txt', 'THIRD_PARTY_NOTICES.md'],

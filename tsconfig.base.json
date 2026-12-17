@@ -408,6 +408,7 @@
       "@deepseek-ai/dsh-employment-interview/client": ["./packages/experimental/employment-interview/src/client/index.ts"],
       "@deepseek-ai/dsh-employment-interview/types": ["./packages/experimental/employment-interview/src/types.ts"],
       "@deepseek-ai/dsh-employment-interview/store": ["./packages/experimental/employment-interview/src/store/index.ts"],
+      "@deepseek-ai/dsh-employment-interview/realtime-plugin": ["./packages/experimental/employment-interview/src/realtime-plugin.ts"],
       "@deepseek-ai/dsh-employment-actions/wakeup": ["./packages/experimental/employment-actions/src/wakeup.ts"],
       "@deepseek-ai/dsh-employment-memory/values": ["./packages/experimental/employment-memory/src/values.ts"],
       "@deepseek-ai/dsh-employment-notifications/emit": ["./packages/experimental/employment-notifications/src/emit.ts"],

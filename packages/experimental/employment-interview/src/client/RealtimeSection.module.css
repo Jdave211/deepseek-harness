@@ -1,0 +1,16 @@
+/** Realtime interview preferences section. */
+.section { display: flex; flex-direction: column; gap: 24px; width: 100%; min-width: 0; padding: 8px 0; color: var(--dsw-alias-label-primary); }
+.group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.groupTitle { margin: 0; font-size: 13px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.card { min-width: 0; padding: 0 16px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-settings-card-fill); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l2); flex-wrap: wrap; }
+.row:last-child { border-bottom: none; }
+.rowText { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 220px; }
+.rowTitle { font-size: 14px; line-height: 20px; }
+.rowDescription { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.rowControl { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.field { width: min(240px, 70vw); }
+.select { min-width: min(240px, 70vw); padding: 6px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill); color: var(--dsw-alias-label-primary); }
+.note { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.saved { margin: 0; color: var(--dsw-alias-state-success-primary); font-size: 12px; line-height: 18px; }
+.failure { margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 18px; }

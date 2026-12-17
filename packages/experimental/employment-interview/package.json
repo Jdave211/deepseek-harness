@@ -35,6 +35,10 @@
     "./remote": {
       "types": "./lib/typert.remote-client.d.ts",
       "default": "./lib/typert.remote-client.js"
+    },
+    "./realtime-plugin": {
+      "types": "./lib/types/realtime-plugin.d.ts",
+      "default": "./lib/realtime-plugin.js"
     }
   },
   "dsh": {
@@ -67,7 +71,8 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-employment-memory": "workspace:*",
-    "@deepseek-ai/dsh-tools": "workspace:*"
+    "@deepseek-ai/dsh-tools": "workspace:*",
+    "@deepseek-ai/dsh-credentials": "workspace:*"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
@@ -100,7 +105,10 @@
     "@deepseek-ai/dsh-tool-testkit": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@testing-library/react": "^16.3.3",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "@deepseek-ai/dsh-credentials": "workspace:*",
+    "@deepseek-ai/cordis-plugin-loader": "workspace:~",
+    "@deepseek-ai/dsh-client-ui-settings": "workspace:*"
   },
   "files": [
     "locale/*.json",
@@ -109,6 +117,7 @@
     "lib/assets",
     "lib/store/index.js",
     "cordis.patch.yml",
+    "lib/realtime-plugin.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",

@@ -9,6 +9,7 @@ import type { NotificationInput } from '@deepseek-ai/dsh-employment-notification
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -21,13 +22,16 @@ import { InterviewLibrary } from './InterviewLibrary.tsx'
 import { PracticeRoom } from './PracticeRoom.tsx'
 import { PracticeDock } from './PracticeDock.tsx'
 import { PracticeSidebar } from './PracticeSidebar.tsx'
+import { RealtimeSection, type RealtimeInjected } from './RealtimeSection.tsx'
+import { en as realtimeEn, zh as realtimeZh, ja as realtimeJa, es as realtimeEs, fr as realtimeFr, de as realtimeDe, ru as realtimeRu, pt as realtimePt } from './realtime-locales.ts'
+import type { InterviewRealtimeSettings } from '../realtime-settings.ts'
 import { en, zh, ja, es, fr, de, ru, pt, type InterviewLocaleKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'employment.interview': InterviewLocaleKey }
 }
 
-export const inject = ['slots', 'locale', 'remote', 'uiConversation', 'sessions']
+export const inject = ['slots', 'locale', 'configForms', 'remote', 'uiConversation', 'sessions']
 
 /**
  * Register the practice room, capture controls, recording library and the speech Remote they call.
@@ -83,6 +87,21 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const notifications = createInterviewNotifications(publishNotification)
   const controller = new InterviewController(bridge, speech, startPractice, contextSource, notifications)
   ctx.effect(() => ctx.locale.register('employment.interview', { en, zh, ja, es, fr, de, ru, pt }), 'employment.interview: copy')
+  ctx.effect(() => ctx.locale.register('employment.interview.realtime', {
+    en: realtimeEn, zh: realtimeZh, ja: realtimeJa, es: realtimeEs, fr: realtimeFr, de: realtimeDe, ru: realtimeRu, pt: realtimePt,
+  }), 'employment.interview.realtime: copy')
+  const realtime = ctx.configForms.get<InterviewRealtimeSettings>('employment-interview-realtime')
+  const realtimeInjected = (): RealtimeInjected => ({
+    hooks: { realtime },
+    save: (field, value) => realtime.set(field, value),
+  })
+  ctx.effect(() => ctx.configForms.whileServed(['employment-interview-realtime'], () => {
+    return ctx.slots.inject('settings.general.group', () => ctx.slots.register({
+      name: 'settings.general.group', id: 'employment-interview-realtime', order: 7,
+      label: () => ctx.locale.bind('employment.interview.realtime')('realtimeNav'),
+      locale: 'employment.interview.realtime', inject: realtimeInjected,
+    }, RealtimeSection))
+  }), 'employment.interview.realtime: preferences group')
   ctx.effect(() => () => { controller.dispose() }, 'employment.interview: capture')
   const injectFace = () => ({ controller, hooks: { interview: controller.state } })
   ctx.slots.inject('conversation.hero.home', () => ctx.slots.register({

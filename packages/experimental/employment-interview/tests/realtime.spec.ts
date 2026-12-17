@@ -790,3 +790,132 @@ it('reopens persisted Interview preparation, practice, rubric and realtime recor
   })
   expect(reopened.store.core.listRealtimeSegments(sessionId)).toEqual([expect.objectContaining({ id: 'restart-segment' })])
 })
+
+it('sends audio and camera frames under Host caps, exposes remaining time and forwards output audio', async () => {
+  const { store, practice } = await harness()
+  const scheduler = new ManualScheduler()
+  const sentAudio: unknown[] = []
+  const sentVideo: unknown[] = []
+  let audioListener: ((chunk: { readonly data: string; readonly mimeType: string }) => void) | undefined
+  const playbackStop = vi.fn(async () => undefined)
+  const disconnect = vi.fn(async () => undefined)
+  const adapter: InterviewRealtimeProviderAdapter = {
+    issueClientCredential: async () => ({ kind: 'ephemeral', token: 'token', expiresAt: 61_000 }),
+    connect: async () => ({
+      playback: { stop: playbackStop },
+      onEvent: () => () => undefined,
+      onAudio: (listener) => {
+        audioListener = listener
+        return () => { audioListener = undefined }
+      },
+      sendAudio: async (chunk) => { sentAudio.push(chunk) },
+      sendVideoFrame: async (frame) => { sentVideo.push(frame) },
+      disconnect,
+    }),
+  }
+  const registry = new InterviewRealtimeRegistry()
+  registry.register(descriptor({ maxSessionSeconds: 60 }), adapter)
+  const media = mediaLease()
+  const runtime = await InterviewRealtimeSessionRuntime.start(
+    { registry, persistence: store.core, scheduler },
+    {
+      practiceId: practice.id,
+      config: allowConfig({ maxSessionSeconds: 30, maxSpendUSD: 1, usdPerMinute: 60, camera: true }), media: media.lease,
+    },
+  )
+  expect(runtime.remainingMs).toBe(1_000)
+  scheduler.jump(400)
+  expect(runtime.remainingMs).toBe(600)
+  const received: unknown[] = []
+  const unsubscribe = runtime.onAudio((chunk) => { received.push(chunk) })
+  audioListener?.({ data: 'QUJD', mimeType: 'audio/pcm;rate=24000' })
+  expect(received).toEqual([{ data: 'QUJD', mimeType: 'audio/pcm;rate=24000' }])
+  unsubscribe()
+  expect(audioListener).toBeUndefined()
+  await runtime.sendAudio({ data: 'AAAA', mimeType: 'audio/pcm;rate=16000' })
+  await runtime.sendVideoFrame({ data: 'BBBB', mimeType: 'image/jpeg' })
+  expect(sentAudio).toEqual([{ data: 'AAAA', mimeType: 'audio/pcm;rate=16000' }])
+  expect(sentVideo).toEqual([{ data: 'BBBB', mimeType: 'image/jpeg' }])
+
+  scheduler.jump(1_000)
+  await expect(runtime.sendAudio({ data: 'CCCC', mimeType: 'audio/pcm;rate=16000' })).rejects.toThrow('budget exhausted')
+  expect(runtime.state.session).toMatchObject({ status: 'budget_exhausted', stopReason: 'spend-limit' })
+  expect(media.release).toHaveBeenCalledTimes(1)
+  expect(await disconnect.mock.results[0]?.value).toBeUndefined()
+  await expect(runtime.sendAudio({ data: 'DDDD', mimeType: 'audio/pcm;rate=16000' })).rejects.toThrow('session is not active')
+  await expect(runtime.sendVideoFrame({ data: 'EEEE', mimeType: 'image/jpeg' })).rejects.toThrow('session is not active')
+  runtime.onAudio(() => undefined)()
+})
+
+it('rejects camera or audio operations unsupported by the provider and handles duration caps', async () => {
+  const { store, practice } = await harness()
+  const scheduler = new ManualScheduler()
+  const fake = fakeAdapter()
+  const registry = new InterviewRealtimeRegistry()
+  registry.register(descriptor({ video: true, maxSessionSeconds: 120 }), fake.adapter)
+  const runtime = await InterviewRealtimeSessionRuntime.start(
+    { registry, persistence: store.core, scheduler },
+    { practiceId: practice.id, config: allowConfig({ camera: true }) },
+  )
+  await expect(runtime.sendAudio({ data: 'AAAA', mimeType: 'audio/pcm;rate=16000' })).rejects.toThrow('does not accept input audio')
+  await expect(runtime.sendVideoFrame({ data: 'BBBB', mimeType: 'image/jpeg' })).rejects.toThrow('does not accept video frames')
+  await runtime.exit()
+  await expect(runtime.sendAudio({ data: 'AAAA', mimeType: 'audio/pcm;rate=16000' })).rejects.toThrow('session is not active')
+  await expect(runtime.sendVideoFrame({ data: 'BBBB', mimeType: 'image/jpeg' })).rejects.toThrow('session is not active')
+
+  const noCameraFake = fakeAdapter()
+  const noCameraRegistry = new InterviewRealtimeRegistry()
+  noCameraRegistry.register(descriptor({ video: true }), noCameraFake.adapter)
+  const noCamera = await InterviewRealtimeSessionRuntime.start(
+    { registry: noCameraRegistry, persistence: store.core, scheduler },
+    { practiceId: practice.id, config: allowConfig({ camera: false }) },
+  )
+  await expect(noCamera.sendVideoFrame({ data: 'BBBB', mimeType: 'image/jpeg' })).rejects.toThrow('camera capture is not enabled')
+  await noCamera.exit()
+
+  const noVideoFake = fakeAdapter()
+  const noVideoRegistry = new InterviewRealtimeRegistry()
+  noVideoRegistry.register(descriptor({ video: false }), noVideoFake.adapter)
+  const noVideo = await InterviewRealtimeSessionRuntime.start(
+    { registry: noVideoRegistry, persistence: store.core, scheduler },
+    { practiceId: practice.id, config: allowConfig({ camera: false }) },
+  )
+  await expect(noVideo.sendVideoFrame({ data: 'BBBB', mimeType: 'image/jpeg' })).rejects.toThrow('camera capture is not enabled')
+  await noVideo.exit()
+
+  const durationFake = fakeAdapter()
+  const durationRegistry = new InterviewRealtimeRegistry()
+  durationRegistry.register(descriptor({ maxSessionSeconds: 120 }), durationFake.adapter)
+  const duration = await InterviewRealtimeSessionRuntime.start(
+    { registry: durationRegistry, persistence: store.core, scheduler },
+    { practiceId: practice.id, config: allowConfig({ maxSessionSeconds: 10, maxSpendUSD: 100, usdPerMinute: 1 }) },
+  )
+  scheduler.jump(10_000)
+  await expect(duration.sendAudio({ data: 'AAAA', mimeType: 'audio/pcm;rate=16000' })).rejects.toThrow('budget exhausted')
+  expect(duration.state.session).toMatchObject({ status: 'budget_exhausted', stopReason: 'duration-limit' })
+})
+
+it('stops a video frame send when the spend cap is exhausted', async () => {
+  const { store, practice } = await harness()
+  const scheduler = new ManualScheduler()
+  const video: unknown[] = []
+  const adapter: InterviewRealtimeProviderAdapter = {
+    issueClientCredential: async () => ({ kind: 'ephemeral', token: 'token', expiresAt: 61_000 }),
+    connect: async () => ({
+      playback: { stop: async () => undefined },
+      onEvent: () => () => undefined,
+      sendAudio: async () => undefined,
+      sendVideoFrame: async (frame) => { video.push(frame) },
+      disconnect: async () => undefined,
+    }),
+  }
+  const registry = new InterviewRealtimeRegistry()
+  registry.register(descriptor(), adapter)
+  const runtime = await InterviewRealtimeSessionRuntime.start(
+    { registry, persistence: store.core, scheduler },
+    { practiceId: practice.id, config: allowConfig({ camera: true, maxSpendUSD: 1, usdPerMinute: 60 }) },
+  )
+  scheduler.jump(1_000)
+  await expect(runtime.sendVideoFrame({ data: 'AAAA', mimeType: 'image/jpeg' })).rejects.toThrow('budget exhausted')
+  expect(video).toEqual([])
+})

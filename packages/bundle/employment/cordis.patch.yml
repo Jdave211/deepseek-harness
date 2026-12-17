@@ -59,6 +59,24 @@
 - insert:
     - id: employment-interview-store
       name: '@deepseek-ai/dsh-employment-interview/store'
+    - id: employment-interview-realtime
+      name: '@deepseek-ai/dsh-employment-interview/realtime-plugin'
+      config:
+        enabled: false
+        consentAcknowledged: false
+        providerId: gemini-live
+        model: gemini-2.5-flash-native-audio-preview-09-2025
+        credentialRef: ''
+        transport: websocket
+        maxSessionSeconds: 900
+        maxSpendUSD: 0
+        usdPerMinute: 0
+        priceSource: ''
+        priceVersion: ''
+        retentionMode: transcript
+        camera: false
+        recording: false
+        disconnectFallback: record-and-review
 - insert:
     - id: preset-apply
       name: '@deepseek-ai/dsh-agent-preset'

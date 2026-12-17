@@ -5167,6 +5167,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-settings-general InteractionGroup id \'interaction\'',
       'client-ui-settings-general DataGroup id \'data\'',
       'employment-automation AutomationSection id \'employment-automation\'',
+      'employment-interview RealtimeSection id \'employment-interview-realtime\'',
       'employment-mail MailSection id \'employment-mail\'',
     ],
     replaceRisk: 'none',

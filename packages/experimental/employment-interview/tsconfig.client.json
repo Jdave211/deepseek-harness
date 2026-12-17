@@ -9,7 +9,8 @@
     "src/client",
     "src/types.ts",
     "src/analysis.ts",
-    "src/css-modules.d.ts"
+    "src/css-modules.d.ts",
+    "src/realtime-settings.ts"
   ],
   "references": [
     {
@@ -59,6 +60,9 @@
     },
     {
       "path": "../employment-notifications/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-settings/tsconfig.client.json"
     }
   ]
 }

@@ -13,4 +13,16 @@ const store: UserConfig = {
   outputOptions: { inlineDynamicImports: true },
 }
 
-export default clientBundle(import.meta.dirname, ['lib/types/index.js'], { hostPhase: true, companions: [store] })
+const realtimePlugin: UserConfig = {
+  entry: { 'realtime-plugin': 'lib/types/realtime-plugin.js' },
+  outDir: 'lib',
+  format: ['esm'],
+  platform: 'node',
+  target: 'es2024',
+  fixedExtension: false,
+  dts: false,
+  clean: false,
+  outputOptions: { inlineDynamicImports: true },
+}
+
+export default clientBundle(import.meta.dirname, ['lib/types/index.js'], { hostPhase: true, companions: [store, realtimePlugin] })

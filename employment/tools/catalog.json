@@ -129,7 +129,7 @@
       "id": "realtime",
       "capability": "Live spoken mock interview",
       "choice": "Provider-native WebRTC; OpenAI Realtime or Gemini Live; Pipecat optional",
-      "status": "provider-agnostic scaffolding built in employment-interview (capability registry, allowance and spend caps, short-lived credentials, interruption/reconnect/device-release lifecycle, durable transcript/rubric evidence); no live adapter or fake provider is shipped; credentials and live validation remain external",
+      "status": "Gemini Live (WebSocket 16k/24k PCM, VAD/barge-in, transcripts, function calls, short-lived auth tokens) and OpenAI Realtime gpt-realtime-2.1/mini (WebSocket, short-lived client secrets) adapters built with Host caps, remaining time, interruption/reconnect/device-release lifecycle and Live interview preferences; disabled until consent and spend cap/price basis are set; live credentials and WebRTC transport remain external",
       "source": "https://developers.openai.com/api/docs/guides/realtime",
       "alternatives": [
         "https://ai.google.dev/gemini-api/docs/live",
@@ -140,6 +140,7 @@
         "audio-capable realtime provider/model",
         "separate realtime budget and capability check",
         "ephemeral client credentials",
+        "explicit consent and price basis",
         "turn-taking and interruption handling"
       ]
     },

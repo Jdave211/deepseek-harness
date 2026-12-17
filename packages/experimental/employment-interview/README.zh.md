@@ -59,7 +59,7 @@ Interviewing 分区打开的是 Meet 风格的预览房间，而不是 Apply 首
 
 Host 包为整个进程打开一次 `employment_interview` 域。一次准备最多指定一个精确职位与雇主、允许的事实类别与观察时间窗。`interview_search` 通过主记忆选择器读取该作用域内当前且为标准保密级别的事实，同时返回允许的情景记录：来自记忆产物与已确认 Apply 提交的已提交简历版本，以及来自 Outbound 并带最新线程回复的选定已发送通信。草稿、被抑制的联系人、凭据与无关消息保持隐藏。`interview_import` 为事实、精确职位、雇主、已提交简历或选定通信消息追加不可变快照；后续来源更正或通信回复会把该快照标记为过期而不重写它，刷新会追加新快照。`interview_context` 报告过期状态以及每个导入是否仍在当前作用域内，上下文抽屉通过 Interview Remote 渲染相同导入。Interviewing preset 只挂载这些工具与 `ask_user_question`；其能力清单拒绝主记忆写入、Apply 工具、文件系统与 shell 访问、连接服务与委托智能体，包括组合完成后注册的工具。
 
-实时能力脚手架位于 `src/realtime.ts`，不随包提供任何提供方适配器。`InterviewStore.realtime` 是 `InterviewRealtimeRegistry`，由调用方注册能力描述符与适配器；描述符覆盖传输、音频格式、打断/VAD、转写与函数调用事件、令牌签发类型与时限、视频支持、会话时长与保留模式。`resolveRealTimeAllowance` 让明确禁用或未设置支出上限的授权保持禁用，并要求提供方/模型、不透明凭据引用、时长与支出上限及明确的价格来源/版本、保留模式、摄像头/录制选择与断线回退。`InterviewRealtimeSessionRuntime` 签发并校验短期或宿主持有的凭据，且不把令牌或引用持久化到会话状态；它通过计时器及每次提供方调用前检查强制执行宿主时长与支出上限，在显式打断或用户插话时取消播放，断线时保留进度并进入回退，从最后已持久化的最终转写序号恢复且不重复片段，并在断开或退出时只释放一次媒体租约。`realtimeMediaLease` 封装现有采集流的轨道释放生命周期。原有文字练习与本地录制复盘保持可用；真实提供方适配器与凭据仍属外部。`interview_rubric` 接受可选评分维度 `dimension` 与来自已持久化实时转写片段的答案 `segmentId`，使评分证据关联到精确片段，不会伪造招聘或就绪概率。
+实时能力位于 `src/realtime.ts`，真实适配器位于 `src/realtime-gemini.ts` 与 `src/realtime-openai.ts`，挂载插件位于 `src/realtime-plugin.ts`。`InterviewStore.realtime` 是 `InterviewRealtimeRegistry`，保存能力描述符与适配器，覆盖传输、音频格式、打断/VAD、转写与函数调用事件、令牌签发类型与时限、视频支持、会话时长与保留模式。Gemini Live 适配器签发短期令牌，并通过 WebSocket 传输 16 kHz 输入 / 24 kHz 输出 PCM，支持服务端 VAD、用户插话、转写与函数调用；OpenAI Realtime 适配器为 `gpt-realtime-2.1` 与 mini 签发短期客户端密钥并走 WebSocket 事件协议。`resolveRealTimeAllowance` 让明确禁用或未设置支出上限的授权保持禁用，并要求提供方/模型、不透明凭据引用、时长与支出上限及明确的价格来源/版本、保留模式、摄像头/录制选择与断线回退。在**设置 > 偏好设置 > 实时面试**中配置提供方、模型、凭据引用、同意、上限、保留、摄像头/录制与回退；禁用或未同意时不挂载提供方，且 `employment/tools/examples/realtime.example.json` 在 `maxSpendUSD` 未设置时保持禁用。`InterviewRealtimeSessionRuntime` 签发并校验短期或宿主持有的凭据，且不把令牌或引用持久化到会话状态；它通过计时器及每次提供方调用前检查强制执行宿主时长与支出上限，在上限内转发音频/视频并暴露剩余时间，在显式打断或用户插话时取消播放，断线时保留进度并进入回退，从最后已持久化的最终转写序号恢复且不重复片段，并在断开或退出时只释放一次媒体租约。`realtimeMediaLease` 封装现有采集流的轨道释放生命周期。原有文字练习与本地录制复盘保持可用；真实提供方凭据与端到端音频验证仍属外部。`interview_rubric` 接受可选评分维度 `dimension` 与来自已持久化实时转写片段的答案 `segmentId`，使评分证据关联到精确片段，不会伪造招聘或就绪概率。
 
 </details>
 
@@ -92,9 +92,9 @@ Interviewing preset 的七个工具定义固定。结果只携带所选作用域
 <a id="known-limitations-and-deferred-work"></a>
 
 - 练习会话、答案、带证据的评分结果（可包含评分维度与实时片段引用）与进度持久化在 Interview 领域中，并关联准备、Session、角色与雇主。
-- 实时脚手架不提供任何提供方适配器或假提供方；`InterviewStore.realtime` 初始为空，真实适配器、凭据与提供方验证仍属外部。边界替身覆盖描述符校验、授权解析、支出上限、打断时停止播放、恢复时不重复片段、设备释放以及保留进度的回退路径。
+- 内置的 Gemini Live 与 OpenAI Realtime 适配器通过 HTTP/WebSocket 协议替身测试；真实凭据、音频设备、提供方计费与网络行为仍属外部，并列于真实环境验证清单。此构建中 OpenAI Realtime 仅声明 WebSocket 传输，尚未提供 WebRTC 传输。
 - 选择器对当前事实、已提交简历与已发送通信做词法匹配；没有嵌入索引。简历情景只暴露产物元数据与绑定事实版本，不暴露 PDF 字节。未绑定职位或公司的简历与通信视为通用记录，与事实选择一致，因此在职位或雇主准备作用域内仍然可见。抑制只阻止未来外联；联系人选择退出后，已发送通信仍可导入。
-- 面试官与关联申请只是练习通话的房间上下文；对话仍由输入框中选择的 Session 模型驱动，且未连接真实实时面试官适配器。
+- 面试官与关联申请只是练习通话的房间上下文；对话仍由输入框中选择的 Session 模型驱动；真实实时面试官需在“实时面试”偏好中显式启用。
 - 选择器沿用 Employment 概览中预置的申请数据；尚未读取真实的申请跟踪器。
 - 首次转写需要下载 SenseVoice 模型，CPU 推理接近实时。没有实时转写或实时面试官。
 - 片段边界来自提供方的 VAD；一段连续回答仍会是一个片段。

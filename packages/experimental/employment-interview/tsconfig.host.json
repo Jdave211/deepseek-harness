@@ -6,16 +6,21 @@
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
   "files": [
+    "src/analysis.ts",
     "src/episodes.ts",
     "src/index.ts",
-    "src/analysis.ts",
     "src/practice.ts",
+    "src/realtime-gemini.ts",
+    "src/realtime-openai.ts",
+    "src/realtime-plugin.ts",
+    "src/realtime-settings.ts",
+    "src/realtime-socket.ts",
+    "src/realtime.ts",
     "src/store/core.ts",
     "src/store/domain.ts",
     "src/store/index.ts",
-    "src/types.ts",
     "src/tool-names.ts",
-    "src/realtime.ts"
+    "src/types.ts"
   ],
   "references": [
     {
@@ -50,6 +55,12 @@
     },
     {
       "path": "../employment-notifications/tsconfig.host.json"
+    },
+    {
+      "path": "../../credentials/credentials"
+    },
+    {
+      "path": "../../../vendor/loader"
     }
   ]
 }
