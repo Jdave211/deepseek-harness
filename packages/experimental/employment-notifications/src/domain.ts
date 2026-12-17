@@ -10,8 +10,9 @@ import type {
 const notificationId = z.string().min(1).transform(value => brandString<NotificationId>(value))
 const channelSchema = z.enum(['in-app', 'desktop'])
 const kindSchema = z.enum([
-  'scheduled_run_delivered', 'apply_submission_unknown', 'outbound_send_unknown', 'draft_blocked',
-  'captcha_budget_exhausted', 'interview_recording_completed', 'interview_transcription_completed',
+  'scheduled_run_delivered', 'scheduled_run_completed', 'scheduled_run_failed', 'scheduled_run_blocked',
+  'apply_submission_unknown', 'outbound_send_unknown', 'draft_blocked', 'captcha_budget_exhausted',
+  'interview_recording_completed', 'interview_transcription_completed',
 ])
 const severitySchema = z.enum(['info', 'warning', 'error'])
 const recordKindSchema = z.enum([

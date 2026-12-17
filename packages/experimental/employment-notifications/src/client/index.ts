@@ -32,6 +32,18 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const skipped = new Set<string>()
   const desktopShown = new Set<string>()
   let snapshot: readonly EmploymentNotification[] = []
+  const desktopBridge = (globalThis as typeof globalThis & {
+    dshDesktop?: {
+      notifications?: {
+        show(request: unknown): Promise<boolean>
+        onClick(listener: (event: { readonly id: string; readonly deepLink: NotificationDeepLink }) => void): () => void
+      }
+    }
+  }).dshDesktop?.notifications
+  const stopDesktopOpen = desktopBridge?.onClick((event) => {
+    acknowledge(event.id)
+    openDeepLink(event.deepLink)
+  })
 
   const copy = (notification: EmploymentNotification): { title: string; body: string } => {
     const keys = notificationCopy[notification.kind]
@@ -58,9 +70,17 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     for (const notification of snapshot) {
       if (!notification.channels.includes('desktop') || desktopShown.has(notification.id)) continue
       desktopShown.add(notification.id)
+      const text = copy(notification)
+      if (desktopBridge !== undefined) {
+        void desktopBridge.show({
+          id: notification.id, title: text.title, body: text.body, deepLink: notification.deepLink,
+        }).catch((error: unknown) => {
+          ctx.logger.warn('employment-notifications: desktop notification failed', error)
+        })
+        continue
+      }
       const DesktopNotification = globalThis.Notification
       if (typeof DesktopNotification !== 'function' || DesktopNotification.permission !== 'granted') continue
-      const text = copy(notification)
       const shown = new DesktopNotification(text.title, { body: text.body })
       shown.onclick = () => {
         acknowledge(notification.id)
@@ -96,6 +116,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     name: 'shell.overlay', id: 'employment-notifications', locale: 'employment.notifications', inject: () => injected,
   }, NotificationsToast))
   return async () => {
+    stopDesktopOpen?.()
     await stream.dispose()
     await following.catch(() => undefined)
     await unmountRemote()

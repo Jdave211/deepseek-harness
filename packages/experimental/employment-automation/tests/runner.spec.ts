@@ -185,3 +185,65 @@ it('emits one notification for each managed scheduled-run delivery', async () =>
   await observeScheduledRunOutcome(benchRun.context, benchRun.domain)
   expect(await benchRun.notifications.list()).toHaveLength(2)
 })
+
+
+describe('scheduled run outcome notifications', () => {
+  function sessionWith(reason: string | undefined) {
+    return {
+      readEvents: async () => reason === undefined ? [] : [{
+        type: 'turn/end', data: { turn: 1, reason: { kind: reason } },
+      }],
+    }
+  }
+
+  async function outcomeBench(reason: string | undefined, blocked = false) {
+    const benchRun = await bench(fullSend)
+    await benchRun.reconcile()
+    const task = benchRun.tasks.get('schedule-1')
+    if (task === undefined) throw new Error('missing scheduled task')
+    benchRun.tasks.set('schedule-1', { ...task, lastDelivery: { messageId: 'message-1', targetSessionId: 'session-run-1' } })
+    benchRun.context.provide('sessions', {
+      get: (id: string) => id === 'session-run-1' ? sessionWith(reason) : undefined,
+    })
+    benchRun.context.provide('employmentActions', {
+      core: { blockedCheckpoints: () => blocked ? [{ taskId: 'session-run-1', state: 'blocked' }] : [] },
+    })
+    return benchRun
+  }
+
+  it('emits completed, failed and blocked outcomes with dedupe and restart-safe keys', async () => {
+    const completed = await outcomeBench('completed')
+    await observeScheduledRunOutcome(completed.context, completed.domain)
+    await observeScheduledRunOutcome(completed.context, completed.domain)
+    expect(await completed.notifications.list()).toEqual([
+      expect.objectContaining({ kind: 'scheduled_run_delivered' }),
+      expect.objectContaining({
+        kind: 'scheduled_run_completed', severity: 'info',
+        dedupeKey: 'automation:scheduled-run-completed:schedule-1:message-1',
+        deepLink: { sessionId: 'session-run-1', taskId: 'schedule-1', recordKind: 'schedule_task', recordId: 'schedule-1' },
+      }),
+    ])
+
+    const failed = await outcomeBench('error')
+    await observeScheduledRunOutcome(failed.context, failed.domain)
+    expect(await failed.notifications.list()).toContainEqual(expect.objectContaining({
+      kind: 'scheduled_run_failed', severity: 'error',
+      dedupeKey: 'automation:scheduled-run-failed:schedule-1:message-1',
+    }))
+
+    const blocked = await outcomeBench('completed', true)
+    await observeScheduledRunOutcome(blocked.context, blocked.domain)
+    expect(await blocked.notifications.list()).toContainEqual(expect.objectContaining({
+      kind: 'scheduled_run_blocked', severity: 'warning',
+      dedupeKey: 'automation:scheduled-run-blocked:schedule-1:message-1',
+    }))
+
+    const turnBlocked = await outcomeBench('blocked')
+    await observeScheduledRunOutcome(turnBlocked.context, turnBlocked.domain)
+    expect(await turnBlocked.notifications.list()).toContainEqual(expect.objectContaining({ kind: 'scheduled_run_blocked' }))
+
+    const pending = await outcomeBench(undefined)
+    await observeScheduledRunOutcome(pending.context, pending.domain)
+    expect(await pending.notifications.list()).toHaveLength(1)
+  })
+})

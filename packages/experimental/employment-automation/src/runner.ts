@@ -16,6 +16,8 @@ import type { ScheduleId } from '@deepseek-ai/dsh-schedule/src/types.ts'
 import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
 import { emitNotification } from '@deepseek-ai/dsh-employment-notifications/emit'
+import type {} from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-employment-actions'
 import type { ApplyAutomationSettings } from './automation-settings.ts'
 
 /** Table key of the single managed-run record. */
@@ -148,15 +150,39 @@ export async function observeScheduledRunOutcome(
   const task = listed.items.find(item => item.id === state.scheduleId)
   const delivery = task?.lastDelivery
   if (task === undefined || delivery === undefined) return
+  const deepLink = {
+    sessionId: delivery.targetSessionId,
+    taskId: task.id,
+    recordKind: 'schedule_task' as const,
+    recordId: task.id,
+  }
   await emitNotification(ctx, {
     kind: 'scheduled_run_delivered',
     severity: 'info',
     dedupeKey: `automation:scheduled-run-delivered:${task.id}:${delivery.messageId}`,
-    deepLink: {
-      sessionId: delivery.targetSessionId,
-      taskId: task.id,
-      recordKind: 'schedule_task',
-      recordId: task.id,
-    },
+    deepLink,
+  })
+  const actions = ctx.get('employmentActions')?.core
+  const blocked = actions?.blockedCheckpoints().some(checkpoint =>
+    checkpoint.taskId === delivery.targetSessionId || checkpoint.taskId === `session:${delivery.targetSessionId}`) ?? false
+  const session = ctx.get('sessions')?.get(delivery.targetSessionId)
+  const lastTurnEnd = session === undefined ? undefined : (await session.readEvents()).findLast(event => event.type === 'turn/end')
+  const outcome = blocked
+    ? { kind: 'scheduled_run_blocked' as const, severity: 'warning' as const }
+    : lastTurnEnd === undefined
+      ? undefined
+      : lastTurnEnd.data.reason.kind === 'completed'
+        ? { kind: 'scheduled_run_completed' as const, severity: 'info' as const }
+        : lastTurnEnd.data.reason.kind === 'blocked'
+          ? { kind: 'scheduled_run_blocked' as const, severity: 'warning' as const }
+          : { kind: 'scheduled_run_failed' as const, severity: 'error' as const }
+  if (outcome === undefined) return
+  const outcomeName = outcome.kind === 'scheduled_run_completed' ? 'completed'
+    : outcome.kind === 'scheduled_run_blocked' ? 'blocked' : 'failed'
+  await emitNotification(ctx, {
+    kind: outcome.kind,
+    severity: outcome.severity,
+    dedupeKey: `automation:scheduled-run-${outcomeName}:${task.id}:${delivery.messageId}`,
+    deepLink,
   })
 }

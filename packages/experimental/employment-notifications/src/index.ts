@@ -16,9 +16,10 @@ import Schema from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import { NotificationCore } from './core.ts'
 import { notificationInputSchema, notificationsDomain } from './domain.ts'
+import { CLIENT_NOTIFICATION_KINDS } from './types.ts'
 import type {
   EmploymentNotification, NotificationChannel, NotificationEmitResult, NotificationId, NotificationInput,
-  NotificationSnapshot,
+  NotificationKind, NotificationSnapshot,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -36,12 +37,25 @@ export interface Config {
   readonly inApp: boolean
   /** Deliver notifications as desktop OS notifications where the client supports them. */
   readonly desktop: boolean
+  /** Kinds that emit no record and deliver no channel while muted. */
+  readonly mutedKinds: NotificationKind[]
 }
 
-/** Loader validation for notification channels. */
+function isClientNotificationKind(kind: NotificationKind): boolean {
+  return (CLIENT_NOTIFICATION_KINDS as readonly NotificationKind[]).includes(kind)
+}
+
+const NOTIFICATION_KINDS: readonly NotificationKind[] = [
+  'scheduled_run_delivered', 'scheduled_run_completed', 'scheduled_run_failed', 'scheduled_run_blocked',
+  'apply_submission_unknown', 'outbound_send_unknown', 'draft_blocked', 'captcha_budget_exhausted',
+  'interview_recording_completed', 'interview_transcription_completed',
+]
+
+/** Loader validation for notification channels and per-kind mutes. */
 const ConfigSchema: Schema<Partial<Config>, Config> = Schema.object({
   inApp: Schema.boolean().default(true),
   desktop: Schema.boolean().default(false),
+  mutedKinds: Schema.array(Schema.union(NOTIFICATION_KINDS)).default([]),
 })
 
 /** The `employmentNotifications` Host service. */
@@ -58,7 +72,7 @@ export class EmploymentNotifications extends TypertRemoteService {
    * @param ctx - Host services carrying the storage domain facility.
    * @param config - enabled notification channels.
    */
-  constructor(ctx: Context, config: Config = { inApp: true, desktop: false }) {
+  constructor(ctx: Context, config: Config = { inApp: true, desktop: false, mutedKinds: [] }) {
     super(ctx, 'employmentNotifications', { namespace: 'notifications' })
     this.settings = ConfigSchema(config)
     ctx.effect(() => () => { this.lifetime.abort(new Error('employmentNotifications: Remote withdrawn')) }, 'employment-notifications: streams')
@@ -90,6 +104,9 @@ export class EmploymentNotifications extends TypertRemoteService {
    * @returns the created or existing notification and channels delivered now.
    */
   async emit(input: NotificationInput): Promise<NotificationEmitResult> {
+    if (this.settings.mutedKinds.includes(input.kind)) {
+      return { notification: null, duplicate: false, deliveredChannels: [] }
+    }
     const result = await this.core.emit(input, this.channels)
     if (result.deliveredChannels.length > 0) this.changed()
     return result
@@ -102,7 +119,11 @@ export class EmploymentNotifications extends TypertRemoteService {
    */
   @Remote('publish')
   async publish(input: NotificationInput): Promise<NotificationEmitResult> {
-    return await this.emit(notificationInputSchema.parse(input))
+    const parsed = notificationInputSchema.parse(input)
+    if (!isClientNotificationKind(parsed.kind)) {
+      throw new Error('client notifications may publish only client-owned interview completion kinds')
+    }
+    return await this.emit(parsed)
   }
 
   /**

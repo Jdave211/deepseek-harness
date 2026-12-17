@@ -41,6 +41,7 @@
       config:
         inApp: true
         desktop: false
+        mutedKinds: []
 - insert:
     - id: employment-interview-store
       name: '@deepseek-ai/dsh-employment-interview/store'

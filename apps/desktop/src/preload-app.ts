@@ -31,6 +31,14 @@ function createProductApi(): DshDesktopProductApi {
       },
     },
     interview: { user: request => ipcRenderer.invoke(DESKTOP_IPC.employmentInterviewUser, request) },
+    notifications: {
+      show: request => ipcRenderer.invoke(DESKTOP_IPC.employmentNotificationShow, request) as Promise<boolean>,
+      onClick(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, payload: { readonly id: string; readonly deepLink: import('@deepseek-ai/dsh-employment-notifications/types').NotificationDeepLink }): void => { listener(payload) }
+        ipcRenderer.on(DESKTOP_IPC.employmentNotificationOpen, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.employmentNotificationOpen, handle) }
+      },
+    },
     protocolVersion: 1,
     fileActions: {
       save: request => ipcRenderer.invoke(DESKTOP_IPC.fileSave, request) as Promise<FileSaveResult>,

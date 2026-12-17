@@ -1404,7 +1404,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-employment-notifications`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/employment-notifications/src/index.ts:34`](../packages/experimental/employment-notifications/src/index.ts)
+- `source`: [`packages/experimental/employment-notifications/src/index.ts:35`](../packages/experimental/employment-notifications/src/index.ts)
 
 ```ts config-catalog
 /** Notification channel configuration. */
@@ -1413,7 +1413,22 @@ export interface Config {
   readonly inApp: boolean
   /** Deliver notifications as desktop OS notifications where the client supports them. */
   readonly desktop: boolean
+  /** Kinds that emit no record and deliver no channel while muted. */
+  readonly mutedKinds: NotificationKind[]
 }
+
+/** Event kind this notification reports. */
+export type NotificationKind =
+  | 'scheduled_run_delivered'
+  | 'scheduled_run_completed'
+  | 'scheduled_run_failed'
+  | 'scheduled_run_blocked'
+  | 'apply_submission_unknown'
+  | 'outbound_send_unknown'
+  | 'draft_blocked'
+  | 'captcha_budget_exhausted'
+  | 'interview_recording_completed'
+  | 'interview_transcription_completed'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-notifications -->
 

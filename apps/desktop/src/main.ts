@@ -16,6 +16,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Notification,
   Menu,
   powerMonitor,
   nativeImage,
@@ -71,6 +72,7 @@ import { DesktopBookmarkStore } from './bookmark-import.ts'
 import { DesktopEmploymentApply } from './employment-apply.ts'
 import { DesktopEmploymentInterview } from './employment-interview.ts'
 import { installDesktopShortcuts } from './keyboard.ts'
+import { DesktopNotificationPresenter } from './employment-notifications.ts'
 import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
@@ -903,6 +905,15 @@ async function main(): Promise<void> {
     assertProductSender(event)
     try { return employmentInterview.user(request) }
     catch (_error) { throw new Error('INTERVIEW_OPERATION_FAILED') }
+  })
+  const employmentNotifications = new DesktopNotificationPresenter({
+    create: options => new Notification({ title: options.title, body: options.body }),
+    supported: () => Notification.isSupported(),
+    openChannel: DESKTOP_IPC.employmentNotificationOpen,
+  })
+  ipcMain.handle(DESKTOP_IPC.employmentNotificationShow, (event, request: unknown) => {
+    const window = assertProductSender(event)
+    return employmentNotifications.show(window, request)
   })
   ipcMain.handle(DESKTOP_IPC.browserRelease, (event, lease: unknown) => {
     assertProductSender(event)

@@ -25,11 +25,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-[Employment 组合包](../../bundle/employment/README.zh.md) 在组合层挂载一次根行，配置为 `inApp: true` 与 `desktop: false`。由于此包声明 `dsh.client` 并导出 `./client`，同一个 Loader 行会通过应用内渠道提供浏览器 toast。修改该行配置即可启用或禁用各渠道：未启用任何渠道时，发送不会产生投递，也不会写入通知记录。
+[Employment 组合包](../../bundle/employment/README.zh.md) 在组合层挂载一次根行，配置为 `inApp: true` 与 `desktop: false`。由于此包声明 `dsh.client` 并导出 `./client`，同一个 Loader 行会通过应用内渠道提供浏览器 toast。修改该行配置可启用或禁用各渠道，或列出 `mutedKinds`：被静默的事件种类，或未启用任何渠道的组合，都不会写入记录或投递。
 
-浏览器半侧通过 `shell.overlay` 显示最旧的未确认应用内通知。**打开** 会确认通知，并在通知带有 `sessionId` 时选中关联的 Session；**确认** 会持久清除通知；让 toast 自动淡出只在本地跳过该通知，直到下次加载浏览器。桌面投递使用浏览器 `Notification` API，仅在已授予权限且该通知启用了桌面渠道时显示。
+浏览器半侧通过 `shell.overlay` 显示最旧的未确认应用内通知。**打开** 会确认通知，并在通知带有 `sessionId` 时选中关联的 Session；**确认** 会持久清除通知；让 toast 自动淡出只在本地跳过该通知，直到下次加载浏览器。在打包桌面应用中，窗口未聚焦时的桌面投递经可信 preload/Main 桥接：Main 校验并按通知身份去重、跳过聚焦窗口、显示 Electron `Notification`，点击时聚焦窗口并转发深链接。没有该桥接时继续回退到浏览器 `Notification` API，且仅在已有权限时显示。
 
-服务通过生成的 Remote 命名空间提供 `publish`、`list`、`acknowledge` 与 `watch`。Host 生产方使用导出的 `emitNotification` 辅助函数和类型化的 `NotificationInput`；未挂载此行时该辅助函数不执行操作，存储失败只记录日志，不会把已完成动作变成错误。
+服务通过生成的 Remote 命名空间提供 `publish`、`list`、`acknowledge` 与 `watch`。`publish` 只接受客户端拥有的面试完成通知类型；Host 生产方直接使用 `emitNotification` 或服务发送路径，客户端尝试发布 Host 拥有的类型会被拒绝。Host 生产方使用导出的 `emitNotification` 辅助函数和类型化的 `NotificationInput`；未挂载此行时该辅助函数不执行操作，存储失败只记录日志，不会把已完成动作变成错误。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现
@@ -41,7 +41,7 @@ kind: "package-reference"
 
 Host 服务只打开一次数据域，注册 `notifications` Remote 命名空间，并发布按创建顺序排列的未确认通知 `watch` 流。每次持久发送与首次确认都会用新快照唤醒该流。客户端挂载生成的 Remote 贡献，把流镜像到存储，跟踪本地跳过与已显示的桌面通知，通过 `uiWorkspace.openSession` 打开关联 Session，并将本地化 toast 注册到 `shell.overlay`。
 
-生产方去重键命名业务事件：Apply 草稿使用草稿身份与表单修订号；待对账提交使用提交与动作身份；验证码耗尽使用每周预算身份；Outbound 未知发送使用消息与动作身份；定时运行投递使用 Schedule 任务与已投递消息身份；面试完成使用录音身份以及录音或转录创建时间。
+生产方去重键命名业务事件：Apply 草稿使用草稿身份与表单修订号；待对账提交使用提交与动作身份；验证码耗尽使用每周预算身份；Outbound 未知发送使用消息与动作身份；定时运行投递及完成、失败或阻塞结果分别使用 Schedule 任务、已投递消息与结果身份；面试完成使用录音身份以及录音或转录创建时间。定时结果优先检查该运行 Session 的阻塞检查点，否则通过异步 Session 事件 API 读取最后一个回合结束原因。
 
 </details>
 

@@ -18,6 +18,8 @@
     { "path": "../../schedule/schedule" },
     { "path": "../../util/brand" },
     { "path": "../../storage/storage-domain" },
-    { "path": "../employment-notifications/tsconfig.host.json" }
+    { "path": "../employment-actions" },
+    { "path": "../employment-notifications/tsconfig.host.json" },
+    { "path": "../../core/session" }
   ]
 }

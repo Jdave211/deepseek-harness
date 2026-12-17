@@ -30,6 +30,8 @@ export const DESKTOP_IPC = {
   enterWorkspace: 'dsh-desktop:enter-workspace',
   onboardingActive: 'dsh-desktop:onboarding-active',
   onboardingApiKey: 'dsh-desktop:onboarding-api-key',
+  employmentNotificationShow: 'dsh-desktop:employment-notification-show',
+  employmentNotificationOpen: 'dsh-desktop:employment-notification-open',
   bootFailed: 'dsh-desktop:boot-failed',
   browserAcquire: 'dsh-desktop:browser-acquire',
   browserRelease: 'dsh-desktop:browser-release',
@@ -108,9 +110,18 @@ export interface DesktopUpdatePresentation {
 }
 
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
+/** Main-guarded Employment desktop notification operations. */
+export interface DesktopNotificationBridge {
+  /** Show native notification only while the window is unfocused; false when skipped. */
+  show(request: unknown): Promise<boolean>
+  /** Subscribe to click-to-open navigation from Main; returns unsubscribe. */
+  onClick(listener: (event: { readonly id: string; readonly deepLink: import('@deepseek-ai/dsh-employment-notifications/types').NotificationDeepLink }) => void): () => void
+}
+
 export interface DshDesktopProductApi {
   readonly apply: ApplyDesktopBridge
   readonly interview: InterviewDesktopBridge
+  readonly notifications: DesktopNotificationBridge
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
   readonly browser: DesktopBrowserBridge

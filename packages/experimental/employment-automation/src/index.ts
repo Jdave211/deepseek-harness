@@ -101,4 +101,5 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.inject(['sessionController'], () => { void pass() })
   ctx.on('loader/volatile-update', () => { void pass() })
   ctx.on('schedule/changed', () => { void observe() })
+  ctx.on('session/event', (_session, event) => { if (event.type === 'turn/end') void observe() })
 }

@@ -7,12 +7,20 @@ export type NotificationId = Branded<'EmploymentNotificationId'>
 /** Event kind this notification reports. */
 export type NotificationKind =
   | 'scheduled_run_delivered'
+  | 'scheduled_run_completed'
+  | 'scheduled_run_failed'
+  | 'scheduled_run_blocked'
   | 'apply_submission_unknown'
   | 'outbound_send_unknown'
   | 'draft_blocked'
   | 'captcha_budget_exhausted'
   | 'interview_recording_completed'
   | 'interview_transcription_completed'
+
+/** Kinds a browser client may publish through the Remote; Host producers use the service. */
+export const CLIENT_NOTIFICATION_KINDS = [
+  'interview_recording_completed', 'interview_transcription_completed',
+] as const satisfies readonly NotificationKind[]
 
 /** User attention severity. */
 export type NotificationSeverity = 'info' | 'warning' | 'error'
