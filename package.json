@@ -246,7 +246,8 @@
     "tools:evals": "tsx employment/tools/run-evals.ts",
     "tools:benchmark": "tsx employment/tools/run-benchmark.ts",
     "tools:live": "tsx employment/tools/check-live.ts",
-    "tools:check-schedule": "tsx employment/tools/check-schedule.ts"
+    "tools:check-schedule": "tsx employment/tools/check-schedule.ts",
+    "tools:release-check": "node employment/tools/release-check.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-hooks-claude-code": "workspace:*",

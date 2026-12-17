@@ -96,14 +96,25 @@ Record each external verification with date, provider/account kind, result and n
 
 | Date | Check | Provider/account kind | Result | Non-secret evidence |
 | --- | --- | --- | --- | --- |
-| not run | Brave Search read-only probe (`tools:live --live`) | Paid/API key | pending | — |
-| not run | DeepSeek model reachability | API key | pending | — |
-| not run | OpenAI model reachability | API key | pending | — |
-| not run | Ollama local tags | Local endpoint | pending | — |
+| 2026-12-17 | `tools:check-schedule` real Schedule service delivery and durable reopen | In-memory local service | passed | delivered message and receipt survived reopen; live Desktop occurrence still pending |
+| 2026-12-17 | `tools:release-check` static release invariants | Repository configuration | passed (local-package scan skipped) | bundle layering, disabled defaults, vault safeStorage, rollback metadata, package policy, secret scan passed |
+| 2026-12-17 | Brave Search read-only probe (`tools:live --live`) | API key absent | skipped | missing `BRAVE_SEARCH_API_KEY`; pending external |
+| 2026-12-17 | DeepSeek model reachability | API key absent | skipped | missing `DEEPSEEK_API_KEY`; pending external |
+| 2026-12-17 | OpenAI model reachability | API key present in developer environment | passed | read-only `/v1/models` HTTP 200; not release-account qualified |
+| 2026-12-17 | Ollama local tags | Local endpoint | passed | read-only `/api/tags` HTTP 200 in developer environment |
 | not run | AgentMail API-key smoke / OAuth sign-in in Plugins | API key or OAuth | pending manual | — |
 | not run | Google OAuth consent in Plugins > Gmail/Calendar | User OAuth | pending manual | — |
 | not run | Portal smoke with standing grant and configured CAPTCHA solver/pricing | User portal account | pending manual | — |
 | not run | Live Desktop Schedule occurrence and missed-occurrence recovery | Running Host + model route | pending manual | — |
+| not run | Unsigned local packaged app launch and `--app` scan | Local package | pending | — |
+| not run | Apple Developer ID signed/notarized build | Apple certificates | pending-external | — |
+| not run | Windows signed installer | Windows certificate | pending-external | — |
+
+## Release and packaged-app validation
+
+- Run `pnpm run tools:release-check` for bundle layering, disabled defaults, vault safeStorage guards, update/rollback metadata, package-content policy, secret/log/artifact scanning and external gate status. Run `pnpm run test:employment` for deployment layering and release-check tests. The detailed checklist and evidence table live in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+- Unsigned local packages (`pnpm run package:desktop:mac:arm64:unsigned --dir`) are for local smoke checks only. Apple Developer ID signing and notarization and Windows code signing require external certificates and notarization credentials and remain external release gates; no signing material belongs in the repository or profile YAML.
+- Packaged-app OS permission, desktop notification, microphone/camera recording and local SenseVoice transcription verification steps are recorded in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md); results stay pending until performed on the target OS.
 
 ## Other live-only checks
 
@@ -111,7 +122,7 @@ Record each external verification with date, provider/account kind, result and n
 - DeepSeek or other model provider sign-in, local Ollama reachability and real model cost/rate limits.
 - Optional Google Calendar read and Notion projection, including explicit authority separation for invitation writes.
 - Explicitly configured semantic eval judge model/provider credentials, rubric baseline run, held-out evaluation and paired stock-DSH benchmark commands. `LlmEvalJudge`/`createContextLlmEvalJudge` enforce explicit settings, opaque credential resolution, timeout/output/call/spend bounds and `validateJudgeDecision` fail-closed parsing; HTTP/context doubles pin the adapter. `pnpm run tools:evals` and `pnpm run tools:benchmark` run the keyless fixture path and write secret-free artifacts to `employment/tools/eval-artifacts/`; `--live` runs only with explicit `EVAL_JUDGE_*` / `CAREER_HARNESS_BENCH_COMMAND` + `STOCK_DSH_BENCH_COMMAND` environment configuration and otherwise reports skipped. Real model behavior, provider compatibility and hiring-outcome validity remain external.
-- Desktop notification permission/delivery and OS-level secret storage on a packaged release.
+- Desktop notification permission/delivery, OS-level safeStorage vault behavior and Apple/Windows signing or notarization on a packaged release; see the release checklist evidence table.
 
 ## Local verification limits
 

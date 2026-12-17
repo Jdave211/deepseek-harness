@@ -41,7 +41,7 @@ The [disabled mail/calendar examples](examples/mail-calendar.patch.yml) are conf
 
 The Gmail and Calendar connections available to the Codex app do not automatically carry over to this standalone desktop application. No existing Codex tokens should be exported or copied into it.
 
-Run `pnpm run tools:employment` to inspect local source availability and whether named credential environment variables are present. The report never prints their values, contacts a provider, or claims a connection is authenticated.
+Run `pnpm run tools:employment` to inspect local source availability and whether named credential environment variables are present. The report never prints their values, contacts a provider, or claims a connection is authenticated. Run `pnpm run tools:live` (optionally `-- --live` with `DSH_EMPLOYMENT_LIVE=1`), `pnpm run tools:check-schedule` and `pnpm run tools:release-check` for gated provider probes, the Schedule service delivery/reopen check and the packaging/release checklist.
 
 ## Browser session ownership
 
