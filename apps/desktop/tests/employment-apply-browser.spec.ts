@@ -10,6 +10,8 @@ import { z } from 'zod'
 import { DesktopEmploymentApply } from '../src/employment-apply.ts'
 import type { ApplyBrowserGuest } from '../src/employment-apply.ts'
 
+// Requires Playwright Chromium: corepack pnpm --filter @deepseek-ai/dsh-desktop exec playwright install chromium
+const browserAvailable = existsSync(chromium.executablePath())
 const solver = vi.hoisted(() => ({ solve: vi.fn(async () => ({ token: 'fixture-approved-challenge' })) }))
 vi.mock('../src/employment-captcha.ts', () => ({ solveEmploymentCaptcha: solver.solve }))
 vi.mock('electron', () => {
@@ -111,7 +113,7 @@ async function fixture() {
   return { broker, root, submitted, page, origin, transcript, call, field }
 }
 
-it('creates an account, solves a challenge, logs in and applies within one standing grant without asking per step', async () => {
+it.skipIf(!browserAvailable)('creates an account, solves a challenge, logs in and applies within one standing grant without asking per step', async () => {
   solver.solve.mockClear()
   const f = await fixture()
   f.broker.user({ op: 'grant', origin: f.origin, actions: ['create_account', 'apply', 'captcha'], hours: 1, maxActions: 10, maxCaptchaAttempts: 1 })
@@ -148,7 +150,7 @@ it('creates an account, solves a challenge, logs in and applies within one stand
     result: f.submitted, transcript: f.transcript }, null, 2))
 }, 30_000)
 
-it('never returns an existing password, including quotes, revealed fields or visible page echoes; rejects authority escalation', async () => {
+it.skipIf(!browserAvailable)('never returns an existing password, including quotes, revealed fields or visible page echoes; rejects authority escalation', async () => {
   const f = await fixture()
   const secret = 'Hidden"Password\\2026!'
   const grantState = z.object({ grants: z.array(z.object({ id: z.string() })) }).parse(f.broker.user({ op: 'grant', origin: f.origin,
@@ -169,7 +171,7 @@ it('never returns an existing password, including quotes, revealed fields or vis
   await expect(f.call({ op: 'snapshot', lease: 'fixture-tab' })).rejects.toThrow('GRANT_REQUIRED')
 }, 30_000)
 
-it('drives the inline browser through accessibility snapshots and UIDs', async () => {
+it.skipIf(!browserAvailable)('drives the inline browser through accessibility snapshots and UIDs', async () => {
   const f = await fixture()
   await f.page.goto(f.origin + '/signup')
   const list = z.object({ targets: z.array(z.object({ targetId: z.string(), url: z.string(), title: z.string() })) })
@@ -207,7 +209,7 @@ it('drives the inline browser through accessibility snapshots and UIDs', async (
 }, 30_000)
 
 
-it('pauses a verification page and resumes from a fresh observation in the same tab', async () => {
+it.skipIf(!browserAvailable)('pauses a verification page and resumes from a fresh observation in the same tab', async () => {
   const f = await fixture()
   f.broker.user({ op: 'grant', origin: f.origin, actions: ['apply'], hours: 1, maxActions: 10, maxCaptchaAttempts: 1 })
   await f.page.goto(`${f.origin}/application`)

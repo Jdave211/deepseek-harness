@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Own the evaluation contract for Career Harness: run manifests with explicit token usage, price provenance and telemetry disclosure; canonical DSH session-log and snapshot trace loading; deterministic Apply, Outbound and Interview hard checks; versioned semantic judge validation and baselines; failed-case replay; independent main and Interview release decisions with rollback targets; and stock-DSH comparison under the same model, inputs, access and budget.
+Own the evaluation contract for Career Harness: run manifests with explicit token usage, price source/version and telemetry disclosure; canonical DSH session-log and snapshot trace loading; deterministic Apply, Outbound and Interview hard checks; versioned semantic judge validation and baselines; failed-case replay; independent main and Interview release decisions with rollback targets; and stock-DSH comparison under the same model, inputs, access and budget.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
