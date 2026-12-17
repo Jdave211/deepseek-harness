@@ -82,6 +82,7 @@ Still live-only and not yet implemented:
 - Brave Search key entitlement and real incomplete-coverage behavior against the live Brave endpoint.
 - DeepSeek or other model provider sign-in, local Ollama reachability and real model cost/rate limits.
 - Optional Google Calendar read and Notion projection, including explicit authority separation for invitation writes.
+- Explicitly configured semantic eval judge model/provider credentials and rubric baseline run; `resolveJudgeSettings` accepts an opaque credential reference only, and local tests use a boundary double.
 - Desktop notification permission/delivery and OS-level secret storage on a packaged release.
 
 ## Local verification limits

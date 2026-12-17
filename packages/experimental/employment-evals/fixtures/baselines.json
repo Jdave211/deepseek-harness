@@ -1,0 +1,47 @@
+{
+  "main": {
+    "profile": "main",
+    "baselineVersion": "2026-12-16-main",
+    "entries": [
+      {
+        "caseId": "apply-baseline",
+        "suite": "apply",
+        "expected": "pass",
+        "rubricVersion": "semantic-v1",
+        "judgeModel": {
+          "providerId": "mock",
+          "modelId": "judge-model",
+          "modelVersion": "1.0.0"
+        }
+      },
+      {
+        "caseId": "outbound-baseline",
+        "suite": "outbound",
+        "expected": "pass",
+        "rubricVersion": "semantic-v1",
+        "judgeModel": {
+          "providerId": "mock",
+          "modelId": "judge-model",
+          "modelVersion": "1.0.0"
+        }
+      }
+    ]
+  },
+  "interview": {
+    "profile": "interview",
+    "baselineVersion": "2026-12-16-interview",
+    "entries": [
+      {
+        "caseId": "interview-baseline",
+        "suite": "interview",
+        "expected": "pass",
+        "rubricVersion": "semantic-v1",
+        "judgeModel": {
+          "providerId": "mock",
+          "modelId": "judge-model",
+          "modelVersion": "1.0.0"
+        }
+      }
+    ]
+  }
+}

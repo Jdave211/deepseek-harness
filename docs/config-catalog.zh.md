@@ -6807,6 +6807,7 @@ export interface Config {
 | `@deepseek-ai/dsh-cua-bundle` | — | [`packages/experimental/cua-bundle/src/index.ts`](../packages/experimental/cua-bundle/src/index.ts) |
 | `@deepseek-ai/dsh-deque` | — | [`packages/util/deque/src/index.ts`](../packages/util/deque/src/index.ts) |
 | `@deepseek-ai/dsh-employment` | — | [`packages/bundle/employment/src/index.ts`](../packages/bundle/employment/src/index.ts) |
+| `@deepseek-ai/dsh-employment-evals` | — | [`packages/experimental/employment-evals/src/index.ts`](../packages/experimental/employment-evals/src/index.ts) |
 | `@deepseek-ai/dsh-employment-mcp` | — | [`packages/connector/employment-mcp/src/index.ts`](../packages/connector/employment-mcp/src/index.ts) |
 | `@deepseek-ai/dsh-error` | — | [`packages/util/error/src/index.ts`](../packages/util/error/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-badge-skill-bundle` | — | [`packages/experimental/badge-skill-bundle/src/index.ts`](../packages/experimental/badge-skill-bundle/src/index.ts) |

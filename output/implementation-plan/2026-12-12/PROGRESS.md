@@ -14,7 +14,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
 | 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.7 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe, independent Brave Search beside DeepSeek with incomplete-coverage reporting, hardened read-only connector admission and credential setup docs, account/origin browser ownership, deterministic reply classification with optional rubric-versioned judge, Schedule follow-ups with cancellation, cross-campaign suppression and bounded read-only inbound polling, plus credential/live-validation checklist and refreshed records. Four keyless replays green | No live account or provider; see [live-validation checklist](../../../employment/tools/LIVE-VALIDATION.md) |
 | 7 — realtime Interview | Provider-agnostic scaffolding implemented locally: capability descriptor registry, allowance/spend resolution, credential validation, session lifecycle, interruption/reconnect/device release, durable transcript segments and rubric evidence; no live adapter or fake provider shipped | Requires live provider credentials for a real adapter |
-| 8 — evaluation and releases | Not started; baseline suites only | — |
+| 8 — evaluation and releases | Complete locally: new `employment-evals` package with run manifests, cost/telemetry disclosure, DSH trace and snapshot fixture loading, Apply/Outbound/Interview deterministic suites, versioned semantic judge validation, failed-case replay, held-out release gates, independent release ledger and stock-DSH comparison; committed baseline fixtures and boundary-double tests | No live judge/model credentials; real hiring outcomes remain external |
 
 ## Recorded product decisions
 
@@ -607,11 +607,37 @@ Result: interview suite passes 7 files and 46 tests; focused coverage of `realti
 
 Not verified: no live Gemini Live/OpenAI Realtime adapter, real provider credential issuance, WebRTC audio, microphone/camera hardware permission, SenseVoice model download or live billing/pricing; these remain external as listed in [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md).
 
+## Phase 8 — evaluation, replay and releases
+
+Implemented locally:
+
+- Added `packages/experimental/employment-evals` (experimental private library; not mounted in the product bundle) with barrel exports and bilingual README pairs. `manifest.ts` validates session/task/profile identities, release profile, profile/playbook/model/tool versions, context/source revisions, action/artifact IDs, elapsed time, token usage, observed errors and telemetry; costs are computed only from explicit price source, version and rates, and stay `null` with `price-not-configured` otherwise. Telemetry stays local by default; `inspectTelemetry` discloses external destinations and `resolveTelemetryDisclosure` refuses external export until disclosure is explicitly accepted. `resolveJudgeSettings` requires an explicitly enabled judge model/version, opaque credential reference and rubric version.
+- `trace.ts` parses canonical DSH session JSONL logs (tool calls/results and session header) and selects the highest-version `session[.vN].jsonl` snapshot fixture under a `snapshot.yml` scenario; tests read the committed `snapshots/session/employment-apply` trace.
+- `judge.ts` defines Apply/Outbound/Interview structured evidence and a versioned judge boundary. Decisions must match requested model and rubric version, include a non-empty rationale, judge identity and retained evidence references; `checks.ts` runs 6 Apply, 6 Outbound and 5 Interview deterministic hard checks covering truth, exact identity, artifact/form QA, receipts, duplicates, recovery, contact relevance, supported claims, recipient/payload, suppression, reply handling, unknown sends, imported-context adherence, answer-grounded rubrics, follow-ups, isolation and voice latency. A semantic judge cannot override a failed hard check.
+- `release.ts` compares semantic decisions against versioned baselines (failing on missing/duplicate/mismatched versions, suites, models or expectations), replays only failed cases with revised options, runs held-out cases, and records release decisions requiring 100% hard-check pass, a distinct rollback target, dataset hash and matching baseline. `ReleaseLedger` keeps main and Interview decisions independent. `compareAgainstStockDsh` requires identical model, inputs, access and positive budget, returns metric/cost deltas with unknown costs retained as `null`, and states synthetic success does not demonstrate a hiring advantage.
+- Committed baseline fixtures (`fixtures/baseline-cases.json`, `fixtures/baselines.json`) for Apply, Outbound and Interview and tests with boundary-double judges; code is 100% covered locally (`trace.ts`, `manifest.ts`, `judge.ts`, `checks.ts`, `release.ts`). Package policy/tsconfig paths/references and model-experience audit entry were updated; live validation checklist notes the external judge credentials.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm exec vitest run packages/experimental/employment-evals/tests
+corepack pnpm run typecheck
+corepack pnpm run lint
+corepack pnpm run test:docs
+corepack pnpm run hygiene
+corepack pnpm run doc-sync
+corepack pnpm run build
+```
+
+Result: eval suite passes 4 files and 18 tests with 100% focused coverage of the new package; `typecheck` 5/5, `lint`, `test:docs` 21/21, `hygiene` 31/31, `doc-sync` 43/43 and `build` 10/10 (456 artifacts) pass; the full Employment suite passes 43 files and 270 tests; the full keyless snapshot lane passes 327 tests and skips 2.
+
+Not verified: live semantic judge provider/model/credential execution, real held-out datasets, actual stock-DSH paired runs with the same model/budget, and hiring-outcome validity; these remain external evaluation work.
+
 ## Remaining work and resume point
 
-Slices 6.1–6.7 and Phase 7 realtime scaffolding landed locally in reviewable slices. The tracked tree carries no compiled output under `src`; only local design artifacts remain under untracked `output/diagrams`, `output/imagegen` and `output/research`.
+Slices 6.1–6.7, Phase 7 realtime scaffolding and Phase 8 evaluation/release infrastructure landed locally in reviewable slices. The tracked tree carries no compiled output under `src`; only local design artifacts remain under untracked `output/diagrams`, `output/imagegen` and `output/research`.
 
-Next actionable step: Phase 8 — evaluation, replay and releases ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–6 are complete at their local scope; Phase 7 provider-agnostic realtime scaffolding is complete locally with live provider adapters external, and Phase 8 evaluation/release infrastructure is next.
+All planned local phases through Phase 8 are implemented. Remaining work is external live validation recorded in [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md): real portal/mail validation, production mail and realtime provider adapters with credentials, live semantic judge runs and real stock-DSH paired benchmarks.
 
 Known limitations recorded at 14 December 2026:
 
@@ -642,4 +668,5 @@ Known limitations recorded at 14 December 2026:
 - `packages/experimental/employment-outbound/src/{core.ts,domain.ts,index.ts,reply.ts,inbound.ts,followups.ts,types.ts}`, package metadata/tsconfig/READMe pairs and tests; `packages/experimental/employment-policy/src/capabilities.ts`; `snapshots/session/employment-outbound/tool-schemas.expected.json`
 - `employment/tools/{LIVE-VALIDATION.md,STACK.md,catalog.json}` and the `employment/README*`/`employment/README.i18n.yaml` checklist link; `output/implementation-plan/2026-12-12/{PROGRESS.md,IMPLEMENTATION-PLAN.md,diagram-to-implementation.json}`
 - `packages/experimental/employment-interview/src/{realtime.ts,index.ts,practice.ts,store/domain.ts,store/core.ts,store/index.ts,types.ts,client/controller.ts}`, README pairs, example allowance `employment/tools/examples/realtime.example.json`, tests `tests/{realtime.spec.ts,controller.client.spec.ts,practice.spec.ts}` and `snapshots/session/employment-interview/tool-schemas.expected.json`
+- `packages/experimental/employment-evals/**` (new package: `src/{manifest,trace,judge,checks,release,index}.ts`, tests, baseline fixtures and README pairs); `scripts/experimental-package-policy.ts`, `scripts/verify-package-readme-model-experience.ts`, `tsconfig.base.json`, `tsconfig.host.json`, `employment/tools/LIVE-VALIDATION.md`
 - README pairs and generated documentation for the changed packages

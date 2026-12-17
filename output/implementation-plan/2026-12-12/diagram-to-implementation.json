@@ -148,14 +148,14 @@
       ],
       "current_or_proposed_owners": [
         "packages/test-support/session-snapshot",
-        "packages/experimental/employment-evals (proposed)"
+        "packages/experimental/employment-evals"
       ],
       "phases": [
         0,
         8
       ],
-      "status": "keyless_preset_fixtures",
-      "evidence": "Four keyless preset fixtures (employment-memory/apply/outbound/interview) replay at committed HEAD; live-only credential and validation matrix is recorded in employment/tools/LIVE-VALIDATION.md; packages/experimental/employment-evals and release gating remain Phase 8"
+      "status": "local_evaluation_release_infrastructure_implemented",
+      "evidence": "Phase 8 package employment-evals implements run manifests, null-cost/telemetry disclosure, DSH session JSONL/snapshot trace loading, Apply/Outbound/Interview hard checks, versioned semantic judge validation, failed-case replay, held-out release gates, independent release ledger and stock-DSH comparison; baseline fixtures and 18 boundary-double tests cover the package. Four keyless preset fixtures replay at HEAD; live judge credentials and paired real benchmarks remain external (employment/tools/LIVE-VALIDATION.md)."
     },
     {
       "component": "actions",
