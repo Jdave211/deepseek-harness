@@ -18,6 +18,16 @@ export const en = {
   automationCaptchaBudget: 'CAPTCHA attempts per week', automationCaptchaBudgetHint: 'CAPTCHA attempts this UTC week (Monday to Sunday).',
   automationPrivacy: 'Full send never signs contracts, accepts offers, makes payments, or guesses legal answers. Unknown questions pause only that application.',
   automationSaved: 'Saved.', automationSaveFailed: 'Could not save.',
+  automationCaptchaSolver: 'CAPTCHA solver',
+  automationCaptchaSolverNone: 'Disabled (manual only)',
+  automationCaptchaSolver2Captcha: '2Captcha (paid)',
+  automationCaptchaSolverLocal: 'Local solver endpoint (optional)',
+  automationCaptchaSpendCap: 'CAPTCHA spend cap per week (USD)',
+  automationCaptchaSpendCapHint: 'Estimated solver spend this UTC week (Monday to Sunday). 0 disables paid solving.',
+  automationCaptchaAttemptPrice: 'Price per CAPTCHA attempt (USD)',
+  automationCaptchaAttemptPriceHint: 'Per-attempt provider price; required with a price source and version before solving.',
+  automationCaptchaPriceSource: 'CAPTCHA price source',
+  automationCaptchaPriceVersion: 'CAPTCHA price version',
 } as const
 
 /** Chinese copy with the same keys as English. */
@@ -40,6 +50,16 @@ export const zh: Record<keyof typeof en, string> = {
   automationCaptchaBudget: '每周验证码尝试上限', automationCaptchaBudgetHint: '本 UTC 周（周一至周日）内的验证码尝试次数。',
   automationPrivacy: '直接提交不会签署合同、接受 Offer、付款或猜测法律问题的答案。未知问题只会暂停该申请。',
   automationSaved: '已保存。', automationSaveFailed: '无法保存。',
+  automationCaptchaSolver: '验证码服务商',
+  automationCaptchaSolverNone: '已禁用（仅手动）',
+  automationCaptchaSolver2Captcha: '2Captcha（付费）',
+  automationCaptchaSolverLocal: '本地求解端点（可选）',
+  automationCaptchaSpendCap: '每周验证码费用上限（美元）',
+  automationCaptchaSpendCapHint: '本 UTC 周（周一至周日）估算的求解费用。0 表示禁用付费求解。',
+  automationCaptchaAttemptPrice: '每次验证码尝试价格（美元）',
+  automationCaptchaAttemptPriceHint: '服务商单次价格；求解前必须同时配置价格来源与版本。',
+  automationCaptchaPriceSource: '验证码价格来源',
+  automationCaptchaPriceVersion: '验证码价格版本',
 }
 
 /** Japanese copy with the same keys as English. */
@@ -67,6 +87,16 @@ export const ja: Record<keyof typeof en, string> = {
   automationPrivacy: '自動送信は契約、オファーの承諾、支払い、法的回答の推測を行いません。不明な質問はその応募だけを一時停止します。',
   automationSaved: '保存しました。',
   automationSaveFailed: '保存できませんでした。',
+  automationCaptchaSolver: 'CAPTCHA ソルバー',
+  automationCaptchaSolverNone: '無効（手動のみ）',
+  automationCaptchaSolver2Captcha: '2Captcha（有料）',
+  automationCaptchaSolverLocal: 'ローカルソルバーエンドポイント（任意）',
+  automationCaptchaSpendCap: '週間 CAPTCHA 費用上限（USD）',
+  automationCaptchaSpendCapHint: 'この UTC 週（月曜から日曜）の推定ソルバー費用。0 は有料求解を無効にします。',
+  automationCaptchaAttemptPrice: 'CAPTCHA 1 回あたりの価格（USD）',
+  automationCaptchaAttemptPriceHint: 'プロバイダーの 1 回価格。求解前に価格ソースとバージョンも必要です。',
+  automationCaptchaPriceSource: 'CAPTCHA 価格ソース',
+  automationCaptchaPriceVersion: 'CAPTCHA 価格バージョン',
 }
 /** Spanish copy with the same keys as English. */
 export const es: Record<keyof typeof en, string> = {
@@ -93,6 +123,16 @@ export const es: Record<keyof typeof en, string> = {
   automationPrivacy: 'El envío completo nunca firma contratos, acepta ofertas, hace pagos ni adivina respuestas legales. Las preguntas desconocidas pausan solo esa postulación.',
   automationSaved: 'Guardado.',
   automationSaveFailed: 'No se pudo guardar.',
+  automationCaptchaSolver: 'Solucionador de CAPTCHA',
+  automationCaptchaSolverNone: 'Desactivado (solo manual)',
+  automationCaptchaSolver2Captcha: '2Captcha (de pago)',
+  automationCaptchaSolverLocal: 'Endpoint de solucionador local (opcional)',
+  automationCaptchaSpendCap: 'Límite de gasto de CAPTCHA por semana (USD)',
+  automationCaptchaSpendCapHint: 'Gasto estimado del solucionador en esta semana UTC (lunes a domingo). 0 desactiva la resolución de pago.',
+  automationCaptchaAttemptPrice: 'Precio por intento de CAPTCHA (USD)',
+  automationCaptchaAttemptPriceHint: 'Precio por intento del proveedor; requiere fuente y versión del precio antes de resolver.',
+  automationCaptchaPriceSource: 'Fuente del precio de CAPTCHA',
+  automationCaptchaPriceVersion: 'Versión del precio de CAPTCHA',
 }
 /** French copy with the same keys as English. */
 export const fr: Record<keyof typeof en, string> = {
@@ -119,6 +159,16 @@ export const fr: Record<keyof typeof en, string> = {
   automationPrivacy: 'L’envoi complet ne signe jamais de contrat, n’accepte pas d’offre, n’effectue pas de paiement et ne devine pas de réponse juridique. Les questions inconnues suspendent uniquement cette candidature.',
   automationSaved: 'Enregistré.',
   automationSaveFailed: 'Impossible d’enregistrer.',
+  automationCaptchaSolver: 'Solveur CAPTCHA',
+  automationCaptchaSolverNone: 'Désactivé (manuel uniquement)',
+  automationCaptchaSolver2Captcha: '2Captcha (payant)',
+  automationCaptchaSolverLocal: 'Point de terminaison solveur local (facultatif)',
+  automationCaptchaSpendCap: 'Plafond de dépense CAPTCHA par semaine (USD)',
+  automationCaptchaSpendCapHint: 'Dépense estimée du solveur cette semaine UTC (lundi à dimanche). 0 désactive la résolution payante.',
+  automationCaptchaAttemptPrice: 'Prix par tentative CAPTCHA (USD)',
+  automationCaptchaAttemptPriceHint: 'Prix par tentative du fournisseur ; exige une source et une version de prix avant résolution.',
+  automationCaptchaPriceSource: 'Source du prix CAPTCHA',
+  automationCaptchaPriceVersion: 'Version du prix CAPTCHA',
 }
 /** German copy with the same keys as English. */
 export const de: Record<keyof typeof en, string> = {
@@ -145,6 +195,16 @@ export const de: Record<keyof typeof en, string> = {
   automationPrivacy: 'Der vollständige Versand unterschreibt nie Verträge, nimmt keine Angebote an, leistet keine Zahlungen und rät keine rechtlichen Antworten. Unbekannte Fragen pausieren nur diese Bewerbung.',
   automationSaved: 'Gespeichert.',
   automationSaveFailed: 'Speichern fehlgeschlagen.',
+  automationCaptchaSolver: 'CAPTCHA-Solver',
+  automationCaptchaSolverNone: 'Deaktiviert (nur manuell)',
+  automationCaptchaSolver2Captcha: '2Captcha (kostenpflichtig)',
+  automationCaptchaSolverLocal: 'Lokaler Solver-Endpunkt (optional)',
+  automationCaptchaSpendCap: 'CAPTCHA-Ausgabenlimit pro Woche (USD)',
+  automationCaptchaSpendCapHint: 'Geschätzte Solver-Ausgaben in dieser UTC-Woche (Montag bis Sonntag). 0 deaktiviert kostenpflichtiges Lösen.',
+  automationCaptchaAttemptPrice: 'Preis pro CAPTCHA-Versuch (USD)',
+  automationCaptchaAttemptPriceHint: 'Anbieterpreis pro Versuch; vor dem Lösen sind Preisquelle und Version erforderlich.',
+  automationCaptchaPriceSource: 'CAPTCHA-Preisquelle',
+  automationCaptchaPriceVersion: 'CAPTCHA-Preisversion',
 }
 /** Russian copy with the same keys as English. */
 export const ru: Record<keyof typeof en, string> = {
@@ -171,6 +231,16 @@ export const ru: Record<keyof typeof en, string> = {
   automationPrivacy: 'Полная отправка не подписывает договоры, не принимает офферы, не совершает платежи и не угадывает юридические ответы. Неизвестные вопросы приостанавливают только эту заявку.',
   automationSaved: 'Сохранено.',
   automationSaveFailed: 'Не удалось сохранить.',
+  automationCaptchaSolver: 'Решатель CAPTCHA',
+  automationCaptchaSolverNone: 'Отключён (только вручную)',
+  automationCaptchaSolver2Captcha: '2Captcha (платный)',
+  automationCaptchaSolverLocal: 'Локальная конечная точка решателя (необязательно)',
+  automationCaptchaSpendCap: 'Лимит расходов на CAPTCHA в неделю (USD)',
+  automationCaptchaSpendCapHint: 'Оценка расходов решателя за эту неделю UTC (понедельник–воскресенье). 0 отключает платное решение.',
+  automationCaptchaAttemptPrice: 'Цена за попытку CAPTCHA (USD)',
+  automationCaptchaAttemptPriceHint: 'Цена провайдера за попытку; перед решением нужны источник и версия цены.',
+  automationCaptchaPriceSource: 'Источник цены CAPTCHA',
+  automationCaptchaPriceVersion: 'Версия цены CAPTCHA',
 }
 /** Portuguese copy with the same keys as English. */
 export const pt: Record<keyof typeof en, string> = {
@@ -197,6 +267,16 @@ export const pt: Record<keyof typeof en, string> = {
   automationPrivacy: 'O envio completo nunca assina contratos, aceita ofertas, faz pagamentos ou adivinha respostas jurídicas. Perguntas desconhecidas pausam apenas essa candidatura.',
   automationSaved: 'Salvo.',
   automationSaveFailed: 'Não foi possível salvar.',
+  automationCaptchaSolver: 'Solucionador de CAPTCHA',
+  automationCaptchaSolverNone: 'Desativado (somente manual)',
+  automationCaptchaSolver2Captcha: '2Captcha (pago)',
+  automationCaptchaSolverLocal: 'Endpoint de solucionador local (opcional)',
+  automationCaptchaSpendCap: 'Limite de gasto de CAPTCHA por semana (USD)',
+  automationCaptchaSpendCapHint: 'Gasto estimado do solucionador nesta semana UTC (segunda a domingo). 0 desativa a resolução paga.',
+  automationCaptchaAttemptPrice: 'Preço por tentativa de CAPTCHA (USD)',
+  automationCaptchaAttemptPriceHint: 'Preço por tentativa do provedor; exige fonte e versão do preço antes de resolver.',
+  automationCaptchaPriceSource: 'Fonte do preço de CAPTCHA',
+  automationCaptchaPriceVersion: 'Versão do preço de CAPTCHA',
 }
 /** Locale keys for the Apply automation settings page. */
 export type AutomationLocaleKey = keyof typeof en

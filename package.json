@@ -244,7 +244,9 @@
     "dev:employment": "node employment/start-desktop.mjs",
     "start:employment": "node employment/start-desktop.mjs --skip-build",
     "tools:evals": "tsx employment/tools/run-evals.ts",
-    "tools:benchmark": "tsx employment/tools/run-benchmark.ts"
+    "tools:benchmark": "tsx employment/tools/run-benchmark.ts",
+    "tools:live": "tsx employment/tools/check-live.ts",
+    "tools:check-schedule": "tsx employment/tools/check-schedule.ts"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-hooks-claude-code": "workspace:*",

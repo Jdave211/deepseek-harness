@@ -158,7 +158,8 @@ async function submissionFixture(ctx: Context, suffix: string) {
 
 const submissionPolicy: ApplyAutomationSettings = {
   mode: 'full-send', accountCreation: true, captcha: true, cadenceDays: 1,
-  perRun: 2, weeklyCap: 6, captchaBudget: 0,
+  perRun: 2, weeklyCap: 6, captchaBudget: 0, captchaSolver: 'twocaptcha',
+  captchaSpendCapUSD: 5, captchaAttemptPriceUSD: 0.01, captchaPriceSource: 'provider-list', captchaPriceVersion: '2026-12-17',
 }
 
 const submitCall = (fixture: Awaited<ReturnType<typeof submissionFixture>>, id: string): Record<string, unknown> => ({
@@ -629,6 +630,50 @@ it('refuses CAPTCHA attempts over budget before any provider request', async () 
     dedupeKey: `apply:captcha-budget-exhausted:apply-captcha:week:${weekBucket(Date.now())}`,
     deepLink: { sessionId: 'apply-tool-session' },
   })])
+})
+
+it('tracks CAPTCHA spend cap separately and forwards the configured solver', async () => {
+  const settings: ApplyAutomationSettings = {
+    ...submissionPolicy, captchaBudget: 10, captchaSolver: 'twocaptcha',
+    captchaSpendCapUSD: 0.01, captchaAttemptPriceUSD: 0.01,
+    captchaPriceSource: 'provider-list', captchaPriceVersion: '2026-12-17',
+  }
+  const { ctx, agent } = await harness({ policy: settings })
+  const broker = installNativeBroker(() => ({ journalId: 'captcha-journal-spend' }))
+  const captcha = (operationId: string): Record<string, unknown> => ({
+    op: 'captcha', lease: 'tab-1', operationId, kind: 'recaptcha-v2', siteKey: 'site-key-1', keyRef: 'solver-key-ref',
+  })
+  const solved = await call(ctx, agent, 'apply_browser', captcha('spend-one'), 'captcha-spend-one')
+  expect(solved).toMatchObject({ journalId: 'captcha-journal-spend' })
+  expect(broker.requests[0]).toMatchObject({ op: 'captcha', solver: 'twocaptcha' })
+  const exhausted = await call(ctx, agent, 'apply_browser', captcha('spend-two'), 'captcha-spend-two')
+    .catch((error: unknown) => error)
+  expect(String(exhausted)).toContain('CAPTCHA spend cap would be exceeded')
+  expect(broker.requests).toHaveLength(1)
+  expect(ctx.employmentActions.core.getBudget(`apply-captcha:week:${weekBucket(Date.now())}`)).toMatchObject({
+    attemptLimit: 10, attempted: 1, reserved: 0, confirmed: 1,
+    spendLimitMicros: 10_000, unitPriceMicros: 10_000, reservedMicros: 0, confirmedMicros: 10_000,
+  })
+  expect(await ctx.employmentNotifications.list()).toEqual([expect.objectContaining({
+    kind: 'captcha_budget_exhausted',
+    dedupeKey: `apply:captcha-spend-exhausted:apply-captcha:week:${weekBucket(Date.now())}`,
+  })])
+
+  settings.captchaSolver = 'local'
+  settings.captchaSpendCapUSD = 1
+  settings.captchaAttemptPriceUSD = 0
+  settings.captchaPriceSource = 'local-endpoint'
+  const localRequest = captcha('spend-local')
+  delete localRequest.keyRef
+  const local = await call(ctx, agent, 'apply_browser', localRequest, 'captcha-spend-local')
+  expect(local).toMatchObject({ journalId: 'captcha-journal-spend' })
+  expect(broker.requests[1]).toMatchObject({ op: 'captcha', solver: 'local' })
+
+  settings.captchaSolver = 'none'
+  const disabled = await call(ctx, agent, 'apply_browser', captcha('spend-disabled'), 'captcha-spend-disabled')
+    .catch((error: unknown) => error)
+  expect(String(disabled)).toContain('CAPTCHA solver is disabled')
+  expect(broker.requests).toHaveLength(2)
 })
 
 it('refuses a submission whose prepared manifest is no longer current', async () => {

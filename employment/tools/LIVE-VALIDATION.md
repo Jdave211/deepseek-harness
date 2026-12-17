@@ -10,9 +10,9 @@ This checklist records what the Employment deployment verifies with local fixtur
 | `BRAVE_SEARCH_API_KEY`; optional `DEEPSEEK_API_KEY` | Credential reference read by `web-search-brave`; select provider in Plugins > Web search and fetch | Independent job discovery and research | Subscription entitlement, endpoint latency and live incomplete-coverage reporting |
 | Portal account passwords and generated recovery secrets | Apply capabilities -> Main vault, encrypted with Electron OS safeStorage | Creating or signing in to an employer portal | Real account creation, password fill, verification delivery, MFA, account lock or portal acceptance |
 | Standing browser grant (exact origin, actions, expiry and attempt limits) | Plugins > Apply capabilities | `apply_browser`, CAPTCHA attempts and submission actions | Grant revocation during a live form, portal session limits and actual visible-browser compatibility |
-| `TWOCAPTCHA_API_KEY` or `CAPSOLVER_API_KEY` | Credential reference configured in Apply capabilities | Paid CAPTCHA solve attempts | Provider credit, challenge acceptance by the real portal, latency and real spend |
-| `AGENTMAIL_API_KEY` or AgentMail OAuth authorization | Plugins > AgentMail at `https://mcp.agentmail.to/mcp` | Recommended default outbound mailbox and receipt delivery | Live OAuth/API-key connect, mailbox ownership, send adapter delivery, polling and thread IDs |
-| Google OAuth Desktop client ID and optional client secret reference | Configured once by the operator; secret stored through the credential service | Gmail and Google Calendar connections | Real OAuth consent screen, PKCE callback, token refresh, revocation and provider policy |
+| `TWOCAPTCHA_API_KEY` (saved 2Captcha key in Apply capabilities) or optional local solver endpoint (`DSH_EMPLOYMENT_CAPTCHA_SOLVER_PROVIDER=local`, `DSH_EMPLOYMENT_CAPTCHA_LOCAL_URL`) | Credential reference in Apply capabilities plus Settings > Preferences > Apply automation solver choice, weekly USD spend cap, per-attempt price and price source/version | Paid or local CAPTCHA solve attempts | Provider credit and real spend, local endpoint response/token shape, challenge acceptance by the real portal and latency. Solving stays disabled without the full pricing basis. |
+| `AGENTMAIL_API_KEY` or AgentMail OAuth authorization | Plugins > AgentMail at `https://mcp.agentmail.to/mcp` | Recommended default outbound mailbox and receipt delivery | Interactive OAuth or API-key connect in Plugins > AgentMail, mailbox ownership, send adapter delivery, polling and thread IDs. Provider smoke via `pnpm run tools:live -- --live` checks API-key reachability only and never prints the key or message bodies. |
+| Google OAuth Desktop client ID and optional client secret reference | Configured once by the operator; secret stored through the credential service | Gmail and Google Calendar connections | Real browser OAuth consent screen, PKCE callback, token refresh, revocation and provider policy. Sign in interactively in Plugins > Gmail or Google Calendar; never place tokens in profile YAML. |
 | Gmail user consent with `https://www.googleapis.com/auth/gmail.readonly`; add `https://www.googleapis.com/auth/gmail.send` only for an account connected to send | Plugins > Gmail at `https://gmailmcp.googleapis.com/mcp/v1` | Read-only application receipts/replies; optional Gmail send adapter | Real inbox search, Spam/Trash coverage, threading, send-scope consent and send delivery |
 | Google Calendar user consent with `https://www.googleapis.com/auth/calendar.readonly` | Plugins > Google Calendar at `https://calendarmcp.googleapis.com/mcp/v1` | Availability lookup and interview scheduling | Real calendar read; invitation writes still need a separate explicit authority and are not built |
 | Notion workspace consent | Existing Notion connector | Optional human-readable tracker projection | Consent, page read-back and revision reconciliation; projection outbox is not built |
@@ -20,6 +20,7 @@ This checklist records what the Employment deployment verifies with local fixtur
 | Local SenseVoice model download and OS microphone/camera permissions | Deployment home model files and macOS/Electron permission prompts | Local record-and-review transcription; future camera or microphone capture | Real model download, CPU inference latency/accuracy, device capture and release, permission denial and recording deletion |
 | macOS Accessibility and Screen Recording permissions | OS settings; optional Computer Use fallback bundle | Non-DOM controls when Computer Use is explicitly enabled | Native control operation through the fallback bundle; not required for the inline CDP browser |
 | Desktop notification permission and local OS safeStorage | Browser/OS permission prompt and Electron Main | Optional desktop notification channel and vault encryption | OS permission prompt, unfocused delivery, relaunch persistence and truthfulness of encrypted recovery |
+| Live Schedule delivery and recovery | Running Desktop/Headless Host with an awake machine and configured model route | Recurring Apply/Outbound runs and recovery wakeups | Real scheduled occurrence delivery into the target Session, restart recovery of a missed occurrence, notification deep link and no duplicate delivery. Run `pnpm run tools:check-schedule` for the in-process Schedule service delivery/restart check, then complete the manual Desktop run below. |
 
 ## Portal and Apply validation
 
@@ -27,7 +28,7 @@ Fixture-covered locally:
 
 - Exact role identity, primary-source JD snapshots, alias merge, changed-JD staleness and incomplete sourcing coverage are pinned by `employment-apply` tests (`postings.spec.ts`, `tools.spec.ts`, `apply-core.spec.ts`) and the keyless `employment-apply` recorded session.
 - Account state, form draft bindings, restart persistence, stale fact/draft refusal, verified-upload parsed fields and verified submission/receipt completion are pinned by `account-draft.spec.ts`, `submission.spec.ts`, `tools.spec.ts` and `employment-phase2-gate.spec.ts`.
-- Grant revocation before or mid-form, action reservation/claim fencing, lost-response reconciliation, uncertainty across restart, CAPTCHA-budget refusal and unknown-submission notification are pinned by `journal.spec.ts`, `submission.spec.ts`, `employment-phase2-gate.spec.ts`, `employment-action-recovery.spec.ts`, `employment-vault.spec.ts` and `employment-apply-browser.spec.ts`. Install its browser with `corepack pnpm --filter @deepseek-ai/dsh-desktop exec playwright install chromium`; when Chromium is absent the four tests skip with that explicit install instruction instead of failing the suite. Main broker ownership behavior is also covered directly by `employment-browser-ownership.spec.ts`.
+- Grant revocation before or mid-form, action reservation/claim fencing, lost-response reconciliation, uncertainty across restart, CAPTCHA attempt and spend-cap refusal before solver spend, local solver endpoint parsing, solver/pricing-basis refusal, unknown-submission notification and CAPTCHA spend dedupe are pinned by `journal.spec.ts`, `submission.spec.ts`, `tools.spec.ts`, `budgets.spec.ts`, `actions.spec.ts`, `employment-phase2-gate.spec.ts`, `employment-action-recovery.spec.ts`, `employment-vault.spec.ts`, `employment-captcha-local.spec.ts` and `employment-apply-browser.spec.ts`. Install its browser with `corepack pnpm --filter @deepseek-ai/dsh-desktop exec playwright install chromium`; when Chromium is absent the four tests skip with that explicit install instruction instead of failing the suite. Main broker ownership behavior is also covered directly by `employment-browser-ownership.spec.ts`.
 - Browser interruption classification, task-local checkpoint clearing, account credential-reference probing and read-only verification-message correlation are pinned by `employment-apply` tests, `employment-browser-ownership.spec.ts` and `employment-vault.spec.ts`; imported passwords, bookmarks and resume bytes are excluded from tool results and logs.
 - Protected preset isolation, Apply manifest admission and composition boot are pinned by `employment-policy`, `employment-apply-protected` and `packages/bundle/employment` tests.
 
@@ -36,7 +37,7 @@ Still live-only:
 - Discovery against a real employer ATS or search result set, including freshness, closed roles, exact tenant/requisition normalization, anti-bot behavior and CAPTCHA acceptance.
 - Real account creation or login, password filling into an employer form, verification message delivery through Gmail or AgentMail, one-time-code/MFA handling and recovery secrets.
 - Real browser process restart preserving account-and-origin partitions and logins, actual attachment upload/parser output on an ATS, and visible Electron debugging/CDP compatibility with real portal pages.
-- Actual paid CAPTCHA solving with a funded key and real spend; the action ledger enforces weekly attempt limits, not a dollar budget.
+- Actual paid CAPTCHA solving with a funded key and real spend, or a configured local solver endpoint token accepted by a real portal; the action ledger enforces weekly attempt and estimated USD spend limits atomically before solver requests, but real provider billing and challenge acceptance remain external. Solving stays disabled until a solver, spend cap, per-attempt price and price source/version are configured.
 - Real submitted applications and receipt evidence from employer pages or mail; confirmation of unknown submissions and any provider-side lockout or duplicate-prevention behavior.
 - Real grant revocation mid-form through the dialog, OS safeStorage behavior on the release-signed app, and real print/install/launch permissions.
 
@@ -76,6 +77,33 @@ Still live-only:
 - Real microphone and camera permissions/capture, device selection/release on the release build, OS interruption handling and actual local audio/video recording quality.
 - Real SenseVoice model download, CPU inference latency/accuracy and real local transcription for a recording.
 - Real retrieval of provider pricing/rate limits and verification that Host-enforced duration/spend caps match provider billing; `examples/realtime.example.json` remains a disabled configuration example.
+
+## Provider smoke and Schedule checks
+
+`pnpm run tools:live` reports credential presence and pending manual checks without network access or secret output. Add `--live` (and set `DSH_EMPLOYMENT_LIVE=1`) to perform read-only provider smoke requests:
+
+- Brave Search (`BRAVE_SEARCH_API_KEY`) read-only search probe.
+- DeepSeek (`DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL`) and OpenAI (`OPENAI_API_KEY`) model-list reachability probes.
+- Ollama (`OLLAMA_BASE_URL`, optional `OLLAMA_API_KEY`) local tags probe; skipped when the endpoint is unreachable.
+- AgentMail (`AGENTMAIL_API_KEY`) read-only inbox-list probe using the documented REST endpoint; OAuth connections must be signed in through Plugins > AgentMail.
+- Google OAuth (`GOOGLE_OAUTH_CLIENT_ID` presence only), Gmail/Calendar consent, portal smoke, and live Desktop Schedule delivery are reported as `pending-manual` with the exact UI steps; the tool never opens a browser, accepts consent, sends mail, solves a CAPTCHA, submits an application or prints secrets.
+
+`pnpm run tools:check-schedule` boots the real `@deepseek-ai/dsh-schedule` service over in-memory durable storage, creates a task for an existing Session, delivers it through the real runtime, confirms the Schedule-sourced message identity and delivery receipt, then disposes and reopens the durable medium to confirm the task and delivery history survive a restart. It uses no network or model credentials and is a local service check; a live Desktop occurrence and missed-occurrence recovery still require an awake Host and are recorded below.
+
+### Live evidence table
+
+Record each external verification with date, provider/account kind, result and non-secret evidence (session id, receipt hash or status). Leave rows `not run` until performed; never commit credentials, tokens, cookies, message bodies or application receipts.
+
+| Date | Check | Provider/account kind | Result | Non-secret evidence |
+| --- | --- | --- | --- | --- |
+| not run | Brave Search read-only probe (`tools:live --live`) | Paid/API key | pending | — |
+| not run | DeepSeek model reachability | API key | pending | — |
+| not run | OpenAI model reachability | API key | pending | — |
+| not run | Ollama local tags | Local endpoint | pending | — |
+| not run | AgentMail API-key smoke / OAuth sign-in in Plugins | API key or OAuth | pending manual | — |
+| not run | Google OAuth consent in Plugins > Gmail/Calendar | User OAuth | pending manual | — |
+| not run | Portal smoke with standing grant and configured CAPTCHA solver/pricing | User portal account | pending manual | — |
+| not run | Live Desktop Schedule occurrence and missed-occurrence recovery | Running Host + model route | pending manual | — |
 
 ## Other live-only checks
 

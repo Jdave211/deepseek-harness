@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Preferences → Apply automation stores how far Apply may run on its own, and Plugins → Apply capabilities manages hidden values, grants and imported resumes. One Full send switch submits without approval, turns on account creation and CAPTCHA solving, and arms a recurring schedule task; turning it off returns to review and deletes the task. Limits rows set cadence, applications per run, weekly cap, and CAPTCHA attempts. The policy lives in the deployment profile and grants no browser authority; model keys remain in Models. The package adds no tool.
+Preferences → Apply automation stores Apply autonomy; Plugins → Apply capabilities manages hidden values, grants and imported resumes. Full send submits without approval, enables account creation and CAPTCHA solving, and arms one recurring schedule task; turning it off returns to review and deletes the task. Limits rows set cadence, per-run cap, weekly cap, CAPTCHA attempts, solver (disabled by default, 2Captcha or optional local endpoint), weekly USD spend cap, per-attempt price and price source/version. Solving stays disabled without the solver and pricing basis. The policy grants no browser authority; model keys remain in Models. The package adds no tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -25,7 +25,7 @@ Preferences → Apply automation stores how far Apply may run on its own, and Pl
 <a id="use-this-package"></a>
 ## Use this package
 
-Open Settings → Preferences → Apply automation in the Employment desktop app. Switch Full send on to submit without approval; while it is on, the account and CAPTCHA rows are fixed on and the limits below still apply. Switch it off to review each application, and choose the powers yourself. The page saves each change through the profile settings document.
+Open Settings → Preferences → Apply automation in the Employment desktop app. Switch Full send on to submit without approval; while it is on, the account and CAPTCHA rows are fixed on and the limits below still apply. Choose the CAPTCHA solver and enter its weekly spend cap, per-attempt price and price source/version before enabling automatic solving; leave them unset for manual completion. Switch it off to review each application, and choose the powers yourself. The page saves each change through the profile settings document.
 
 Full send keeps one recurring task in the Automation tasks page, delivered to a new Apply Session every few days. Switching back to review deletes that task; a schedule you created yourself is never touched.
 
@@ -54,7 +54,7 @@ The Host entry declares a volatile Schemastery config so the settings service pr
 
 #### What the model sees
 
-Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, states that account creation and CAPTCHA solving are available with the saved CAPTCHA budget, names only tools admitted by the Apply capability manifest, and keeps the rule that an unknown answer marks only its own blocked draft and joins the backlog returned by `apply_answers`.
+Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, states that account creation is available and that CAPTCHA solving requires a configured solver plus pricing basis within the saved attempt and spend budgets (otherwise manual completion), names only tools admitted by the Apply capability manifest, and keeps the rule that an unknown answer marks only its own blocked draft and joins the backlog returned by `apply_answers`.
 
 #### Token effect
 
@@ -68,7 +68,7 @@ None; the instruction is one user message per Session and adds no reusable reque
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools derive weekly, per-run and CAPTCHA budgets from it and the action ledger enforces them atomically at dispatch before provider or page spend. Weekly submission and CAPTCHA budgets use UTC Monday-to-Sunday weeks, and per-run caps are keyed to the executing Session. A composition without the automation policy leaves dispatch budgets uncapped. Grants, postings and answers belong to the Apply packages.
+- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools derive weekly, per-run and CAPTCHA attempt/spend budgets from it and the action ledger enforces them atomically at dispatch before provider or page spend. Weekly submission, CAPTCHA attempt and CAPTCHA spend budgets use UTC Monday-to-Sunday weeks, and per-run caps are keyed to the executing Session. A composition without the automation policy leaves dispatch budgets uncapped. Grants, postings and answers belong to the Apply packages.
 - Runs happen only while the Host is running, and only when a model and the needed browser grants are available.
 - One managed task exists per Host. Switching to review deletes it; a task you created yourself is left alone.
 - A full-send mode does not create browser grants or model credentials.

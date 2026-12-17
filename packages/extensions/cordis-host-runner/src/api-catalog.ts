@@ -7429,7 +7429,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionIntent',
-    declaration: 'export interface ActionIntent {\n    readonly id: ActionId;\n    readonly idempotencyKey: string;\n    readonly kind: ActionKind;\n    readonly state: ActionState;\n    readonly target: ActionTarget;\n    readonly budgetId: string;\n    readonly budgetIds?: readonly string[] | undefined;\n    readonly payloadSha256: string;\n    readonly attachmentSha256s: readonly string[];\n    readonly taskId?: string | undefined;\n    readonly grantRevision?: number | undefined;\n    readonly attemptCount: number;\n    readonly fencingToken: number;\n    readonly leaseOwner?: string | undefined;\n    readonly leaseExpiresAt?: number | undefined;\n    readonly providerId?: string | undefined;\n    readonly receipt?: string | undefined;\n    readonly error?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly revision: number;\n}',
+    declaration: 'export interface ActionIntent {\n    readonly id: ActionId;\n    readonly idempotencyKey: string;\n    readonly kind: ActionKind;\n    readonly state: ActionState;\n    readonly target: ActionTarget;\n    readonly budgetId: string;\n    readonly budgetIds?: readonly string[] | undefined;\n    readonly payloadSha256: string;\n    readonly attachmentSha256s: readonly string[];\n    readonly taskId?: string | undefined;\n    readonly grantRevision?: number | undefined;\n    readonly attemptCount: number;\n    readonly fencingToken: number;\n    readonly leaseOwner?: string | undefined;\n    readonly leaseExpiresAt?: number | undefined;\n    readonly providerId?: string | undefined;\n    readonly receipt?: string | undefined;\n    readonly error?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly revision: number;\n    readonly estimatedCostMicros?: number | undefined;\n}',
   },
   {
     name: 'ActionKind',
@@ -7577,7 +7577,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApplyAutomationSettings',
-    declaration: 'export interface ApplyAutomationSettings {\n    mode: ApplyAutomationMode;\n    accountCreation: boolean;\n    captcha: boolean;\n    cadenceDays: number;\n    perRun: number;\n    weeklyCap: number;\n    captchaBudget: number;\n}',
+    declaration: 'export interface ApplyAutomationSettings {\n    mode: ApplyAutomationMode;\n    accountCreation: boolean;\n    captcha: boolean;\n    cadenceDays: number;\n    perRun: number;\n    weeklyCap: number;\n    captchaBudget: number;\n    captchaSolver: CaptchaSolverChoice;\n    captchaSpendCapUSD: number;\n    captchaAttemptPriceUSD: number;\n    captchaPriceSource: string;\n    captchaPriceVersion: string;\n}',
   },
   {
     name: 'ApprovalOutcome',
@@ -7814,6 +7814,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ButtonProps',
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
+  },
+  {
+    name: 'CaptchaSolverChoice',
+    declaration: 'export type CaptchaSolverChoice = \'none\' | \'twocaptcha\' | \'local\';',
   },
   {
     name: 'ChangeRequestActivity',

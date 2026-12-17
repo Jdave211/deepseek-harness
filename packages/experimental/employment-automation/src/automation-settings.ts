@@ -3,6 +3,9 @@
 /** How much of an application Apply may complete without asking. */
 export type ApplyAutomationMode = 'review' | 'full-send'
 
+/** Configured CAPTCHA solver provider choice. */
+export type CaptchaSolverChoice = 'none' | 'twocaptcha' | 'local'
+
 /** Standing Apply automation policy configured once in Settings. */
 export interface ApplyAutomationSettings {
   /** Autonomy level for the automation runner. */
@@ -19,6 +22,16 @@ export interface ApplyAutomationSettings {
   weeklyCap: number
   /** CAPTCHA attempts allowed in one UTC Monday-to-Sunday week. */
   captchaBudget: number
+  /** Selected CAPTCHA solver provider; `none` disables automatic solving. */
+  captchaSolver: CaptchaSolverChoice
+  /** Weekly CAPTCHA spend cap in USD; 0 disables paid solving. */
+  captchaSpendCapUSD: number
+  /** Per-attempt solver price in USD. */
+  captchaAttemptPriceUSD: number
+  /** Source of the per-attempt solver price. */
+  captchaPriceSource: string
+  /** Version of the per-attempt solver price. */
+  captchaPriceVersion: string
 }
 
 /** Values shown before the Host config form has loaded. */
@@ -30,4 +43,9 @@ export const DEFAULT_APPLY_AUTOMATION: ApplyAutomationSettings = {
   perRun: 2,
   weeklyCap: 6,
   captchaBudget: 0,
+  captchaSolver: 'none',
+  captchaSpendCapUSD: 0,
+  captchaAttemptPriceUSD: 0,
+  captchaPriceSource: '',
+  captchaPriceVersion: '',
 }

@@ -86,6 +86,8 @@ it('admits every Apply tool the scheduled runner names', () => {
   const manifest = CAPABILITY_MANIFESTS.apply
   const prompt = scheduledRunPrompt({
     mode: 'full-send', cadenceDays: 1, perRun: 5, weeklyCap: 20, accountCreation: true, captcha: true, captchaBudget: 10,
+    captchaSolver: 'twocaptcha', captchaSpendCapUSD: 5, captchaAttemptPriceUSD: 0.01,
+    captchaPriceSource: 'provider-list', captchaPriceVersion: '2026-12-17',
   })
   const named = new Set(prompt.match(/\b(?:apply|resume|memory)_[a-z_]+\b|\bask_user_question\b/gu) ?? [])
   expect(named.size).toBeGreaterThan(0)

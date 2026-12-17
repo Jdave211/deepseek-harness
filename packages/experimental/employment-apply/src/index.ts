@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ApplyDraft, ApplyFit, ApplyFitStaleness } from './domain.ts'
 import type { ApplyBrokerContext, ApplyBrowserInterruption, ApplySubmission } from './types.ts'
-import { captchaBudget, submissionBudgets } from './budgets.ts'
+import { attemptCapReached, captchaSpendBudget, submissionBudgets } from './budgets.ts'
 import { ApplyBrokerError, ApplyNativeClient } from './native-client.ts'
 import { correlateVerificationMessage } from './verification.ts'
 import type {} from './store/index.ts'
@@ -56,8 +56,8 @@ const operation = z.object({
     ctx.addIssue({ code: 'custom', message: 'upload requires postingId, roleId, jdSha256, parsedSelector and factRevisions' })
   }
   if (value.op === 'captcha' && (value.lease === undefined || value.operationId === undefined
-    || value.kind === undefined || value.siteKey === undefined || value.keyRef === undefined)) {
-    ctx.addIssue({ code: 'custom', message: 'captcha requires lease, operationId, kind, siteKey and keyRef' })
+    || value.kind === undefined || value.siteKey === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'captcha requires lease, operationId, kind and siteKey' })
   }
 })
 
@@ -452,7 +452,7 @@ export function apply(ctx: Context): void {
   }
   ctx.tools.register(defineTool({
     name: 'apply_browser', environment: 'independent', timeoutMs: 150_000,
-    description: 'Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA within the weekly attempt budget, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.',
+    description: 'Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA within the weekly attempt and spend budgets when a solver and price basis are configured, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -471,7 +471,7 @@ export function apply(ctx: Context): void {
             factId: { type: 'string' }, version: { type: 'number' },
           } }, description: 'upload: candidate fact versions in the resume manifest; a correction refuses the upload.' },
           kind: { type: 'string', enum: ['recaptcha-v2', 'turnstile'] }, siteKey: { type: 'string', description: 'captcha: public challenge site key.' },
-          keyRef: { type: 'string', description: 'captcha: saved 2Captcha key reference, entered with origin https://api.2captcha.com.' },
+          keyRef: { type: 'string', description: 'captcha: saved 2Captcha key reference, entered with origin https://api.2captcha.com; omit for the optional local solver.' },
         } },
     },
     output: { schema: { type: 'object', additionalProperties: true },
@@ -502,8 +502,8 @@ export function apply(ctx: Context): void {
       }
       if (request.op === 'captcha') {
         const actions = ctx.employmentActions.core
-        const budget = captchaBudget(ctx.get('applyPolicy')?.current(), Date.now())
-        await actions.ensureBudget(budget.id, null, budget.attemptLimit)
+        const budget = captchaSpendBudget(ctx.get('applyPolicy')?.current(), Date.now())
+        await actions.ensureBudget(budget.id, null, budget.attemptLimit, budget.spend)
         const lease = z.string().min(1).parse(request.lease)
         const operationId = z.string().min(1).parse(request.operationId)
         const actionId = brandString<ActionId>(
@@ -515,17 +515,22 @@ export function apply(ctx: Context): void {
           kind: 'captcha_attempt',
           target: {},
           budgetId: budget.id,
+          estimatedCostMicros: budget.estimatedCostMicros,
           payloadSha256: createHash('sha256').update(JSON.stringify(request)).digest('hex'),
         })
         if (reserved.kind === 'cap-reached') {
-          const sessionId = exec.agent?.session.id
+          const attemptReached = attemptCapReached(reserved.budget.attemptLimit, reserved.budget.attempted)
+          const dedupeKind = attemptReached ? 'captcha-budget-exhausted' : 'captcha-spend-exhausted'
           await emitNotification(ctx, {
             kind: 'captcha_budget_exhausted',
             severity: 'warning',
-            dedupeKey: `apply:captcha-budget-exhausted:${reserved.budget.id}`,
-            deepLink: { ...sessionId === undefined ? {} : { sessionId } },
+            dedupeKey: `apply:${dedupeKind}:${reserved.budget.id}`,
+            deepLink: { sessionId: sessionIdOf(exec) },
           })
-          throw new Error(`CAPTCHA budget is exhausted (${reserved.budget.id}); no provider attempt was made`)
+          if (attemptReached) {
+            throw new Error(`CAPTCHA budget is exhausted (${reserved.budget.id}); no provider attempt was made`)
+          }
+          throw new Error(`CAPTCHA spend cap would be exceeded (${reserved.budget.id}); no provider attempt was made`)
         }
         if (reserved.kind === 'conflict') throw new Error('CAPTCHA action conflicts with an existing reservation')
         const intent = reserved.intent
@@ -537,11 +542,12 @@ export function apply(ctx: Context): void {
         }
         const claim = await actions.claim({ actionId: intent.id, owner: 'apply-captcha', leaseMs: 60_000 })
         try {
-          const value = await requestNative({ ...request, actionId: intent.id }, exec.signal, context)
+          const value = await requestNative({ ...request, solver: budget.solver, actionId: intent.id }, exec.signal, context)
           const result = z.object({ journalId: z.string().min(1) }).loose().parse(value)
           await actions.settle({
             actionId: intent.id, owner: claim.intent.leaseOwner ?? 'apply-captcha',
             fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: result.journalId,
+            actualCostMicros: budget.estimatedCostMicros,
           })
           return { result: value }
         } catch (error) {

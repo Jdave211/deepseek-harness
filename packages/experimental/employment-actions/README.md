@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-The Host owns one durable record for every application submission, outbound message, CAPTCHA attempt or account creation it will perform. Reservation, budget counters, the local outbox and idempotency key commit together atomically. Budgets may cap confirmed-plus-reserved and attempted actions, or be uncapped; one action reserves several budgets together. Task checkpoints and a restart controller reconcile unknown or expired actions with the native dispatcher's journal before retry. Durable one-shot Schedule wakeups track recovery across restarts. Dispatch leases carry fencing tokens, and an unknown outcome keeps its reservation until reconciliation.
+The Host keeps one durable record for every submission, outbound message, CAPTCHA attempt or account creation. Reservation, budgets, outbox and idempotency key commit atomically. Budgets cap confirmed-plus-reserved or attempted actions, or stay uncapped; spend budgets record a micro-USD limit, per-attempt price and source/version, reserving estimates before provider spend and settling or releasing cost. Checkpoints and restart recovery reconcile unknown or expired actions with the native dispatcher's journal. Schedule wakeups track recovery; dispatch leases carry fencing tokens, and unknown outcomes keep reservations.
 
 <a id="table-of-contents"></a>
 ## Table of Contents

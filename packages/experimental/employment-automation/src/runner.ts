@@ -52,13 +52,23 @@ export const automationDomain = defineDomain({
 export function scheduledRunPrompt(settings: ApplyAutomationSettings): string {
   // Full send implies every power; the settings page shows them fixed on for it.
   const fullSend = settings.mode === 'full-send'
+  const captchaEnabled = fullSend || settings.captcha
+  const pricingBasisConfigured = settings.captchaSpendCapUSD > 0
+    && settings.captchaPriceSource.trim() !== '' && settings.captchaPriceVersion.trim() !== ''
+    && (settings.captchaSolver === 'local' || settings.captchaAttemptPriceUSD > 0)
+  let captchaInstruction = 'Do not solve CAPTCHAs.'
+  if (captchaEnabled && settings.captchaSolver === 'none') {
+    captchaInstruction = 'CAPTCHA solving is disabled because no solver is selected; complete challenges manually or pause for the user.'
+  } else if (captchaEnabled && !pricingBasisConfigured) {
+    captchaInstruction = 'CAPTCHA solving is disabled until a positive weekly spend cap, per-attempt price and price source/version are configured; complete challenges manually or pause for the user.'
+  } else if (captchaEnabled) {
+    captchaInstruction = `You may solve a supported CAPTCHA using the configured ${settings.captchaSolver} solver, within ${String(settings.captchaBudget)} attempts and $${String(settings.captchaSpendCapUSD)} estimated spend this week (price $${String(settings.captchaAttemptPriceUSD)} per attempt, ${settings.captchaPriceSource} ${settings.captchaPriceVersion}).`
+  }
   const powers = [
     fullSend || settings.accountCreation
       ? 'You may create an account on a site that already has a standing Apply grant.'
       : 'Do not create accounts.',
-    fullSend || settings.captcha
-      ? `You may solve a supported CAPTCHA using the saved solver key, within ${String(settings.captchaBudget)} attempts this week.`
-      : 'Do not solve CAPTCHAs.',
+    captchaInstruction,
   ].join(' ')
   return [
     `Run one scheduled Apply pass now: find at most ${String(settings.perRun)} roles that match my profile, save each one with apply_jobs, and apply only to roles without an application record, staying within ${String(settings.weeklyCap)} submitted applications this week. The action ledger enforces the weekly and per-run caps and refuses another submission before any page action.`,

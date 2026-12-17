@@ -14,7 +14,7 @@ import { attemptKey, actionsDomain } from './domain.ts'
 import type {
   ActionAttempt, ActionBudget, ActionCheckpoint, ActionClaim, ActionId, ActionIntent, ActionOutbox, ActionWakeup, CheckpointInput,
   ClaimActionInput, JournalResolution, JournalState,
-  ReconcileActionInput, ReserveActionInput, ReserveActionResult, SettleActionInput,
+  ReconcileActionInput, ReserveActionInput, ReserveActionResult, SettleActionInput, SpendBudgetSpec,
 } from './types.ts'
 
 /** Core construction options. */
@@ -32,6 +32,7 @@ function validateReserve(input: ReserveActionInput): void {
   for (const hash of input.attachmentSha256s ?? []) {
     if (!HASH.test(hash)) throw new Error('attachment hashes must be lowercase SHA-256 values')
   }
+  validateMicros(input.estimatedCostMicros, 'estimatedCostMicros', false)
   const target = input.target
   switch (input.kind) {
     case 'apply_submission':
@@ -69,6 +70,31 @@ function budgetAttempted(budget: ActionBudget): number {
   return budget.attempted ?? 0
 }
 
+/** Spend limit including version 1/2 budgets written before the field existed. */
+function budgetSpendLimit(budget: ActionBudget): number | null {
+  return budget.spendLimitMicros ?? null
+}
+
+/** Reserved spend including older budgets without monetary fields. */
+function budgetReservedMicros(budget: ActionBudget): number {
+  return budget.reservedMicros ?? 0
+}
+
+/** Confirmed spend including older budgets without monetary fields. */
+function budgetConfirmedMicros(budget: ActionBudget): number {
+  return budget.confirmedMicros ?? 0
+}
+
+/** Validate a non-negative integer micro-USD amount. */
+function validateMicros(value: number | undefined, name: string, required: boolean): number | undefined {
+  if (value === undefined) {
+    if (required) throw new Error(`${name} is required`)
+    return undefined
+  }
+  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`)
+  return value
+}
+
 /** Durable actions over one open domain. */
 export class ActionCore {
   private readonly now: () => number
@@ -103,13 +129,26 @@ export class ActionCore {
    * @param id - budget identity.
    * @param limit - maximum confirmed plus reserved actions; `null` means uncapped.
    * @param attemptLimit - maximum attempted actions including failed attempts; `null` means uncapped.
+   * @param spend - optional spend limit and recorded price basis in micro-USD.
    * @returns the durable budget.
    */
-  async ensureBudget(id: string, limit: number | null, attemptLimit: number | null = null): Promise<ActionBudget> {
+  async ensureBudget(
+    id: string,
+    limit: number | null,
+    attemptLimit: number | null = null,
+    spend?: SpendBudgetSpec,
+  ): Promise<ActionBudget> {
     if (id.trim().length === 0) throw new Error('a budget needs a non-empty id')
     if (limit !== null && (!Number.isInteger(limit) || limit < 0)) throw new Error('a budget limit must be a non-negative integer or null')
     if (attemptLimit !== null && (!Number.isInteger(attemptLimit) || attemptLimit < 0)) {
       throw new Error('a budget attempt limit must be a non-negative integer or null')
+    }
+    if (spend !== undefined) {
+      validateMicros(spend.limitMicros, 'budget spend limit', true)
+      validateMicros(spend.unitPriceMicros, 'budget unit price', true)
+      if (spend.priceSource.trim() === '' || spend.priceVersion.trim() === '') {
+        throw new Error('a spend budget requires price source and version')
+      }
     }
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const existing = this.getBudget(id)
@@ -117,6 +156,14 @@ export class ActionCore {
         const now = this.now()
         const budget: ActionBudget = {
           id, limit, attemptLimit, attempted: 0, reserved: 0, confirmed: 0, revision: 1, updatedAt: now,
+          ...spend === undefined ? {} : {
+            spendLimitMicros: spend.limitMicros,
+            reservedMicros: 0,
+            confirmedMicros: 0,
+            unitPriceMicros: spend.unitPriceMicros,
+            priceSource: spend.priceSource,
+            priceVersion: spend.priceVersion,
+          },
         }
         const applied = await this.domain.applyMutation({
           conditions: [{ table: 'budgets', key: id, value: null }],
@@ -125,9 +172,24 @@ export class ActionCore {
         if (applied) return budget
         continue
       }
-      if (existing.limit === limit && existing.attemptLimit === attemptLimit && existing.attempted !== undefined) return existing
+      const spendChanged = spend !== undefined && (
+        budgetSpendLimit(existing) !== spend.limitMicros
+        || existing.unitPriceMicros !== spend.unitPriceMicros
+        || existing.priceSource !== spend.priceSource
+        || existing.priceVersion !== spend.priceVersion
+      )
+      if (existing.limit === limit && existing.attemptLimit === attemptLimit
+        && existing.attempted !== undefined && !spendChanged) return existing
       const updated: ActionBudget = {
         ...existing, limit, attemptLimit, attempted: budgetAttempted(existing),
+        ...spend === undefined ? {} : {
+          spendLimitMicros: spend.limitMicros,
+          reservedMicros: budgetReservedMicros(existing),
+          confirmedMicros: budgetConfirmedMicros(existing),
+          unitPriceMicros: spend.unitPriceMicros,
+          priceSource: spend.priceSource,
+          priceVersion: spend.priceVersion,
+        },
         revision: existing.revision + 1, updatedAt: this.now(),
       }
       const applied = await this.domain.applyMutation({
@@ -150,6 +212,8 @@ export class ActionCore {
    */
   async reserve(input: ReserveActionInput): Promise<ReserveActionResult> {
     validateReserve(input)
+    const estimatedCost = input.estimatedCostMicros
+    const reservedDelta = estimatedCost ?? 0
     const actionId = input.actionId ?? brandString<ActionId>(randomUUID())
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const idempotent = this.domain.table('idempotency').get(input.idempotencyKey)
@@ -167,6 +231,13 @@ export class ActionCore {
         const attemptLimit = budgetAttemptLimit(budget)
         if (attemptLimit !== null && budgetAttempted(budget) >= attemptLimit) return { kind: 'cap-reached', budget }
         if (budget.limit !== null && budget.reserved + budget.confirmed >= budget.limit) return { kind: 'cap-reached', budget }
+        const spendLimit = budgetSpendLimit(budget)
+        if (spendLimit !== null) {
+          if (estimatedCost === undefined) throw new Error('estimatedCostMicros is required')
+          if (budgetConfirmedMicros(budget) + budgetReservedMicros(budget) + estimatedCost > spendLimit) {
+            return { kind: 'cap-reached', budget }
+          }
+        }
         budgets.push(budget)
       }
       const primary = budgets[0]
@@ -184,6 +255,7 @@ export class ActionCore {
         attachmentSha256s: [...input.attachmentSha256s ?? []],
         ...input.taskId === undefined ? {} : { taskId: input.taskId },
         ...input.grantRevision === undefined ? {} : { grantRevision: input.grantRevision },
+        ...input.estimatedCostMicros === undefined ? {} : { estimatedCostMicros: input.estimatedCostMicros },
         attemptCount: 0,
         fencingToken: 0,
         createdAt: now,
@@ -214,6 +286,9 @@ export class ActionCore {
               attemptLimit: budgetAttemptLimit(budget),
               attempted: budgetAttempted(budget) + 1,
               reserved: budget.reserved + 1,
+              ...budgetSpendLimit(budget) === null ? {} : {
+                reservedMicros: budgetReservedMicros(budget) + reservedDelta,
+              },
               revision: budget.revision + 1,
               updatedAt: now,
             },
@@ -293,6 +368,7 @@ export class ActionCore {
     if (input.outcome === 'confirmed' && input.providerId === undefined && input.receipt === undefined) {
       throw new Error('a confirmed action needs a provider identity or receipt')
     }
+    validateMicros(input.actualCostMicros, 'actualCostMicros', false)
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const intent = this.requireIntent(input.actionId)
       if (intent.state !== 'dispatched') throw new Error(`action ${intent.id} is ${intent.state}, not dispatched`)
@@ -348,6 +424,8 @@ export class ActionCore {
         if (budget.reserved <= 0) throw new Error(`budget ${budget.id} has no reservation to settle`)
         budgets.push(budget)
       }
+      const estimatedCost = intent.estimatedCostMicros ?? 0
+      const confirmedCost = input.outcome === 'confirmed' ? (input.actualCostMicros ?? estimatedCost) : 0
       const nextBudgets = budgets.map(budget => ({
         table: 'budgets' as const,
         key: budget.id,
@@ -357,6 +435,10 @@ export class ActionCore {
           attempted: budgetAttempted(budget),
           reserved: budget.reserved - 1,
           confirmed: input.outcome === 'confirmed' ? budget.confirmed + 1 : budget.confirmed,
+          ...budgetSpendLimit(budget) === null ? {} : {
+            reservedMicros: Math.max(0, budgetReservedMicros(budget) - estimatedCost),
+            confirmedMicros: budgetConfirmedMicros(budget) + confirmedCost,
+          },
           revision: budget.revision + 1,
           updatedAt: now,
         },
@@ -391,6 +473,7 @@ export class ActionCore {
     if (input.outcome === 'confirmed' && input.providerId === undefined && input.receipt === undefined) {
       throw new Error('a confirmed action needs a provider identity or receipt')
     }
+    validateMicros(input.actualCostMicros, 'actualCostMicros', false)
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const intent = this.requireIntent(input.actionId)
       const releasedFailed = intent.state === 'failed'
@@ -420,6 +503,9 @@ export class ActionCore {
         if (!releasedFailed && budget.reserved <= 0) throw new Error(`budget ${budget.id} has no reservation to reconcile`)
         budgets.push(budget)
       }
+      const estimatedCost = intent.estimatedCostMicros ?? 0
+      const confirmedCost = input.outcome === 'confirmed' ? (input.actualCostMicros ?? estimatedCost) : 0
+      const releaseReserved = releasedFailed ? 0 : estimatedCost
       const nextBudgets = budgets.map(budget => ({
         table: 'budgets' as const,
         key: budget.id,
@@ -429,6 +515,10 @@ export class ActionCore {
           attempted: budgetAttempted(budget),
           reserved: releasedFailed ? budget.reserved : budget.reserved - 1,
           confirmed: input.outcome === 'confirmed' ? budget.confirmed + 1 : budget.confirmed,
+          ...budgetSpendLimit(budget) === null ? {} : {
+            reservedMicros: Math.max(0, budgetReservedMicros(budget) - releaseReserved),
+            confirmedMicros: budgetConfirmedMicros(budget) + confirmedCost,
+          },
           revision: budget.revision + 1,
           updatedAt: now,
         },

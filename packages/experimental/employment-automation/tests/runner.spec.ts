@@ -5,7 +5,7 @@ import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import EmploymentNotifications from '@deepseek-ai/dsh-employment-notifications'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { DEFAULT_APPLY_AUTOMATION, type ApplyAutomationSettings } from '../src/automation-settings.ts'
-import { automationDomain, observeScheduledRunOutcome, reconcileScheduledRun, SCHEDULED_RUN_TITLE } from '../src/runner.ts'
+import { automationDomain, observeScheduledRunOutcome, reconcileScheduledRun, scheduledRunPrompt, SCHEDULED_RUN_TITLE } from '../src/runner.ts'
 
 interface FakeTask {
   id: string
@@ -99,6 +99,8 @@ async function bench(settings: ApplyAutomationSettings = DEFAULT_APPLY_AUTOMATIO
 
 const fullSend: ApplyAutomationSettings = {
   ...DEFAULT_APPLY_AUTOMATION, mode: 'full-send', perRun: 3, weeklyCap: 9, cadenceDays: 3,
+  captchaSolver: 'twocaptcha', captchaBudget: 3, captchaSpendCapUSD: 5, captchaAttemptPriceUSD: 0.01,
+  captchaPriceSource: 'provider-list', captchaPriceVersion: '2026-12-17',
 }
 
 describe('scheduled full-send runs', () => {
@@ -120,7 +122,8 @@ describe('scheduled full-send runs', () => {
     expect(request.prompt).toContain('at most 3 roles')
     expect(request.prompt).toContain('9 submitted applications')
     expect(request.prompt).toContain('You may create an account on a site that already has a standing Apply grant.')
-    expect(request.prompt).toContain('You may solve a supported CAPTCHA')
+    expect(request.prompt).toContain('You may solve a supported CAPTCHA using the configured twocaptcha solver, within 3 attempts and $5 estimated spend')
+    expect(request.prompt).toContain('price $0.01 per attempt, provider-list 2026-12-17')
     expect(request.prompt).toContain('apply_jobs')
     expect(request.prompt).toContain('apply_submit')
     expect(request.prompt).toContain('reconcile')
@@ -246,4 +249,15 @@ describe('scheduled run outcome notifications', () => {
     await observeScheduledRunOutcome(pending.context, pending.domain)
     expect(await pending.notifications.list()).toHaveLength(1)
   })
+})
+
+it('explains disabled CAPTCHA solving when the solver or price basis is missing', () => {
+  const enabled = { ...fullSend, captchaSolver: 'none' as const }
+  expect(scheduledRunPrompt(enabled)).toContain('no solver is selected')
+  const unpriced = { ...fullSend, captchaSolver: 'twocaptcha' as const, captchaSpendCapUSD: 0 }
+  expect(scheduledRunPrompt(unpriced)).toContain('positive weekly spend cap')
+  const priced = { ...fullSend, captchaSolver: 'local' as const, captchaAttemptPriceUSD: 0 }
+  expect(scheduledRunPrompt(priced)).toContain('configured local solver')
+  const off = { ...fullSend, mode: 'review' as const, captcha: false }
+  expect(scheduledRunPrompt(off)).toContain('Do not solve CAPTCHAs')
 })

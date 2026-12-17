@@ -4,7 +4,7 @@ import { useId, useState, type ChangeEvent } from 'react'
 import { Input, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ApplyAutomationSettings } from '../automation-settings.ts'
+import type { ApplyAutomationSettings, CaptchaSolverChoice } from '../automation-settings.ts'
 import { DEFAULT_APPLY_AUTOMATION } from '../automation-settings.ts'
 import type { AutomationLocaleKey } from './locales.ts'
 import css from './AutomationSection.module.css'
@@ -58,6 +58,8 @@ interface AutomationViewProps {
 export function AutomationSectionView({ settings, save, t, embedded = false }: AutomationViewProps) {
   const id = useId()
   const [status, setStatus] = useState<'idle' | 'saved' | 'failed'>('idle')
+  const [priceSource, setPriceSource] = useState(settings.captchaPriceSource)
+  const [priceVersion, setPriceVersion] = useState(settings.captchaPriceVersion)
   const fullSend = settings.mode === 'full-send'
 
   type Entry = readonly [keyof ApplyAutomationSettings, ApplyAutomationSettings[keyof ApplyAutomationSettings]]
@@ -83,6 +85,18 @@ export function AutomationSectionView({ settings, save, t, embedded = false }: A
       if (!Number.isInteger(value) || value < min || value > max) return
       commit([[field, value]])
     }
+
+  const changeDecimal = (field: 'captchaSpendCapUSD' | 'captchaAttemptPriceUSD', max: number) =>
+    (event: ChangeEvent<HTMLInputElement>): void => {
+      const value = Number(event.target.value)
+      if (!Number.isFinite(value) || value < 0 || value > max) return
+      commit([[field, value]])
+    }
+
+  const changeSolver = (event: ChangeEvent<HTMLSelectElement>): void => {
+    const value = event.target.value as CaptchaSolverChoice
+    commit([['captchaSolver', value]])
+  }
 
   return <section className={`${css.section}${embedded ? ` ${css.embedded}` : ''}`} aria-labelledby={`${id}-title`}>
     {embedded ? null : <header className={css.header}>
@@ -128,6 +142,19 @@ export function AutomationSectionView({ settings, save, t, embedded = false }: A
               onChange={(checked) => { commit([['captcha', checked]]) }} />
           </div>
         </div>
+        <div className={css.row}>
+          <label className={css.rowText} htmlFor={`${id}-solver`}>
+            <span className={css.rowTitle}>{t('automationCaptchaSolver')}</span>
+          </label>
+          <div className={css.rowControl}>
+            <select id={`${id}-solver`} className={css.select} value={settings.captchaSolver}
+              aria-label={t('automationCaptchaSolver')} onChange={changeSolver}>
+              <option value="none">{t('automationCaptchaSolverNone')}</option>
+              <option value="twocaptcha">{t('automationCaptchaSolver2Captcha')}</option>
+              <option value="local">{t('automationCaptchaSolverLocal')}</option>
+            </select>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -148,6 +175,52 @@ export function AutomationSectionView({ settings, save, t, embedded = false }: A
             </div>
           </div>
         ))}
+        <div className={css.row}>
+          <label className={css.rowText} htmlFor={`${id}-spend-cap`}>
+            <span className={css.rowTitle}>{t('automationCaptchaSpendCap')}</span>
+            <span className={css.rowDescription}>{t('automationCaptchaSpendCapHint')}</span>
+          </label>
+          <div className={css.rowControl}>
+            <Input id={`${id}-spend-cap`} className={css.number ?? ''} type="number" inputMode="decimal"
+              min={0} max={10_000} step={0.01} value={String(settings.captchaSpendCapUSD)}
+              aria-label={t('automationCaptchaSpendCap')}
+              onChange={changeDecimal('captchaSpendCapUSD', 10_000)} />
+          </div>
+        </div>
+        <div className={css.row}>
+          <label className={css.rowText} htmlFor={`${id}-attempt-price`}>
+            <span className={css.rowTitle}>{t('automationCaptchaAttemptPrice')}</span>
+            <span className={css.rowDescription}>{t('automationCaptchaAttemptPriceHint')}</span>
+          </label>
+          <div className={css.rowControl}>
+            <Input id={`${id}-attempt-price`} className={css.number ?? ''} type="number" inputMode="decimal"
+              min={0} max={1_000} step={0.0001} value={String(settings.captchaAttemptPriceUSD)}
+              aria-label={t('automationCaptchaAttemptPrice')}
+              onChange={changeDecimal('captchaAttemptPriceUSD', 1_000)} />
+          </div>
+        </div>
+        <div className={css.row}>
+          <label className={css.rowText} htmlFor={`${id}-price-source`}>
+            <span className={css.rowTitle}>{t('automationCaptchaPriceSource')}</span>
+          </label>
+          <div className={css.rowControl}>
+            <Input id={`${id}-price-source`} className={css.text ?? ''} value={priceSource}
+              aria-label={t('automationCaptchaPriceSource')}
+              onChange={(event) => { setPriceSource(event.target.value) }}
+              onBlur={() => { commit([['captchaPriceSource', priceSource.trim()]]) }} />
+          </div>
+        </div>
+        <div className={css.row}>
+          <label className={css.rowText} htmlFor={`${id}-price-version`}>
+            <span className={css.rowTitle}>{t('automationCaptchaPriceVersion')}</span>
+          </label>
+          <div className={css.rowControl}>
+            <Input id={`${id}-price-version`} className={css.text ?? ''} value={priceVersion}
+              aria-label={t('automationCaptchaPriceVersion')}
+              onChange={(event) => { setPriceVersion(event.target.value) }}
+              onBlur={() => { commit([['captchaPriceVersion', priceVersion.trim()]]) }} />
+          </div>
+        </div>
       </div>
     </section>
 

@@ -379,6 +379,174 @@ describe('budget counters and multi-budget reservations', () => {
   })
 })
 
+
+describe('monetary spend budgets', () => {
+  it('validates spend budget configuration and tracks price basis', async () => {
+    const { core } = await open()
+    await expect(core.ensureBudget(' ', null)).rejects.toThrow('non-empty id')
+    await expect(core.ensureBudget('weekly', 1.5)).rejects.toThrow('budget limit')
+    await expect(core.ensureBudget('weekly', null, 1.5)).rejects.toThrow('attempt limit')
+    await expect(core.ensureBudget('weekly', null, null, {
+      limitMicros: -1, unitPriceMicros: 1, priceSource: 'list', priceVersion: 'v1',
+    })).rejects.toThrow('budget spend limit')
+    await expect(core.ensureBudget('weekly', null, null, {
+      limitMicros: 10, unitPriceMicros: 1.5, priceSource: 'list', priceVersion: 'v1',
+    })).rejects.toThrow('budget unit price')
+    await expect(core.ensureBudget('weekly', null, null, {
+      limitMicros: 10, unitPriceMicros: 1, priceSource: ' ', priceVersion: 'v1',
+    })).rejects.toThrow('price source and version')
+
+    const spend = { limitMicros: 100, unitPriceMicros: 25, priceSource: 'provider-list', priceVersion: '2026-12-17' }
+    const created = await core.ensureBudget('captcha', null, 2, spend)
+    expect(created).toMatchObject({
+      spendLimitMicros: 100, reservedMicros: 0, confirmedMicros: 0,
+      unitPriceMicros: 25, priceSource: 'provider-list', priceVersion: '2026-12-17',
+    })
+    expect(await core.ensureBudget('captcha', null, 2, spend)).toEqual(created)
+    const repriced = await core.ensureBudget('captcha', null, 2, { ...spend, unitPriceMicros: 50 })
+    expect(repriced).toMatchObject({ unitPriceMicros: 50, reservedMicros: 0, confirmedMicros: 0 })
+    const retried = await core.ensureBudget('captcha', null, 2, { ...spend, unitPriceMicros: 50 })
+    expect(retried).toEqual(repriced)
+    // Config updates without a spend spec preserve the monetary basis.
+    const limitOnly = await core.ensureBudget('captcha', null, 3)
+    expect(limitOnly).toMatchObject({ attemptLimit: 3, spendLimitMicros: 100, unitPriceMicros: 50 })
+  })
+
+  it('requires an estimate when a spend budget is configured and refuses before provider spend', async () => {
+    const { core } = await open()
+    await core.ensureBudget('captcha', null, 5, {
+      limitMicros: 100, unitPriceMicros: 25, priceSource: 'provider-list', priceVersion: 'v1',
+    })
+    const base = { ...input('spend-missing'), kind: 'captcha_attempt' as const, target: {}, budgetId: 'captcha' }
+    await expect(core.reserve(base)).rejects.toThrow('estimatedCostMicros is required')
+    await expect(core.reserve({ ...base, idempotencyKey: 'spend-bad', estimatedCostMicros: -1 }))
+      .rejects.toThrow('estimatedCostMicros must be a non-negative integer')
+    for (const key of ['spend-one', 'spend-two', 'spend-three', 'spend-four']) {
+      const result = await core.reserve({
+        ...base, idempotencyKey: key, estimatedCostMicros: 25,
+      })
+      expect(result.kind).toBe('reserved')
+    }
+    const exhausted = await core.reserve({ ...base, idempotencyKey: 'spend-five', estimatedCostMicros: 25 })
+    expect(exhausted.kind).toBe('cap-reached')
+    expect(exhausted.kind === 'cap-reached' ? exhausted.budget.id : undefined).toBe('captcha')
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 100, confirmedMicros: 0, reserved: 4, attempted: 4 })
+  })
+
+  it('settles confirmed spend from the actual cost, releases failed estimates and reconciles unknown spend', async () => {
+    const { core } = await open()
+    await core.ensureBudget('captcha', null, 10, {
+      limitMicros: 500, unitPriceMicros: 25, priceSource: 'provider-list', priceVersion: 'v1',
+    })
+    const base = { ...input('x'), kind: 'captcha_attempt' as const, target: {}, budgetId: 'captcha', estimatedCostMicros: 25 }
+    const reserveOne = async (key: string) => {
+      const result = await core.reserve({ ...base, idempotencyKey: key })
+      if (result.kind !== 'reserved') throw new Error('reservation failed')
+      const claim = await core.claim({ actionId: result.intent.id, owner: 'worker', leaseMs: 1000 })
+      return { id: result.intent.id, token: claim.attempt.fencingToken, estimated: result.intent.estimatedCostMicros }
+    }
+
+    const confirmed = await reserveOne('confirmed')
+    expect(confirmed.estimated).toBe(25)
+    await expect(core.settle({
+      actionId: confirmed.id, owner: 'worker', fencingToken: confirmed.token,
+      outcome: 'confirmed', providerId: 'receipt-1', actualCostMicros: -1,
+    })).rejects.toThrow('actualCostMicros must be a non-negative integer')
+    await core.settle({
+      actionId: confirmed.id, owner: 'worker', fencingToken: confirmed.token,
+      outcome: 'confirmed', providerId: 'receipt-1', actualCostMicros: 60,
+    })
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 0, confirmedMicros: 60, reserved: 0, confirmed: 1 })
+
+    // Confirmation without an explicit cost uses the estimate.
+    const defaulted = await reserveOne('defaulted')
+    await core.settle({
+      actionId: defaulted.id, owner: 'worker', fencingToken: defaulted.token,
+      outcome: 'confirmed', receipt: 'receipt-2',
+    })
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 0, confirmedMicros: 85 })
+
+    // Failed actions release their reserved spend.
+    const failed = await reserveOne('failed')
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 25, confirmedMicros: 85 })
+    await core.settle({ actionId: failed.id, owner: 'worker', fencingToken: failed.token, outcome: 'failed', error: 'declined' })
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 0, confirmedMicros: 85 })
+
+    // Unknown keeps the estimate reserved; reconciliation moves it to confirmed or releases it.
+    const unknown = await reserveOne('unknown')
+    await core.settle({
+      actionId: unknown.id, owner: 'worker', fencingToken: unknown.token, outcome: 'unknown', error: 'timeout',
+    })
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 25, confirmedMicros: 85 })
+    await expect(core.reconcile({
+      actionId: unknown.id, outcome: 'confirmed', providerId: 'receipt-3', actualCostMicros: -5,
+    })).rejects.toThrow('actualCostMicros must be a non-negative integer')
+    await core.reconcile({
+      actionId: unknown.id, outcome: 'confirmed', providerId: 'receipt-3', actualCostMicros: 15,
+    })
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 0, confirmedMicros: 100 })
+
+    // Reconciliation of an unknown outcome to failed releases the reservation.
+    const unknownFailed = await reserveOne('unknown-failed')
+    await core.settle({
+      actionId: unknownFailed.id, owner: 'worker', fencingToken: unknownFailed.token, outcome: 'unknown', error: 'timeout',
+    })
+    await core.reconcile({ actionId: unknownFailed.id, outcome: 'failed', error: 'not dispatched' })
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 0, confirmedMicros: 100 })
+
+    // Confirming a previously released failed action charges its estimate without double-decrementing.
+    const released = await reserveOne('released-then-confirmed')
+    await core.settle({ actionId: released.id, owner: 'worker', fencingToken: released.token, outcome: 'failed', error: 'released' })
+    const failedIntent = core.getIntent(released.id)
+    expect(failedIntent?.state).toBe('failed')
+    await core.reconcile({ actionId: released.id, outcome: 'confirmed', providerId: 'receipt-4' })
+    expect(core.getBudget('captcha')).toMatchObject({ reservedMicros: 0, confirmedMicros: 125 })
+  })
+
+  it('leaves legacy budgets without monetary fields unaffected', async () => {
+    const { core } = await open()
+    await core.ensureBudget('legacy', 2)
+    const reserved = await core.reserve({
+      ...input('legacy-1'), budgetId: 'legacy', estimatedCostMicros: 99, grantRevision: 4,
+    })
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    expect(core.getBudget('legacy')).toMatchObject({ limit: 2, reserved: 1 })
+    expect(core.getBudget('legacy')?.reservedMicros).toBeUndefined()
+    const claim = await core.claim({ actionId: reserved.intent.id, owner: 'worker', leaseMs: 1000 })
+    await core.settle({
+      actionId: reserved.intent.id, owner: 'worker', fencingToken: claim.attempt.fencingToken,
+      outcome: 'confirmed', providerId: 'provider',
+    })
+    expect(core.getBudget('legacy')).toMatchObject({ reserved: 0, confirmed: 1 })
+    expect(core.getBudget('legacy')?.confirmedMicros).toBeUndefined()
+  })
+
+  it('reads spend fields from partially migrated budgets without defaults', async () => {
+    const { core, pool } = await open()
+    // Seed a budget that carries a spend limit but predates the micro-USD counters.
+    const tables = new Map<string, Map<string, unknown>>([['budgets', new Map<string, unknown>([['partial', {
+      id: 'partial', limit: null, attemptLimit: null, attempted: 0, reserved: 0, confirmed: 0,
+      revision: 1, updatedAt: 100, spendLimitMicros: 100, unitPriceMicros: 25,
+      priceSource: 'list', priceVersion: 'v1',
+    }]])]])
+    pool.media.set('employment_actions', { tables, global: null })
+    pool.versions.set('employment_actions', 2)
+    const { core: seeded } = await open(pool)
+    const reserved = await seeded.reserve({
+      ...input('partial-1'), kind: 'captcha_attempt', target: {}, budgetId: 'partial', estimatedCostMicros: 25,
+    })
+    if (reserved.kind !== 'reserved') throw new Error('reservation failed')
+    expect(seeded.getBudget('partial')).toMatchObject({ reservedMicros: 25 })
+    const claim = await seeded.claim({ actionId: reserved.intent.id, owner: 'worker', leaseMs: 1000 })
+    await seeded.settle({
+      actionId: reserved.intent.id, owner: 'worker', fencingToken: claim.attempt.fencingToken,
+      outcome: 'confirmed', providerId: 'provider', actualCostMicros: 30,
+    })
+    expect(seeded.getBudget('partial')).toMatchObject({ reservedMicros: 0, confirmedMicros: 30 })
+    expect(core).toBeDefined()
+  })
+})
+
 describe('domain version compatibility', () => {
   it('reads version 1 action and budget records with new defaults and rewrites the current stamp', async () => {
     const pool = new MemoryMediaPool()
@@ -418,7 +586,7 @@ describe('domain version compatibility', () => {
     expect(core.getBudget('weekly')).toMatchObject({
       attemptLimit: null, attempted: 0, reserved: 0, confirmed: 0,
     })
-    expect(pool.versions.get('employment_actions')).toBe(2)
+    expect(pool.versions.get('employment_actions')).toBe(3)
   })
 })
 

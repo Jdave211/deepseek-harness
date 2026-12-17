@@ -12,6 +12,7 @@ import { z } from 'zod'
 import type { DesktopHostChannel } from './host-process.ts'
 import { applyOrigin, EmploymentVault } from './employment-vault.ts'
 import { solveEmploymentCaptcha } from './employment-captcha.ts'
+import { solveEmploymentLocalCaptcha } from './employment-captcha-local.ts'
 import { saveEmploymentConnectionConfig } from './employment-connections.ts'
 import { browserInterruption } from './browser-interruption.ts'
 
@@ -57,7 +58,7 @@ const agentRequest = z.discriminatedUnion('op', [
     jdSha256: z.string().regex(/^[a-f0-9]{64}$/u), parsedSelector: selector,
     factRevisions: z.array(z.object({ factId: id, version: z.number().int().positive() }).strict()).min(1) }).strict(),
   z.object({ op: z.literal('captcha'), lease: id, kind: z.enum(['recaptcha-v2', 'turnstile']), siteKey: id,
-    keyRef: id, operationId: id, actionId: id.optional() }).strict(),
+    keyRef: id.optional(), operationId: id, actionId: id.optional(), solver: z.enum(['twocaptcha', 'local']).optional() }).strict(),
   z.object({ op: z.literal('reconcile'), actionId: id }).strict(),
   z.object({ op: z.literal('evidence'), lease: id, receiptSelector: selector }).strict(),
   z.object({ op: z.literal('browser-list') }).strict(),
@@ -408,13 +409,25 @@ export class DesktopEmploymentApply {
         this.vault.settle(journal, 'dispatched')
         try {
           if (request.op === 'captcha') {
-            await this.vault.use(request.keyRef, 'https://api.2captcha.com', 'captcha-key', async (key) => {
-              const solved = await solveEmploymentCaptcha(key, request.kind, guest.getURL(), request.siteKey, signal)
-              signal.throwIfAborted()
+            const inject = async (token: string): Promise<void> => {
               await run(`const names=${JSON.stringify(request.kind === 'turnstile' ? ['cf-turnstile-response'] : ['g-recaptcha-response'])};
                 const fields=names.flatMap(name=>[...document.getElementsByName(name)]); if(fields.length===0) throw Error('challenge response field missing');
-                for(const e of fields){ e.value=${JSON.stringify(solved.token)}; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); } return true;`)
-            })
+                for(const e of fields){ e.value=${JSON.stringify(token)}; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); } return true;`)
+            }
+            if (request.solver === 'local') {
+              const solved = await solveEmploymentLocalCaptcha(
+                { kind: request.kind, url: guest.getURL(), siteKey: request.siteKey }, signal,
+              )
+              signal.throwIfAborted()
+              await inject(solved.token)
+            } else {
+              if (request.keyRef === undefined) throw new ApplyOperationError('APPLY_INVALID_SECRET')
+              await this.vault.use(request.keyRef, 'https://api.2captcha.com', 'captcha-key', async (key) => {
+                const solved = await solveEmploymentCaptcha(key, request.kind, guest.getURL(), request.siteKey, signal)
+                signal.throwIfAborted()
+                await inject(solved.token)
+              })
+            }
           } else {
             await run(`${field} e.click(); return true;`)
           }

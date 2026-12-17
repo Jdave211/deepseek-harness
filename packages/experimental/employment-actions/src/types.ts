@@ -77,6 +77,8 @@ export interface ActionIntent {
   readonly updatedAt: number
   /** Monotonic intent revision. */
   readonly revision: number
+  /** Estimated provider cost reserved for this action in micro-USD. */
+  readonly estimatedCostMicros?: number | undefined
 }
 
 /** One dispatch attempt; attempts are separate from the intent. */
@@ -123,6 +125,30 @@ export interface ActionBudget {
   readonly revision: number
   /** Last change time. */
   readonly updatedAt: number
+  /** Maximum confirmed plus reserved spend in micro-USD; `null` or absent means uncapped. */
+  readonly spendLimitMicros?: number | null | undefined
+  /** Active reserved spend in micro-USD. */
+  readonly reservedMicros?: number | undefined
+  /** Confirmed spend in micro-USD. */
+  readonly confirmedMicros?: number | undefined
+  /** Configured per-attempt provider price in micro-USD. */
+  readonly unitPriceMicros?: number | undefined
+  /** Recorded price source for spend accounting. */
+  readonly priceSource?: string | undefined
+  /** Recorded price version for spend accounting. */
+  readonly priceVersion?: string | undefined
+}
+
+/** Optional spend basis attached to one budget for audit and reservation checks. */
+export interface SpendBudgetSpec {
+  /** Maximum confirmed plus reserved spend in micro-USD. */
+  readonly limitMicros: number
+  /** Per-attempt provider price in micro-USD. */
+  readonly unitPriceMicros: number
+  /** Source of the configured price. */
+  readonly priceSource: string
+  /** Version of the configured price. */
+  readonly priceVersion: string
 }
 
 /** Durable outbox record created atomically with a reservation. */
@@ -219,6 +245,8 @@ export interface ReserveActionInput {
   readonly taskId?: string | undefined
   /** Grant or policy revision checked at dispatch. */
   readonly grantRevision?: number | undefined
+  /** Estimated provider spend reserved atomically in micro-USD. */
+  readonly estimatedCostMicros?: number | undefined
 }
 
 /** Result of a reservation attempt. */
@@ -262,6 +290,8 @@ export interface SettleActionInput {
   readonly receipt?: string | undefined
   /** Failure or unknown-outcome explanation. */
   readonly error?: string | undefined
+  /** Actual confirmed provider spend in micro-USD; defaults to the reserved estimate. */
+  readonly actualCostMicros?: number | undefined
 }
 
 /** Reconciliation of an unknown action. */
@@ -276,4 +306,6 @@ export interface ReconcileActionInput {
   readonly receipt?: string | undefined
   /** Evidence or failure detail. */
   readonly error?: string | undefined
+  /** Actual confirmed provider spend in micro-USD; defaults to the reserved estimate. */
+  readonly actualCostMicros?: number | undefined
 }

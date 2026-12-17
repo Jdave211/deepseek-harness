@@ -1353,10 +1353,23 @@ export interface Config {
   readonly weeklyCap: Volatile<number>
   /** CAPTCHA attempts allowed in one UTC Monday-to-Sunday week. */
   readonly captchaBudget: Volatile<number>
+  /** Selected CAPTCHA solver provider; `none` disables automatic solving. */
+  readonly captchaSolver: Volatile<CaptchaSolverChoice>
+  /** Weekly CAPTCHA spend cap in USD; 0 disables paid solving. */
+  readonly captchaSpendCapUSD: Volatile<number>
+  /** Per-attempt solver price in USD. */
+  readonly captchaAttemptPriceUSD: Volatile<number>
+  /** Source of the per-attempt solver price. */
+  readonly captchaPriceSource: Volatile<string>
+  /** Version of the per-attempt solver price. */
+  readonly captchaPriceVersion: Volatile<string>
 }
 
 /** How much of an application Apply may complete without asking. */
 export type ApplyAutomationMode = 'review' | 'full-send'
+
+/** Configured CAPTCHA solver provider choice. */
+export type CaptchaSolverChoice = 'none' | 'twocaptcha' | 'local'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-automation -->
 

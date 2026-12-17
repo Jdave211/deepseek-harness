@@ -49,6 +49,7 @@ const intentSchema: z.ZodType<ActionIntent> = z.object({
   createdAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
   revision: z.number().int().positive(),
+  estimatedCostMicros: z.number().int().nonnegative().optional(),
 }).strict()
 
 const attemptSchema: z.ZodType<ActionAttempt> = z.object({
@@ -74,6 +75,12 @@ const budgetSchema: z.ZodType<ActionBudget> = z.object({
   confirmed: z.number().int().nonnegative(),
   revision: z.number().int().positive(),
   updatedAt: z.number().int().nonnegative(),
+  spendLimitMicros: z.number().int().nonnegative().nullable().optional(),
+  reservedMicros: z.number().int().nonnegative().optional(),
+  confirmedMicros: z.number().int().nonnegative().optional(),
+  unitPriceMicros: z.number().int().nonnegative().optional(),
+  priceSource: z.string().min(1).optional(),
+  priceVersion: z.string().min(1).optional(),
 }).strict()
 
 const outboxSchema: z.ZodType<ActionOutbox> = z.object({
@@ -113,8 +120,8 @@ const wakeupSchema: z.ZodType<ActionWakeup> = z.object({
 /** Durable action state owned by the Employment Host. */
 export const actionsDomain = defineDomain({
   name: 'employment_actions',
-  version: 2,
-  compatibleVersions: [1],
+  version: 3,
+  compatibleVersions: [1, 2],
   tables: {
     intents: domainTable<string, ActionIntent>(intentSchema),
     attempts: domainTable<string, ActionAttempt>(attemptSchema),

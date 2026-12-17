@@ -3,7 +3,7 @@ import type { Context, Volatile } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 // Type-only: the Loader's `loader/volatile-update` event merge.
 import type {} from '@deepseek-ai/cordis-plugin-loader'
-import type { ApplyAutomationMode, ApplyAutomationSettings } from './automation-settings.ts'
+import type { ApplyAutomationMode, ApplyAutomationSettings, CaptchaSolverChoice } from './automation-settings.ts'
 import type {} from './policy.ts'
 import { automationDomain, observeScheduledRunOutcome, reconcileScheduledRun } from './runner.ts'
 
@@ -33,6 +33,16 @@ export interface Config {
   readonly weeklyCap: Volatile<number>
   /** CAPTCHA attempts allowed in one UTC Monday-to-Sunday week. */
   readonly captchaBudget: Volatile<number>
+  /** Selected CAPTCHA solver provider; `none` disables automatic solving. */
+  readonly captchaSolver: Volatile<CaptchaSolverChoice>
+  /** Weekly CAPTCHA spend cap in USD; 0 disables paid solving. */
+  readonly captchaSpendCapUSD: Volatile<number>
+  /** Per-attempt solver price in USD. */
+  readonly captchaAttemptPriceUSD: Volatile<number>
+  /** Source of the per-attempt solver price. */
+  readonly captchaPriceSource: Volatile<string>
+  /** Version of the per-attempt solver price. */
+  readonly captchaPriceVersion: Volatile<string>
 }
 
 export const Config = Schema.object({
@@ -43,6 +53,11 @@ export const Config = Schema.object({
   perRun: Schema.number().min(1).max(10).default(2).volatile(),
   weeklyCap: Schema.number().min(1).max(50).default(6).volatile(),
   captchaBudget: Schema.number().min(0).max(100).default(0).volatile(),
+  captchaSolver: Schema.union(['none', 'twocaptcha', 'local'] as const).default('none').volatile(),
+  captchaSpendCapUSD: Schema.number().min(0).max(10_000).default(0).volatile(),
+  captchaAttemptPriceUSD: Schema.number().min(0).max(1_000).default(0).volatile(),
+  captchaPriceSource: Schema.string().max(200).default('').volatile(),
+  captchaPriceVersion: Schema.string().max(200).default('').volatile(),
 })
 
 /**
@@ -59,6 +74,11 @@ function currentPolicy(config: Config): ApplyAutomationSettings {
     perRun: config.perRun.get(),
     weeklyCap: config.weeklyCap.get(),
     captchaBudget: config.captchaBudget.get(),
+    captchaSolver: config.captchaSolver.get(),
+    captchaSpendCapUSD: config.captchaSpendCapUSD.get(),
+    captchaAttemptPriceUSD: config.captchaAttemptPriceUSD.get(),
+    captchaPriceSource: config.captchaPriceSource.get(),
+    captchaPriceVersion: config.captchaPriceVersion.get(),
   }
 }
 
