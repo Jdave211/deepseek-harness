@@ -82,7 +82,7 @@ Still live-only:
 - Brave Search key entitlement and real incomplete-coverage behavior against the live Brave endpoint.
 - DeepSeek or other model provider sign-in, local Ollama reachability and real model cost/rate limits.
 - Optional Google Calendar read and Notion projection, including explicit authority separation for invitation writes.
-- Explicitly configured semantic eval judge model/provider credentials and rubric baseline run; `resolveJudgeSettings` accepts an opaque credential reference only, and local tests use a boundary double.
+- Explicitly configured semantic eval judge model/provider credentials, rubric baseline run, held-out evaluation and paired stock-DSH benchmark commands. `LlmEvalJudge`/`createContextLlmEvalJudge` enforce explicit settings, opaque credential resolution, timeout/output/call/spend bounds and `validateJudgeDecision` fail-closed parsing; HTTP/context doubles pin the adapter. `pnpm run tools:evals` and `pnpm run tools:benchmark` run the keyless fixture path and write secret-free artifacts to `employment/tools/eval-artifacts/`; `--live` runs only with explicit `EVAL_JUDGE_*` / `CAREER_HARNESS_BENCH_COMMAND` + `STOCK_DSH_BENCH_COMMAND` environment configuration and otherwise reports skipped. Real model behavior, provider compatibility and hiring-outcome validity remain external.
 - Desktop notification permission/delivery and OS-level secret storage on a packaged release.
 
 ## Local verification limits

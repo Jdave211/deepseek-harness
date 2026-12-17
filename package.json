@@ -242,7 +242,9 @@
     "verify-provider-data": "tsx packages/llm/llm-pi-ai/scripts/gen-provider-data.ts --check",
     "verify-product-use": "tsx scripts/verify-product-use.ts",
     "dev:employment": "node employment/start-desktop.mjs",
-    "start:employment": "node employment/start-desktop.mjs --skip-build"
+    "start:employment": "node employment/start-desktop.mjs --skip-build",
+    "tools:evals": "tsx employment/tools/run-evals.ts",
+    "tools:benchmark": "tsx employment/tools/run-benchmark.ts"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-hooks-claude-code": "workspace:*",

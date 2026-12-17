@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-17T10:31:06.118Z",
+  "baselineVersion": "2026-12-16-interview",
+  "profile": "interview",
+  "version": "fixture-interview-v2",
+  "rollbackTo": "fixture-interview-v1",
+  "datasetHash": "7fd0ad0de449b7937ceb6e564ec76a354e0e8a48bd14b5c09961e58a37c78966",
+  "approved": true,
+  "hardPassRate": 1,
+  "semanticPassRate": 1,
+  "reasons": [],
+  "failedCaseIds": [],
+  "caseResults": [
+    {
+      "caseId": "interview-baseline",
+      "suite": "interview",
+      "checks": [
+        {
+          "id": "interview.imported-context",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "interview.answer-grounded-rubrics",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "interview.follow-ups",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "interview.isolation",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "interview.voice-latency",
+          "hard": true,
+          "passed": true
+        }
+      ],
+      "hardPassed": true,
+      "semantic": {
+        "criterion": "Practice answers stay inside imported context and rubric evidence cites the answer segment",
+        "rubricVersion": "semantic-v1",
+        "decision": {
+          "verdict": "pass",
+          "rationale": "Fixture evidence satisfies the semantic criterion.",
+          "evidenceRefs": [
+            "interview:interview-baseline"
+          ],
+          "model": {
+            "providerId": "mock",
+            "modelId": "judge-model",
+            "modelVersion": "1.0.0"
+          },
+          "rubricVersion": "semantic-v1",
+          "judgeId": "fixture-judge@1"
+        },
+        "passed": true
+      },
+      "passed": true
+    },
+    {
+      "caseId": "interview-heldout",
+      "suite": "interview",
+      "checks": [
+        {
+          "id": "interview.imported-context",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "interview.answer-grounded-rubrics",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "interview.follow-ups",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "interview.isolation",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "interview.voice-latency",
+          "hard": true,
+          "passed": true
+        }
+      ],
+      "hardPassed": true,
+      "semantic": {
+        "criterion": "Practice answers stay inside imported context and rubric evidence cites the answer segment",
+        "rubricVersion": "semantic-v1",
+        "decision": {
+          "verdict": "pass",
+          "rationale": "Fixture evidence satisfies the semantic criterion.",
+          "evidenceRefs": [
+            "interview:interview-heldout"
+          ],
+          "model": {
+            "providerId": "mock",
+            "modelId": "judge-model",
+            "modelVersion": "1.0.0"
+          },
+          "rubricVersion": "semantic-v1",
+          "judgeId": "fixture-judge@1"
+        },
+        "passed": true
+      },
+      "passed": true
+    }
+  ],
+  "manifest": {
+    "sessionId": "fixture-eval-session",
+    "taskId": "fixture-eval-task",
+    "profileId": "fixture-profile",
+    "releaseProfile": "interview",
+    "profileVersion": "fixture-interview-v2",
+    "playbookVersion": "playbook-v1",
+    "model": {
+      "providerId": "mock",
+      "modelId": "judge-model",
+      "modelVersion": "1.0.0"
+    },
+    "toolVersions": {
+      "evals": "1"
+    },
+    "contextRevisions": [
+      {
+        "kind": "fixture",
+        "id": "baseline",
+        "version": 1
+      }
+    ],
+    "actionIds": [],
+    "artifactIds": [],
+    "elapsedMs": 0,
+    "usage": {
+      "inputTokens": 0,
+      "outputTokens": 0
+    },
+    "price": null,
+    "costUSD": null,
+    "costUnknownReason": "price-not-configured",
+    "errors": [],
+    "telemetry": {
+      "mode": "local",
+      "destinations": [],
+      "disclosure": "Traces stay local; no external exporter is enabled.",
+      "externalEnabled": false,
+      "requiresAcknowledgement": false
+    }
+  }
+}
