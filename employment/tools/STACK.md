@@ -95,3 +95,14 @@ Source handoffs: [employment retrospective](/Users/davejaga/careerops/output/emp
 ## Verification limits
 
 Repository activity, package versions, upstream documentation, and local provider sources were inspected. No provider account was created, no OAuth consent was granted, no CAPTCHA was purchased, no recording was made, and no external application, email, or calendar action was performed. These connections require end-to-end verification during integration.
+
+## Plug-in seams and connector tuning
+
+The Employment bundle keeps user accounts and provider adapters outside the core runtime so a deployment can plug in its own agents, models, connectors or adapter packages without changing the domain stores.
+
+- **AgentMail:** connect from **Plugins > AgentMail** with OAuth, or save `AGENTMAIL_API_KEY` through the credential service and select the API-key mode. The hosted MCP endpoint is `https://mcp.agentmail.to/mcp`; `toolLoading` supports eager or on-demand discovery, and the default remains read-only for model tool dispatch. The connector is also the first candidate for an `OutboundProvider` / `OutboundInboundPoller` adapter registered on `ctx.outboundProvider` / `ctx.outboundInboundPoller`.
+- **Gmail and Google Calendar:** configure the Google Desktop OAuth client once in Advanced Google app setup, then let each user connect in **Plugins > Gmail** or **Plugins > Google Calendar**. Gmail starts with `gmail.readonly`; a sending account must explicitly add `gmail.send` before consent and connect with the stored scope. Tokens refresh through the connector credential path and never enter profile YAML.
+- **MCP tool policy:** configured MCP servers publish server-attributed tools and instruction sections through `ctx.mcpManager`; presets admit connector reads and refuse mutation verbs by default so connected accounts cannot bypass the action ledger. A deployment that wants different behavior can supply a policy/adapter package rather than editing the bundled manifests.
+- **Outbound adapter seam:** mount a provider implementing `OutboundProvider` (`send`, `lookup`, optional `lookupAction`) and/or `OutboundInboundPoller` (`poll` returning bounded messages and cursor). The existing `outbound_send`, `outbound_followup`, `outbound_thread poll`, suppression and reconciliation logic stays provider-agnostic.
+- **Realtime adapter seam:** register an `InterviewRealtimeProviderAdapter` on `ctx.interviewStore.realtime`; the existing registry, allowance resolver, short-lived credential checks, Host duration/spend caps, interruption/reconnect/device-release lifecycle and transcript/rubric persistence are provider-agnostic.
+- **Evaluation judge seam:** supply an `EvalJudge` implementation from a Host plugin using an explicitly configured model and opaque credential reference; `resolveJudgeSettings` and `validateJudgeDecision` enforce model/version, rubric version, timeout and retained evidence without hardcoding keys in the repository.
