@@ -18,7 +18,7 @@ Web search works with either configured provider: the selectable DeepSeek provid
 
 The Apply automation section in Settings stores the autonomy mode, full-send powers and run limits. Full send keeps one recurring task in Automation tasks that starts a new Apply Session every few days; review deletes that task. The policy is not permission: a mode does not grant browser access, create an account, spend CAPTCHA credit or supply model credentials.
 
-The [tool stack](tools/STACK.md) records the selected integrations, authentication requirements, and work still needed. Run `pnpm run tools:employment` for a local source/credential-presence report; it makes no external requests and does not verify authentication. The examples under `tools/examples/` are disabled proposals and are not loaded by the application.
+The [tool stack](tools/STACK.md) and [live-validation checklist](tools/LIVE-VALIDATION.md) record the selected integrations, authentication requirements, fixture-covered scenarios and remaining live-only validations. Run `pnpm run tools:employment` for a local source/credential-presence report; it makes no external requests and does not verify authentication. The examples under `tools/examples/` are disabled proposals and are not loaded by the application.
 
 The presets compose distinct capability sets. Apply owns the visible-browser broker and resume tools under its protected guard; Outbound keeps the research, file, and scheduling tools; Interviewing is limited to the practice conversation and its own instructions. Apply capabilities therefore never appear in an Interviewing or Outbound Session. The earlier prototype's domain services are preserved in `archive/pre-dsh-prototype`; they are not connected to this deployment yet.
 

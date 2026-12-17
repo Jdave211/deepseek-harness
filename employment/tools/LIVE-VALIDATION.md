@@ -1,0 +1,88 @@
+# Live-validation checklist
+
+This checklist records what the Employment deployment verifies with local fixtures and what still requires live credentials, accounts or provider access. No live portal, mailbox, paid CAPTCHA, OAuth consent or realtime provider has been exercised; fixture results do not establish live-account, provider-policy or hiring outcomes. `pnpm run tools:employment` reports whether named credential environment variables exist without connecting or printing values.
+
+## Credentials and setup
+
+| Credential or setup | Where it lives | Needed for | Live-only checks |
+| --- | --- | --- | --- |
+| Model provider key or local model route (`DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` or Models/Ollama setup) | Models settings or credential reference; never profile YAML | Running any model-driven Apply, Outbound or Interviewing Session | Provider/model reachability, tool-calling and real cost/rate behavior |
+| `BRAVE_SEARCH_API_KEY`; optional `DEEPSEEK_API_KEY` | Credential reference read by `web-search-brave`; select provider in Plugins > Web search and fetch | Independent job discovery and research | Subscription entitlement, endpoint latency and live incomplete-coverage reporting |
+| Portal account passwords and generated recovery secrets | Apply capabilities -> Main vault, encrypted with Electron OS safeStorage | Creating or signing in to an employer portal | Real account creation, password fill, verification delivery, MFA, account lock or portal acceptance |
+| Standing browser grant (exact origin, actions, expiry and attempt limits) | Plugins > Apply capabilities | `apply_browser`, CAPTCHA attempts and submission actions | Grant revocation during a live form, portal session limits and actual visible-browser compatibility |
+| `TWOCAPTCHA_API_KEY` or `CAPSOLVER_API_KEY` | Credential reference configured in Apply capabilities | Paid CAPTCHA solve attempts | Provider credit, challenge acceptance by the real portal, latency and real spend |
+| `AGENTMAIL_API_KEY` or AgentMail OAuth authorization | Plugins > AgentMail at `https://mcp.agentmail.to/mcp` | Recommended default outbound mailbox and receipt delivery | Live OAuth/API-key connect, mailbox ownership, send adapter delivery, polling and thread IDs |
+| Google OAuth Desktop client ID and optional client secret reference | Configured once by the operator; secret stored through the credential service | Gmail and Google Calendar connections | Real OAuth consent screen, PKCE callback, token refresh, revocation and provider policy |
+| Gmail user consent with `https://www.googleapis.com/auth/gmail.readonly`; add `https://www.googleapis.com/auth/gmail.send` only for an account connected to send | Plugins > Gmail at `https://gmailmcp.googleapis.com/mcp/v1` | Read-only application receipts/replies; optional Gmail send adapter | Real inbox search, Spam/Trash coverage, threading, send-scope consent and send delivery |
+| Google Calendar user consent with `https://www.googleapis.com/auth/calendar.readonly` | Plugins > Google Calendar at `https://calendarmcp.googleapis.com/mcp/v1` | Availability lookup and interview scheduling | Real calendar read; invitation writes still need a separate explicit authority and are not built |
+| Notion workspace consent | Existing Notion connector | Optional human-readable tracker projection | Consent, page read-back and revision reconciliation; projection outbox is not built |
+| Google Gemini Live credential reference (recommended first adapter) or OpenAI Realtime credential reference (`gpt-realtime-2.1` or mini, second) | Not consumed by any runtime yet; future allowance fields in `examples/realtime.example.json` | Phase 7 live voice interview after an adapter exists | Provider audio transport, ephemeral token issuance, turn detection, barge-in, session cap, spend cap and disconnect recovery |
+| Local SenseVoice model download and OS microphone/camera permissions | Deployment home model files and macOS/Electron permission prompts | Local record-and-review transcription; future camera or microphone capture | Real model download, CPU inference latency/accuracy, device capture and release, permission denial and recording deletion |
+| macOS Accessibility and Screen Recording permissions | OS settings; optional Computer Use fallback bundle | Non-DOM controls when Computer Use is explicitly enabled | Native control operation through the fallback bundle; not required for the inline CDP browser |
+| Desktop notification permission and local OS safeStorage | Browser/OS permission prompt and Electron Main | Optional desktop notification channel and vault encryption | OS permission prompt, unfocused delivery, relaunch persistence and truthfulness of encrypted recovery |
+
+## Portal and Apply validation
+
+Fixture-covered locally:
+
+- Exact role identity, primary-source JD snapshots, alias merge, changed-JD staleness and incomplete sourcing coverage are pinned by `employment-apply` tests (`postings.spec.ts`, `tools.spec.ts`, `apply-core.spec.ts`) and the keyless `employment-apply` recorded session.
+- Account state, form draft bindings, restart persistence, stale fact/draft refusal, verified-upload parsed fields and verified submission/receipt completion are pinned by `account-draft.spec.ts`, `submission.spec.ts`, `tools.spec.ts` and `employment-phase2-gate.spec.ts`.
+- Grant revocation before or mid-form, action reservation/claim fencing, lost-response reconciliation, uncertainty across restart, CAPTCHA-budget refusal and unknown-submission notification are pinned by `journal.spec.ts`, `submission.spec.ts`, `employment-phase2-gate.spec.ts`, `employment-action-recovery.spec.ts`, `employment-vault.spec.ts` and `employment-apply-browser.spec.ts` where its Playwright browser binary is available; Main broker ownership behavior is also covered directly by `employment-browser-ownership.spec.ts`.
+- Browser interruption classification, task-local checkpoint clearing, account credential-reference probing and read-only verification-message correlation are pinned by `employment-apply` tests, `employment-browser-ownership.spec.ts` and `employment-vault.spec.ts`; imported passwords, bookmarks and resume bytes are excluded from tool results and logs.
+- Protected preset isolation, Apply manifest admission and composition boot are pinned by `employment-policy`, `employment-apply-protected` and `packages/bundle/employment` tests.
+
+Still live-only:
+
+- Discovery against a real employer ATS or search result set, including freshness, closed roles, exact tenant/requisition normalization, anti-bot behavior and CAPTCHA acceptance.
+- Real account creation or login, password filling into an employer form, verification message delivery through Gmail or AgentMail, one-time-code/MFA handling and recovery secrets.
+- Real browser process restart preserving account-and-origin partitions and logins, actual attachment upload/parser output on an ATS, and visible Electron debugging/CDP compatibility with real portal pages.
+- Actual paid CAPTCHA solving with a funded key and real spend; the action ledger enforces weekly attempt limits, not a dollar budget.
+- Real submitted applications and receipt evidence from employer pages or mail; confirmation of unknown submissions and any provider-side lockout or duplicate-prevention behavior.
+- Real grant revocation mid-form through the dialog, OS safeStorage behavior on the release-signed app, and real print/install/launch permissions.
+
+## Mail and Outbound validation
+
+Fixture-covered locally:
+
+- Contact normalization, suppression blocking drafts and closing open threads, versioned messages, durable restart state and cross-campaign suppression cancellation are pinned by `employment-outbound/tests/outbound.spec.ts` and `tools.spec.ts`.
+- Deterministic reply classification with recorded rule evidence/version, optional rubric-versioned judge ordering and invalid judge rejection are pinned by `employment-outbound/tests/reply.spec.ts`.
+- Follow-up creation through a Schedule double without provider sends, cancellation before dispatch on reply/opt-out/suppression, action-ledger dispatch only when due, and zero external writes while planning are pinned by `employment-outbound/tests/tools.spec.ts`.
+- Bounded read-only inbound polling (message/character caps, cursor forwarding, validation), new-thread linking, unknown/suppressed sender skipping, classification and reply-triggered cancellation are pinned by `employment-outbound/tests/inbound.spec.ts` and `tools.spec.ts`.
+- Send/reconciliation provider doubles, ambiguous outcomes staying unknown, recovery Schedule wakeups, idempotent release/fail reconciliation and unknown-send notification deduplication are pinned by `employment-outbound/tests/{outbound,tools,recovery}.spec.ts` and `employment-actions/tests/wakeup.spec.ts`.
+- Connector read-only admission and mutation refusal, OAuth protocol shape and credential-reference storage for AgentMail/Gmail/Calendar are pinned by connector plugin tests and `employment-policy/tests/policy.spec.ts`; the keyless `employment-outbound` recorded session pins the tool schema.
+
+Still live-only:
+
+- Production `outboundProvider` sender implementations for AgentMail (default) and Gmail (when connected for sending); the repository mounts only the seam and provider doubles. No live outbound send, attachment delivery, bounce handling, thread identifier or provider-side receipt has been verified.
+- A production inbound polling or webhook adapter for the bounded read-only seam, including mailbox Spam/Trash coverage, cursor durability, deduplication and provider rate limits.
+- Real AgentMail and Gmail OAuth or API-key connection, Google OAuth client registration and consent, token refresh and revocation, send-scope consent and provider policy compliance.
+- Live reply/opt-out handling against a real mailbox and cross-campaign suppression persistence across a real Desktop restart; provider-side suppression synchronization is not implemented.
+- Optional judge execution against a configured model provider with a recorded rubric version and model budget; only the seam and validation are tested locally.
+- Real Schedule wakeup delivery for recovery and follow-up dispatches inside the running Desktop Host, and actual receipt/reply timing across mail providers.
+
+## Realtime interview validation
+
+Fixture-covered locally:
+
+- The existing local record-and-review path is pinned by `apps/desktop/tests/employment-interview.spec.ts`, `employment-interview/tests/{analysis,controller,room,notifications}.client.spec.ts(x)`, `practice.spec.ts` and `tests/context.client.spec.tsx`: pre-join room, explicit microphone/camera controls, local chunked capture with mocked media devices, timestamped transcript persistence, debrief draft, media analysis, deletion and notification deduplication.
+- Interview preparation scope, immutable imports, staleness, selector isolation, no main-memory write-back and the keyless `employment-interview` recorded session are pinned by `employment-interview/tests/practice.spec.ts` and `packages/bundle/employment` tests.
+
+Still live-only and not yet implemented:
+
+- No live voice interviewer runtime or provider adapter exists yet; the Phase 7 scaffolding must keep the text and local record-and-review fallback available and must not ship a fake realtime provider.
+- Real microphone and camera permissions/capture, device selection and release on exit, OS interruption handling and actual local audio/video recording quality.
+- Real SenseVoice model download, CPU inference latency/accuracy and real local transcription for a recording.
+- A real Gemini Live or OpenAI Realtime adapter with ephemeral client credentials, WebRTC audio transport, turn detection, barge-in playback cancellation, interruptions, reconnect without lost or repeated answers and Host-enforced session duration and spend caps.
+- Evidence-backed transcript/turn persistence, retention and deletion choices, and preservation of progress across disconnect; no realtime service or credential has been exercised.
+- Provider allowance/pricing configuration remains design input (`examples/realtime.example.json`); no runtime currently consumes or enforces it.
+
+## Other live-only checks
+
+- Brave Search key entitlement and real incomplete-coverage behavior against the live Brave endpoint.
+- DeepSeek or other model provider sign-in, local Ollama reachability and real model cost/rate limits.
+- Optional Google Calendar read and Notion projection, including explicit authority separation for invitation writes.
+- Desktop notification permission/delivery and OS-level secret storage on a packaged release.
+
+## Local verification limits
+
+All commands above run with provider doubles or keyless recorded fixtures. A green local gate proves the seams, persistence and refusal behavior listed for fixture-covered items; it does not prove live provider compatibility, external authorization or a real employer outcome. Use this checklist to record each external verification before enabling a live workflow.

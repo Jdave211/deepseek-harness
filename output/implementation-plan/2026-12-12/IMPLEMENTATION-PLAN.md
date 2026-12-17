@@ -252,7 +252,7 @@ Acceptance: a reply or opt-out cancels a queued follow-up before dispatch; suppr
 
 #### Slice 6.7 — release gates, live checklist and branch hygiene
 
-Record the credential and live-validation checklist for portal, mail and realtime providers, marking which acceptance scenarios are fixture-covered and which need live accounts. Refresh the progress and diagram records, land the branch through review, and keep all keyless suites and repository gates green.
+Record the credential and live-validation checklist for portal, mail and realtime providers, marking which acceptance scenarios are fixture-covered and which need live accounts. Refresh the progress and diagram records, land the branch through review, and keep all keyless suites and repository gates green. Checklist: [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md).
 
 Acceptance: the local gates are green on a clean tree; the checklist explicitly names every remaining live-only validation and the credentials it needs.
 

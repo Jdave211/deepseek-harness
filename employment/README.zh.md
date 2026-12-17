@@ -18,7 +18,7 @@ Employment 将 home 与浏览器状态保存在 `apps/desktop/.desktop-dev/`。�
 
 设置中的“申请自动化”保存自主模式、直接提交权限与运行限制。直接提交会在“自动化任务”中保留一个周期性任务，每隔数天启动新的 Apply 会话；提交前审核会删除该任务。策略不是权限：模式本身不会授予浏览器访问、创建账号、消耗验证码余额或提供模型凭据。
 
-[工具选型](tools/STACK.md)记录已选集成、授权要求与未完成工作。运行 `pnpm run tools:employment` 可查看本地源码及凭证环境变量是否存在；该命令不发送外部请求，也不验证授权。`tools/examples/` 中的示例是禁用状态的方案，应用不会加载它们。
+[工具选型](tools/STACK.md)与[真实环境验证清单](tools/LIVE-VALIDATION.md)记录已选集成、授权要求、测试替身覆盖的场景与尚需真实账号验证的项目。运行 `pnpm run tools:employment` 可查看本地源码及凭证环境变量是否存在；该命令不发送外部请求，也不验证授权。`tools/examples/` 中的示例是禁用状态的方案，应用不会加载它们。
 
 各预设组合不同的能力集。Apply 拥有可见浏览器代理与简历工具，并受其保护守卫约束；Outbound 保留研究、文件与调度工具；Interviewing 仅限练习对话及其专属指令。因此 Apply 能力不会出现在 Interviewing 或 Outbound 会话中。早期原型的领域服务保存在 `archive/pre-dsh-prototype`，尚未接入此部署。
 

@@ -67,7 +67,7 @@
         6
       ],
       "status": "implemented_local",
-      "evidence": "packages/experimental/employment-policy/tests/policy.spec.ts, employment-apply/tests/submission.spec.ts, employment-outbound/tests, apps/desktop/tests/employment-phase2-gate.spec.ts"
+      "evidence": "packages/experimental/employment-policy tests, employment-actions atomic budgets/journal/recovery wakeup tests, employment-apply submission/receipt/verification tests, employment-outbound provider-double tests, and apps/desktop tests for vault, Main broker ownership, phase-2 gate and browser interruption checkpoints"
     },
     {
       "component": "apply_and_outbound",
@@ -80,7 +80,7 @@
       "current_or_proposed_owners": [
         "packages/experimental/employment-apply",
         "packages/experimental/employment-resume",
-        "packages/experimental/employment-outbound (proposed)",
+        "packages/experimental/employment-outbound",
         "packages/connector"
       ],
       "phases": [
@@ -88,8 +88,8 @@
         4,
         6
       ],
-      "status": "local_paths_implemented_live_adapter_pending",
-      "evidence": "Apply verified submission and receipt-bound completion; Outbound state, send seam, ID reconciliation, contained recovery and fixture; production mail adapter, reply classification and follow-up policy remain Phase 6/Phase 4 external"
+      "status": "local_paths_implemented_live_validation_pending",
+      "evidence": "Apply verified submission/receipt completion and Outbound send/reconciliation/recovery are fixture-covered; Phase 6.6 adds deterministic reply rules with optional rubric-versioned judge, Schedule follow-ups with cancellation, cross-campaign suppression and bounded read-only inbound polling against doubles. Production AgentMail/Gmail send and inbound adapters remain external; see employment/tools/LIVE-VALIDATION.md"
     },
     {
       "component": "interview_context",
@@ -134,7 +134,7 @@
         7
       ],
       "status": "local_practice_implemented_realtime_pending",
-      "evidence": "practice and rubric persistence, local recording/transcription and keyless Interview fixture; realtime provider remains Phase 7"
+      "evidence": "Practice and rubric persistence, local recording/transcription/media analysis and the keyless Interview fixture are covered; Phase 7 provider-agnostic realtime scaffolding is next and no fake realtime provider ships"
     },
     {
       "component": "evaluation",
@@ -155,7 +155,7 @@
         8
       ],
       "status": "keyless_preset_fixtures",
-      "evidence": "snapshots/session/employment-{memory,apply,outbound,interview}; broader evaluation suites remain Phase 8"
+      "evidence": "Four keyless preset fixtures (employment-memory/apply/outbound/interview) replay at committed HEAD; live-only credential and validation matrix is recorded in employment/tools/LIVE-VALIDATION.md; packages/experimental/employment-evals and release gating remain Phase 8"
     },
     {
       "component": "actions",
@@ -185,5 +185,6 @@
     "snapshot_replays": 4,
     "live_providers_tested": false,
     "build_run": false
-  }
+  },
+  "refreshed": "2026-12-16"
 }

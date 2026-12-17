@@ -12,8 +12,8 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 3 — one complete Apply workflow | Complete: slices 3.1–3.4, verified submission, reconciliation and keyless Apply replay | No live portal |
 | 4 — Outbound | Local code path complete: durable state, action-ledger send seam, reconciliation, contained recovery and keyless Outbound replay. Production adapter and live tests pending | No live provider |
 | 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
-| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.4 complete locally; gate-debt cleanup complete for package dependencies, plugin entry exports, locale metadata and official catalog: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe, independent Brave Search beside DeepSeek with incomplete-coverage reporting, hardened read-only connector admission and credential setup docs, and four keyless replays green. Slices 6.5–6.7 remain | No live account or provider |
-| 7 — realtime Interview | Not started | — |
+| 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.7 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe, independent Brave Search beside DeepSeek with incomplete-coverage reporting, hardened read-only connector admission and credential setup docs, account/origin browser ownership, deterministic reply classification with optional rubric-versioned judge, Schedule follow-ups with cancellation, cross-campaign suppression and bounded read-only inbound polling, plus credential/live-validation checklist and refreshed records. Four keyless replays green | No live account or provider; see [live-validation checklist](../../../employment/tools/LIVE-VALIDATION.md) |
+| 7 — realtime Interview | Not started; provider-agnostic scaffolding and boundary-double lifecycle are next | Requires live provider credentials for a real adapter |
 | 8 — evaluation and releases | Not started; baseline suites only | — |
 
 ## Recorded product decisions
@@ -570,11 +570,21 @@ Result: outbound + policy suite passes 6 files and 36 tests; `typecheck` reports
 
 Not verified: real outbound mail send/reconciliation, real inbound mailbox polling or live Schedule delivery; production AgentMail/Gmail adapters and live credentials remain external and provider/Schedule/poller doubles cover these seams.
 
+## Phase 6.7 — release gates, live checklist and branch hygiene
+
+Recorded:
+
+- Added [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md) with the credential/setup inventory and explicit fixture-covered versus live-only matrix for portal/Apply, mail/Outbound, realtime interview and other providers. It names every live-only validation and the credential or OS setup each needs, including AgentMail/Gmail/Calendar OAuth and scopes, 2Captcha/CapSolver, Brave Search, Gemini Live/OpenAI Realtime future credentials, local SenseVoice assets and OS capture/notification permissions.
+- Refreshed `employment/tools/STACK.md`, `employment/tools/catalog.json` and the employment README pair with the checklist link and current implementation status; refreshed this progress record and `diagram-to-implementation.json` statuses/evidence.
+- Kept planning/fixture/output separation: local design artifacts under `output/diagrams`, `output/imagegen` and `output/research` remain untracked and un-staged; no compiled output remains under `src`.
+
+Acceptance: the local gates are green on the tracked tree; the checklist explicitly names every remaining live-only validation and its credentials. Branch review state and final gate results are recorded in the PR description after push.
+
 ## Remaining work and resume point
 
-Slices 6.1, 6.2, 6.3, 6.4 and 6.5 landed locally in reviewable slices; Phase 6.6 is implemented locally. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
+Slices 6.1, 6.2, 6.3, 6.4, 6.5, 6.6 and 6.7 landed locally in reviewable slices. The tracked tree carries no compiled output under `src`; only local design artifacts remain under untracked `output/diagrams`, `output/imagegen` and `output/research`.
 
-Next actionable step: Slice 6.7 — release gates, live checklist and branch hygiene ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.4, its hygiene/i18n gate-debt cleanup, Phase 6.5 and Phase 6.6 are complete locally, and Slice 6.7 remains before Phase 7 realtime voice.
+Next actionable step: Phase 7 — live Interview provider and allowance scaffolding ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.1–6.7 are complete locally, and Phase 7 realtime scaffolding is next before Phase 8 evaluation and releases.
 
 Known limitations recorded at 14 December 2026:
 
@@ -603,4 +613,5 @@ Known limitations recorded at 14 December 2026:
 - `apps/desktop/src/{browser-guests.ts,employment-apply.ts,employment-vault.ts,employment-errors.ts,main.ts,preload-app.ts,preload-browser.ts}`; `packages/client/ui-sidebar-browser/src/{types.ts,client/index.ts,client/browser/BrowserController.ts,client/browser/BrowserPage.ts,client/electron/ElectronWebViewImpl.ts,client/view/BrowserBody.tsx}`
 - `packages/experimental/employment-apply/src/{index.ts,native-client.ts,types.ts,verification.ts}` and tests; `packages/experimental/employment-automation/src/client/apply/register.ts`; `snapshots/session/employment-apply/tool-schemas.expected.json`
 - `packages/experimental/employment-outbound/src/{core.ts,domain.ts,index.ts,reply.ts,inbound.ts,followups.ts,types.ts}`, package metadata/tsconfig/READMe pairs and tests; `packages/experimental/employment-policy/src/capabilities.ts`; `snapshots/session/employment-outbound/tool-schemas.expected.json`
+- `employment/tools/{LIVE-VALIDATION.md,STACK.md,catalog.json}` and the `employment/README*`/`employment/README.i18n.yaml` checklist link; `output/implementation-plan/2026-12-12/{PROGRESS.md,IMPLEMENTATION-PLAN.md,diagram-to-implementation.json}`
 - README pairs and generated documentation for the changed packages
