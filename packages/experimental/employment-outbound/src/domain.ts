@@ -1,11 +1,14 @@
 /** Durable outbound contacts, suppressions, message drafts and provider threads. @module */
 import z from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import type { OutboundContact, OutboundMessage, OutboundSuppression, OutboundThread } from './types.ts'
+import type {
+  OutboundContact, OutboundFollowUp, OutboundMessage, OutboundReplyClassification, OutboundSuppression, OutboundThread,
+} from './types.ts'
 
 export type {
-  OutboundContact, OutboundContactInput, OutboundMessage, OutboundMessageInput, OutboundMessageStatus,
-  OutboundSuppression, OutboundThread, OutboundThreadInput,
+  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundMessage, OutboundMessageInput,
+  OutboundMessageStatus, OutboundReplyClassification, OutboundReplyEvidence, OutboundReplyOutcome, OutboundSuppression,
+  OutboundThread, OutboundThreadInput,
 } from './types.ts'
 
 const contactSchema: z.ZodType<OutboundContact> = z.object({
@@ -61,6 +64,44 @@ const suppressionSchema: z.ZodType<OutboundSuppression> = z.object({
   at: z.number().int().nonnegative(),
 }).strict()
 
+const replyEvidenceSchema: z.ZodType<OutboundReplyClassification['evidence']> = z.object({
+  source: z.enum(['rules', 'judge']),
+  rule: z.string().min(1).optional(),
+  quote: z.string().max(1000),
+  textSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+}).strict()
+
+const replyClassificationSchema: z.ZodType<OutboundReplyClassification> = z.object({
+  id: z.string().min(1),
+  threadId: z.string().min(1),
+  contactId: z.string().min(1),
+  providerThreadId: z.string().min(1),
+  outcome: z.enum(['interested', 'not_interested', 'opt_out', 'out_of_office', 'unclassified']),
+  ruleVersion: z.string().min(1),
+  judge: z.object({
+    id: z.string().min(1), version: z.string().min(1), rubricVersion: z.number().int().positive(),
+  }).strict().optional(),
+  evidence: replyEvidenceSchema,
+  replyAt: z.number().int().nonnegative(),
+  createdAt: z.number().int().nonnegative(),
+}).strict()
+
+const followUpSchema: z.ZodType<OutboundFollowUp> = z.object({
+  id: z.string().min(1),
+  messageId: z.string().min(1),
+  contactId: z.string().min(1),
+  address: z.string().min(1),
+  threadId: z.string().min(1).optional(),
+  accountId: z.string().min(1),
+  scheduleId: z.string().min(1),
+  dueAt: z.number().int().nonnegative(),
+  state: z.enum(['scheduled', 'cancelled', 'sent', 'failed', 'unknown']),
+  reason: z.string().min(1).optional(),
+  error: z.string().min(1).optional(),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+}).strict()
+
 /** Durable outbound state shared by every Outbound task. */
 export const outboundDomain = defineDomain({
   name: 'employment_outbound',
@@ -70,5 +111,7 @@ export const outboundDomain = defineDomain({
     messages: domainTable<string, OutboundMessage>(messageSchema),
     threads: domainTable<string, OutboundThread>(threadSchema),
     suppressions: domainTable<string, OutboundSuppression>(suppressionSchema),
+    classifications: domainTable<string, OutboundReplyClassification>(replyClassificationSchema),
+    followups: domainTable<string, OutboundFollowUp>(followUpSchema),
   },
 })

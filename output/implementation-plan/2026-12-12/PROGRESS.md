@@ -540,17 +540,46 @@ Result: focused host/desktop/sidebar suite passes 34 files and 224 tests; the em
 
 Not verified: live Gmail or AgentMail connector responses, real portal account-existence responses beyond Main credential references, or browser partition reuse across a Desktop process restart. Real browser cookies and external-provider behavior remain external credential checks.
 
+## Phase 6.6 — outbound completion without a live provider
+
+Implemented:
+
+- Deterministic reply classification in `employment-outbound/src/reply.ts` classifies `opt_out`, `out_of_office`, `not_interested`, `interested` and `unclassified` from normalized, bounded reply text with ordered regex rules and records the exact matched phrase plus `textSha256` and `ruleVersion: reply-rules-v1`. An optional `outboundReplyJudge` service is consulted only when rules leave a reply unclassified; it requires an id, version and positive `rubricVersion`, and judge decisions record `judge.id`, `judge.version`, `rubricVersion` and bounded judge evidence. Invalid judge configuration fails loud.
+- Durable outbound tables add `followups` and `classifications`. `outbound_followup` queues one drafted message through a DSH Schedule `after` task (prompt names the follow-up message and target preset), lists/cancels tasks and dispatches only through the existing Employment action ledger/provider path. Scheduling/listing/cancelling/planning performs zero provider sends. `outbound_send` was refactored to share dispatch logic with follow-up dispatch.
+- `outbound_thread` adds `reply` and `poll`. `reply` records the thread reply, classifies it, stores evidence, cancels every scheduled follow-up for that address across campaigns (and deletes their Schedule tasks), and suppresses explicit opt-outs globally; `outbound_contact suppress` uses the same suppression helper so queued follow-ups cancel before dispatch. `outbound_send reconcile` routes provider-reported replies through the same classification/cancellation path.
+- `inbound.ts` defines the bounded read-only `outboundInboundPoller` seam and `pollOutboundInbound` helper (max 50 messages/page, 20,000 chars/message text, cursor forwarding, validation and truncation flag). `outbound_thread poll` applies returned replies to matching/new threads, skips unknown or suppressed senders, classifies and cancels follow-ups, and never calls the provider send path.
+- Outbound capability manifest admits `outbound_followup`; package README pairs and outbound tool-schema snapshot were updated; `employment-outbound` declares the `dsh-schedule` peer/dev dependency and tsconfig reference.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm exec vitest run packages/experimental/employment-outbound/tests packages/experimental/employment-policy/tests
+corepack pnpm run typecheck
+corepack pnpm run lint
+corepack pnpm run verify-no-nested-ternary
+DSH_SNAPSHOT=refresh corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t "employment-outbound"
+corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t "employment-outbound"
+corepack pnpm run hygiene
+corepack pnpm run check:i18n
+corepack pnpm run doc-sync
+corepack pnpm run test:docs
+corepack pnpm run build
+```
+
+Result: outbound + policy suite passes 6 files and 36 tests; `typecheck` reports 5 of 5 gates passing; `lint`, `verify-no-nested-ternary`, `hygiene` (31/31), `check:i18n` (3/3), `doc-sync` (43/43), `test:docs` (21/21) and `build` (10/10, 456 artifacts) pass. The employment-outbound recorded snapshot was refreshed for the new tool/operations and replays unchanged.
+
+Not verified: real outbound mail send/reconciliation, real inbound mailbox polling or live Schedule delivery; production AgentMail/Gmail adapters and live credentials remain external and provider/Schedule/poller doubles cover these seams.
+
 ## Remaining work and resume point
 
-Slices 6.1, 6.2, 6.3 and 6.4 landed locally in reviewable slices. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
+Slices 6.1, 6.2, 6.3, 6.4 and 6.5 landed locally in reviewable slices; Phase 6.6 is implemented locally. The tree carries only local design artifacts under `output/diagrams`, `output/imagegen` and `output/research`; no compiled output remains under `src`.
 
-Next actionable step: Phase 6.6 — outbound completion without a live provider ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.4, its hygiene/i18n gate-debt cleanup and Phase 6.5 are complete locally, and 6.6–6.7 remain before Phase 7 realtime voice.
+Next actionable step: Slice 6.7 — release gates, live checklist and branch hygiene ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.4, its hygiene/i18n gate-debt cleanup, Phase 6.5 and Phase 6.6 are complete locally, and Slice 6.7 remains before Phase 7 realtime voice.
 
 Known limitations recorded at 14 December 2026:
 
 - The inline in-harness browser now binds Employment task leases to task + session + account and keys persistent partitions by account + origin; generic tabs remain workspace-scoped. Existing-account probing checks Main credential references and verification-message correlation relies on read-only connector tool output, with live mailboxes external; no external browser provider is planned.
-- Provider sign-in is committed. Search ships the DeepSeek providers and the independent Brave Search provider (`web-search-brave`), selectable in **Web search and fetch**; live Brave key validation remains external (Firecrawl optional later). The mail `OutboundProvider` seam has only fixture adapters; AgentMail (recommended default) and Gmail (when the user connects it for sending) are both supported adapters, with production wiring and live tests external. Phase 6.6.
-- Outbound still lacks reply classification, follow-up scheduling and cancellation, cross-campaign suppression and the bounded inbound polling seam; planning produces drafts only. Phase 6.6.
+- Provider sign-in is committed. Search ships the DeepSeek providers and the independent Brave Search provider (`web-search-brave`), selectable in **Web search and fetch**; live Brave key validation remains external (Firecrawl optional later). The mail `OutboundProvider` seam has only fixture adapters; AgentMail (recommended default) and Gmail (when the user connects it for sending) are both supported adapters, with production wiring and live tests external. Phase 6.6 implements reply classification, scheduled follow-up cancellation, cross-campaign suppression and bounded read-only inbound polling against doubles; production adapters and live mail validation remain external.
 - Fact supersession is two writes (a crash can leave two apparent current versions resolved by highest version); a second process writing the same domain is unsupported; account, draft, posting and application uniqueness is serialized in one Host process only. Legacy duplicates are collapsed at Apply startup (newest account per tenant, highest-revision draft per posting).
 - Context assembly is a tool result, not a request-assembly plugin; the persona prompts instruct the model to call it, but nothing enforces that step.
 - Keyless fixtures exist for `employment-memory`, `employment-apply`, `employment-outbound` and `employment-interview`, and all four replay at committed HEAD. Broader evaluation suites and release gating remain Phase 8.
@@ -573,4 +602,5 @@ Known limitations recorded at 14 December 2026:
 - `tsconfig.base.json`, `tsconfig.host.json`, `scripts/experimental-package-policy.ts`, `scripts/check-workspace-constraints.ts`
 - `apps/desktop/src/{browser-guests.ts,employment-apply.ts,employment-vault.ts,employment-errors.ts,main.ts,preload-app.ts,preload-browser.ts}`; `packages/client/ui-sidebar-browser/src/{types.ts,client/index.ts,client/browser/BrowserController.ts,client/browser/BrowserPage.ts,client/electron/ElectronWebViewImpl.ts,client/view/BrowserBody.tsx}`
 - `packages/experimental/employment-apply/src/{index.ts,native-client.ts,types.ts,verification.ts}` and tests; `packages/experimental/employment-automation/src/client/apply/register.ts`; `snapshots/session/employment-apply/tool-schemas.expected.json`
+- `packages/experimental/employment-outbound/src/{core.ts,domain.ts,index.ts,reply.ts,inbound.ts,followups.ts,types.ts}`, package metadata/tsconfig/READMe pairs and tests; `packages/experimental/employment-policy/src/capabilities.ts`; `snapshots/session/employment-outbound/tool-schemas.expected.json`
 - README pairs and generated documentation for the changed packages

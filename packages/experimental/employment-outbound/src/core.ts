@@ -2,15 +2,17 @@
 import { createHash } from 'node:crypto'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type {
-  OutboundContact, OutboundContactInput, OutboundMessage, OutboundMessageInput, OutboundSuppression,
-  OutboundThread, OutboundThreadInput,
+  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundMessage, OutboundMessageInput,
+  OutboundReplyClassification, OutboundReplyEvidence, OutboundReplyOutcome, OutboundSuppression, OutboundThread,
+  OutboundThreadInput,
 } from './domain.ts'
 import type { OutboundSendReceipt } from './provider.ts'
 import { outboundDomain } from './domain.ts'
 
 export type {
-  OutboundContact, OutboundContactInput, OutboundMessage, OutboundMessageInput, OutboundMessageStatus,
-  OutboundSuppression, OutboundThread, OutboundThreadInput,
+  OutboundContact, OutboundContactInput, OutboundFollowUp, OutboundFollowUpState, OutboundMessage, OutboundMessageInput,
+  OutboundMessageStatus, OutboundReplyClassification, OutboundReplyEvidence, OutboundReplyOutcome, OutboundSuppression,
+  OutboundThread, OutboundThreadInput,
 } from './domain.ts'
 
 /**
@@ -114,6 +116,13 @@ export class OutboundCore {
           if (thread.contactId === contact.id && thread.status === 'open') {
             await this.domain.table('threads').put(thread.id, { ...thread, status: 'suppressed', updatedAt: suppression.at })
           }
+        }
+      }
+      for (const followUp of this.listFollowUps()) {
+        if (followUp.address === normalized && followUp.state === 'scheduled') {
+          await this.domain.table('followups').put(followUp.id, {
+            ...followUp, state: 'cancelled', reason: 'suppressed', updatedAt: suppression.at,
+          })
         }
       }
       return suppression
@@ -364,4 +373,187 @@ export class OutboundCore {
     return [...this.domain.table('suppressions').entries()].map(([, value]) => value)
       .sort((left, right) => right.at - left.at)
   }
+  /**
+   * Schedule one drafted follow-up message through its Schedule task identity.
+   * @param input - drafted message, account, Schedule id and due time.
+   * @returns the durable scheduled follow-up.
+   */
+  scheduleFollowUp(input: {
+    readonly messageId: string
+    readonly accountId: string
+    readonly scheduleId: string
+    readonly dueAt: number
+  }): Promise<OutboundFollowUp> {
+    return this.serialize(async () => {
+      const message = this.getMessage(input.messageId)
+      if (message === undefined) throw new Error(`unknown message ${input.messageId}`)
+      if (message.status !== 'draft') throw new Error(`message ${input.messageId} is ${message.status}, not a draft`)
+      const contact = this.listContacts().find(candidate => candidate.id === message.contactId)
+      if (contact === undefined) throw new Error(`unknown contact ${message.contactId}`)
+      if (contact.suppressed || this.isSuppressed(contact.address)) throw new Error(`contact ${contact.address} is suppressed`)
+      if (input.accountId.trim() === '') throw new Error('follow-up requires an account id')
+      if (input.scheduleId.trim() === '') throw new Error('follow-up requires a Schedule identity')
+      const active = this.listFollowUps({ contactId: contact.id }).find(candidate =>
+        candidate.messageId === message.id && candidate.state === 'scheduled')
+      if (active !== undefined) throw new Error(`message ${message.id} already has a scheduled follow-up`)
+      const now = Date.now()
+      const followUp: OutboundFollowUp = {
+        id: `followup-${String(now)}-${String(++this.sequence)}`,
+        messageId: message.id,
+        contactId: contact.id,
+        address: contact.address,
+        ...message.threadId === undefined ? {} : { threadId: message.threadId },
+        accountId: input.accountId,
+        scheduleId: input.scheduleId,
+        dueAt: input.dueAt,
+        state: 'scheduled',
+        createdAt: now,
+        updatedAt: now,
+      }
+      await this.domain.table('followups').put(followUp.id, followUp)
+      return followUp
+    })
+  }
+
+  /**
+   * Read one scheduled follow-up.
+   * @param id - follow-up identity.
+   * @returns the follow-up, or undefined.
+   */
+  getFollowUp(id: string): OutboundFollowUp | undefined {
+    return this.domain.table('followups').get(id)
+  }
+
+  /**
+   * Find the newest follow-up attached to one drafted message.
+   * @param messageId - message identity.
+   * @returns the matching follow-up, or undefined.
+   */
+  followUpForMessage(messageId: string): OutboundFollowUp | undefined {
+    return this.listFollowUps().find(candidate => candidate.messageId === messageId)
+  }
+
+  /**
+   * List follow-ups newest first with optional contact, address or state filters.
+   * @param filter - optional filters.
+   * @returns matching follow-ups.
+   */
+  listFollowUps(filter: {
+    readonly contactId?: string
+    readonly address?: string
+    readonly state?: OutboundFollowUpState
+  } = {}): OutboundFollowUp[] {
+    return [...this.domain.table('followups').entries()].map(([, value]) => value)
+      .filter(item => (filter.contactId === undefined || item.contactId === filter.contactId)
+        && (filter.address === undefined || item.address === normalizeAddress(filter.address))
+        && (filter.state === undefined || item.state === filter.state))
+      .sort((left, right) => right.updatedAt - left.updatedAt)
+  }
+
+  /**
+   * Cancel one scheduled follow-up before dispatch; repeated cancellation keeps the first reason.
+   * @param id - follow-up identity.
+   * @param reason - why the follow-up must not be sent.
+   * @returns the durable follow-up, or undefined when missing.
+   */
+  cancelFollowUp(id: string, reason: string): Promise<OutboundFollowUp | undefined> {
+    return this.serialize(async () => {
+      const followUp = this.getFollowUp(id)
+      if (followUp === undefined) return undefined
+      if (followUp.state !== 'scheduled') return followUp
+      if (reason.trim() === '') throw new Error('follow-up cancellation requires a reason')
+      const updated: OutboundFollowUp = { ...followUp, state: 'cancelled', reason, updatedAt: Date.now() }
+      await this.domain.table('followups').put(followUp.id, updated)
+      return updated
+    })
+  }
+
+  /**
+   * Cancel scheduled follow-ups for one normalized address across every campaign.
+   * @param address - recipient address.
+   * @param reason - why these follow-ups must not be sent.
+   * @returns the updated follow-ups.
+   */
+  cancelFollowUpsForAddress(address: string, reason: string): Promise<OutboundFollowUp[]> {
+    return this.serialize(async () => {
+      if (reason.trim() === '') throw new Error('follow-up cancellation requires a reason')
+      const normalized = normalizeAddress(address)
+      const updated: OutboundFollowUp[] = []
+      const now = Date.now()
+      for (const followUp of this.listFollowUps({ address: normalized })) {
+        if (followUp.state !== 'scheduled') continue
+        const next: OutboundFollowUp = { ...followUp, state: 'cancelled', reason, updatedAt: now }
+        await this.domain.table('followups').put(followUp.id, next)
+        updated.push(next)
+      }
+      return updated
+    })
+  }
+
+  /**
+   * Record one follow-up dispatch outcome.
+   * @param id - follow-up identity.
+   * @param state - terminal or unknown state.
+   * @param error - optional safe failure explanation.
+   * @returns the updated follow-up.
+   */
+  markFollowUp(id: string, state: Exclude<OutboundFollowUpState, 'scheduled' | 'cancelled'>, error?: string): Promise<OutboundFollowUp> {
+    return this.serialize(async () => {
+      const followUp = this.getFollowUp(id)
+      if (followUp === undefined) throw new Error(`unknown follow-up ${id}`)
+      if (followUp.state !== 'scheduled') return followUp
+      const updated: OutboundFollowUp = {
+        ...followUp, state, ...error === undefined ? {} : { error }, updatedAt: Date.now(),
+      }
+      await this.domain.table('followups').put(id, updated)
+      return updated
+    })
+  }
+
+  /**
+   * Persist one reply classification with its rule/judge versions and evidence.
+   * @param input - thread/contact identity, outcome, versions and bounded evidence.
+   * @returns the durable classification record.
+   */
+  recordClassification(input: {
+    readonly threadId: string
+    readonly contactId: string
+    readonly providerThreadId: string
+    readonly outcome: OutboundReplyOutcome
+    readonly ruleVersion: string
+    readonly judge?: { readonly id: string; readonly version: string; readonly rubricVersion: number }
+    readonly evidence: OutboundReplyEvidence
+    readonly replyAt: number
+  }): Promise<OutboundReplyClassification> {
+    return this.serialize(async () => {
+      const now = Date.now()
+      const classification: OutboundReplyClassification = {
+        id: `classification-${String(now)}-${String(++this.sequence)}`,
+        threadId: input.threadId,
+        contactId: input.contactId,
+        providerThreadId: input.providerThreadId,
+        outcome: input.outcome,
+        ruleVersion: input.ruleVersion,
+        ...input.judge === undefined ? {} : { judge: { ...input.judge } },
+        evidence: { ...input.evidence },
+        replyAt: input.replyAt,
+        createdAt: now,
+      }
+      await this.domain.table('classifications').put(classification.id, classification)
+      return classification
+    })
+  }
+
+  /**
+   * List reply classifications newest first with optional thread/contact filters.
+   * @param filter - optional thread or contact identity.
+   * @returns matching durable classifications.
+   */
+  listClassifications(filter: { readonly threadId?: string; readonly contactId?: string } = {}): OutboundReplyClassification[] {
+    return [...this.domain.table('classifications').entries()].map(([, value]) => value)
+      .filter(item => (filter.threadId === undefined || item.threadId === filter.threadId)
+        && (filter.contactId === undefined || item.contactId === filter.contactId))
+      .sort((left, right) => right.replyAt - left.replyAt || right.createdAt - left.createdAt)
+  }
+
 }

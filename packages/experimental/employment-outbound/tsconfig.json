@@ -12,6 +12,7 @@
     { "path": "../../util/brand" },
     { "path": "../../util/values" },
     { "path": "../employment-actions" },
-    { "path": "../employment-notifications/tsconfig.host.json" }
+    { "path": "../employment-notifications/tsconfig.host.json" },
+    { "path": "../../schedule/schedule" }
   ]
 }

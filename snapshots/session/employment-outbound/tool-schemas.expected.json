@@ -550,6 +550,56 @@
       }
     },
     {
+      "name": "outbound_followup",
+      "description": "Queue, cancel, list or dispatch one follow-up draft through DSH Schedule and the Employment action ledger. Scheduling only creates the Schedule task and durable follow-up, performing zero external writes. Any recorded reply or opt-out cancels queued follow-ups across the address and removes their Schedule tasks before dispatch; dispatch rechecks suppression and replies before calling the provider.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "schedule",
+                  "cancel",
+                  "dispatch",
+                  "list"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "description": "cancel/dispatch: follow-up identity."
+              },
+              "messageId": {
+                "type": "string",
+                "description": "schedule/cancel/dispatch/list: drafted follow-up message identity."
+              },
+              "accountId": {
+                "type": "string",
+                "description": "schedule: connected mail account identity."
+              },
+              "afterSeconds": {
+                "type": "number",
+                "description": "schedule: delay before the Schedule wakeup becomes due."
+              },
+              "contactId": {
+                "type": "string",
+                "description": "list: optional exact contact filter."
+              }
+            },
+            "required": [
+              "op"
+            ]
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      }
+    },
+    {
       "name": "outbound_message",
       "description": "Create or update a message draft for an unsuppressed contact. Drafting never sends; every edit increments the revision and recomputes the body hash. A sent message is immutable. Sending and provider reconciliation remain separate actions.",
       "parameters": {
@@ -609,7 +659,7 @@
     },
     {
       "name": "outbound_send",
-      "description": "Send one drafted message through the configured provider adapter behind the Employment action ledger. The address is rechecked for suppression immediately before dispatch, the action is reserved and claimed, and provider acceptance plus its message/thread identities are recorded. A lost or ambiguous response leaves the message unknown and must be reconciled by provider identity before any retry. Use recover to repair terminal messages or query provider acceptance after a restart.",
+      "description": "Send one drafted message through the configured provider adapter behind the Employment action ledger. The address is rechecked for suppression immediately before dispatch, the action is reserved and claimed, and provider acceptance plus its message/thread identities are recorded. A lost or ambiguous response leaves the message unknown and must be reconciled by provider identity before any retry. Reconciliation records any provider-reported reply through classification and follow-up cancellation. Use recover to repair terminal messages or query provider acceptance after a restart.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -627,7 +677,7 @@
               },
               "id": {
                 "type": "string",
-                "description": "send: message identity."
+                "description": "send/reconcile: message identity."
               },
               "accountId": {
                 "type": "string",
@@ -650,7 +700,7 @@
     },
     {
       "name": "outbound_thread",
-      "description": "Link a provider thread to an outbound contact, or read known threads. Linking records the provider identity and keeps it distinct from any drafted message. A suppressed contact cannot gain a new open thread.",
+      "description": "Link a provider thread to an outbound contact, record or poll replies, or read known threads. Linking records the provider identity and keeps it distinct from any drafted message. A suppressed contact cannot gain a new open thread. Recording a reply classifies it deterministically first, records the rules version and optional versioned judge/rubric evidence, cancels queued follow-ups for that address across campaigns, and suppresses explicit opt-outs. Polling calls the configured read-only inbound adapter once for one bounded page and applies the same reply handling; it never sends mail.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -663,7 +713,9 @@
                 "enum": [
                   "link",
                   "get",
-                  "list"
+                  "list",
+                  "reply",
+                  "poll"
                 ]
               },
               "id": {
@@ -676,11 +728,31 @@
               },
               "providerThreadId": {
                 "type": "string",
-                "description": "link: provider thread identity."
+                "description": "link/reply: provider thread identity."
               },
               "subject": {
                 "type": "string",
                 "description": "link: thread subject."
+              },
+              "text": {
+                "type": "string",
+                "description": "reply: inbound reply text to classify and record."
+              },
+              "replyAt": {
+                "type": "number",
+                "description": "reply: observed reply timestamp in epoch milliseconds."
+              },
+              "accountId": {
+                "type": "string",
+                "description": "poll: connected mail account identity."
+              },
+              "cursor": {
+                "type": "string",
+                "description": "poll: opaque cursor from the previous page."
+              },
+              "limit": {
+                "type": "number",
+                "description": "poll: maximum messages in this bounded page (1-50, default 20)."
               }
             },
             "required": [

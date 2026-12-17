@@ -96,3 +96,87 @@ describe('messages and threads', () => {
     })
   })
 })
+
+
+describe('follow-ups and reply classifications', () => {
+  it('persists follow-up ownership and classifications across restart', async () => {
+    const pool = new MemoryMediaPool()
+    let followUpId = ''
+    let classificationId = ''
+    await once(pool, async (core) => {
+      const contact = await core.saveContact({ name: 'Ada', address: 'ada@example.test', source: 'company page' })
+      const message = await core.draftMessage({ contactId: contact.id, subject: 'Role', body: 'Hello' })
+      const followUp = await core.scheduleFollowUp({
+        messageId: message.id, accountId: 'mail-account', scheduleId: 'schedule-1', dueAt: 5_000,
+      })
+      followUpId = followUp.id
+      expect(followUp).toMatchObject({ state: 'scheduled', address: 'ada@example.test', scheduleId: 'schedule-1' })
+      expect(core.followUpForMessage(message.id)?.id).toBe(followUp.id)
+      expect(core.listFollowUps({ contactId: contact.id })).toHaveLength(1)
+      expect(core.listFollowUps({ address: 'ADA@example.test', state: 'scheduled' })).toHaveLength(1)
+      await expect(core.scheduleFollowUp({
+        messageId: message.id, accountId: 'mail-account', scheduleId: 'schedule-2', dueAt: 6_000,
+      })).rejects.toThrow('already has a scheduled follow-up')
+      const classification = await core.recordClassification({
+        threadId: 'thread-1', contactId: contact.id, providerThreadId: 'provider-thread-1',
+        outcome: 'interested', ruleVersion: 'reply-rules-v1',
+        evidence: { source: 'rules', rule: 'interested', quote: 'interested', textSha256: 'a'.repeat(64) },
+        replyAt: 2_000,
+      })
+      classificationId = classification.id
+      expect(core.listClassifications({ threadId: 'thread-1', contactId: contact.id })).toHaveLength(1)
+      expect(await core.cancelFollowUp(followUpId, 'reply')).toMatchObject({ state: 'cancelled', reason: 'reply' })
+      expect(await core.cancelFollowUp(followUpId, 'late')).toMatchObject({ state: 'cancelled', reason: 'reply' })
+    })
+    await once(pool, async (core) => {
+      expect(core.getFollowUp(followUpId)).toMatchObject({ state: 'cancelled', reason: 'reply' })
+      expect(core.getFollowUp('missing')).toBeUndefined()
+      expect(core.listClassifications()[0]).toMatchObject({
+        id: classificationId, outcome: 'interested', ruleVersion: 'reply-rules-v1',
+        evidence: { source: 'rules', rule: 'interested', quote: 'interested' },
+      })
+      expect(core.listFollowUps({ state: 'cancelled' })).toHaveLength(1)
+    })
+  })
+
+  it('cancels queued follow-ups across campaigns when an address is suppressed', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const contact = await core.saveContact({ name: 'Ada', address: 'ada@example.test', source: 'company page' })
+    const first = await core.draftMessage({ contactId: contact.id, subject: 'Role A', body: 'Hello', roleId: 'role-a', companyId: 'company-a' })
+    const second = await core.draftMessage({ contactId: contact.id, subject: 'Role B', body: 'Hello', roleId: 'role-b', companyId: 'company-b' })
+    const followA = await core.scheduleFollowUp({ messageId: first.id, accountId: 'account-a', scheduleId: 'schedule-a', dueAt: 1_000 })
+    const followB = await core.scheduleFollowUp({ messageId: second.id, accountId: 'account-b', scheduleId: 'schedule-b', dueAt: 2_000 })
+    const cancelled = await core.cancelFollowUpsForAddress('ADA@example.test', 'reply')
+    expect(cancelled.map(item => item.id).sort()).toEqual([followA.id, followB.id].sort())
+    expect(core.listFollowUps({ state: 'scheduled' })).toHaveLength(0)
+    await expect(core.cancelFollowUpsForAddress('ada@example.test', '')).rejects.toThrow('reason')
+    await expect(core.cancelFollowUp('missing', 'reply')).resolves.toBeUndefined()
+
+    const third = await core.draftMessage({ contactId: contact.id, subject: 'Role C', body: 'Hello' })
+    const followC = await core.scheduleFollowUp({ messageId: third.id, accountId: 'account-c', scheduleId: 'schedule-c', dueAt: 3_000 })
+    await expect(core.cancelFollowUp(followC.id, '')).rejects.toThrow('reason')
+    await core.suppress('ada@example.test', 'opted out')
+    expect(core.getFollowUp(followC.id)).toMatchObject({ state: 'cancelled', reason: 'suppressed' })
+    expect(await core.markFollowUp(followC.id, 'sent')).toMatchObject({ state: 'cancelled' })
+    await expect(core.scheduleFollowUp({ messageId: third.id, accountId: 'account-c', scheduleId: 'schedule-d', dueAt: 4_000 }))
+      .rejects.toThrow('suppressed')
+  })
+
+  it('validates follow-up inputs and terminal state updates', async () => {
+    const { core, close } = await open()
+    cleanups.push(close)
+    const contact = await core.saveContact({ name: 'Ada', address: 'ada@example.test', source: 'company page' })
+    const draft = await core.draftMessage({ contactId: contact.id, subject: 'Role', body: 'Hello' })
+    await expect(core.scheduleFollowUp({ messageId: 'missing', accountId: 'a', scheduleId: 's', dueAt: 1 })).rejects.toThrow('unknown message')
+    await expect(core.scheduleFollowUp({ messageId: draft.id, accountId: ' ', scheduleId: 's', dueAt: 1 })).rejects.toThrow('account id')
+    await expect(core.scheduleFollowUp({ messageId: draft.id, accountId: 'a', scheduleId: ' ', dueAt: 1 })).rejects.toThrow('Schedule identity')
+    await core.markQueued(draft.id, 'action-1')
+    await expect(core.scheduleFollowUp({ messageId: draft.id, accountId: 'a', scheduleId: 's', dueAt: 1 })).rejects.toThrow('not a draft')
+    const one = await core.draftMessage({ contactId: contact.id, subject: 'One', body: 'Hello' })
+    const followUp = await core.scheduleFollowUp({ messageId: one.id, accountId: 'a', scheduleId: 's-1', dueAt: 1 })
+    expect(await core.markFollowUp(followUp.id, 'unknown', 'lost reply')).toMatchObject({ state: 'unknown', error: 'lost reply' })
+    expect(await core.markFollowUp(followUp.id, 'sent')).toMatchObject({ state: 'unknown' })
+    await expect(core.markFollowUp('missing', 'sent')).rejects.toThrow('unknown follow-up')
+  })
+})

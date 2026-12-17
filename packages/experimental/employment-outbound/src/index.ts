@@ -9,6 +9,11 @@ import { emitNotification } from '@deepseek-ai/dsh-employment-notifications/emit
 import type {} from './store/index.ts'
 import type { OutboundProvider } from './provider.ts'
 import { recoverOutbound } from './recover.ts'
+import {
+  cancelOutboundFollowUp, createOutboundFollowUp, recordOutboundReply, suppressOutboundAddress,
+} from './followups.ts'
+import { pollOutboundInbound } from './inbound.ts'
+import type { OutboundMessage } from './types.ts'
 
 export const name = 'employment-outbound'
 
@@ -64,16 +69,44 @@ const messageOperation = z.object({
 })
 
 const threadOperation = z.object({
-  op: z.enum(['link', 'get', 'list']),
+  op: z.enum(['link', 'get', 'list', 'reply', 'poll']),
   id: z.string().min(1).optional(),
   contactId: z.string().min(1).optional(),
   providerThreadId: z.string().min(1).optional(),
   subject: z.string().min(1).optional(),
+  text: z.string().max(100_000).optional(),
+  replyAt: z.number().int().nonnegative().optional(),
+  accountId: z.string().min(1).optional(),
+  cursor: z.string().max(1000).optional(),
+  limit: z.number().int().min(1).max(50).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.op === 'link' && (value.contactId === undefined || value.providerThreadId === undefined)) {
     ctx.addIssue({ code: 'custom', message: 'link requires contactId and providerThreadId' })
   }
   if (value.op === 'get' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'get requires id' })
+  if (value.op === 'reply' && (value.providerThreadId === undefined || value.text === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'reply requires providerThreadId and text' })
+  }
+  if (value.op === 'poll' && value.accountId === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'poll requires accountId' })
+  }
+})
+
+/** Follow-up scheduling and dispatch operations. */
+const followUpOperation = z.object({
+  op: z.enum(['schedule', 'cancel', 'dispatch', 'list']),
+  id: z.string().min(1).optional(),
+  messageId: z.string().min(1).optional(),
+  accountId: z.string().min(1).optional(),
+  afterSeconds: z.number().int().min(1).max(30 * 86_400).optional(),
+  contactId: z.string().min(1).optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.op === 'schedule' && (value.messageId === undefined || value.accountId === undefined || value.afterSeconds === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'schedule requires messageId, accountId and afterSeconds' })
+  }
+  if ((value.op === 'cancel' || value.op === 'dispatch') && value.id === undefined && value.messageId === undefined) {
+    ctx.addIssue({ code: 'custom', message: `${value.op} requires id or messageId` })
+  }
 })
 
 /** Delivery and reconciliation operations. */
@@ -97,6 +130,59 @@ const sendOperation = z.object({
  */
 export function apply(ctx: Context): void {
   const core = ctx.outboundStore.core
+  const deliverMessage = async (
+    messageId: string, accountId: string, provider: OutboundProvider, sessionId?: string,
+  ): Promise<OutboundMessage> => {
+    const actions = ctx.employmentActions.core
+    return await actions.serializeAccount(accountId, async () => {
+      const message = core.getMessage(messageId)
+      if (message === undefined) throw new Error(`unknown message ${messageId}`)
+      if (message.status !== 'draft') throw new Error(`message ${messageId} is ${message.status}, not a draft`)
+      const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
+      if (contact === undefined) throw new Error(`unknown contact ${message.contactId}`)
+      if (contact.suppressed || core.isSuppressed(contact.address)) throw new Error(`contact ${contact.address} is suppressed`)
+      await actions.ensureBudget('outbound-sends', null)
+      const actionId = brandString<ActionId>(`outbound-${message.id}`)
+      const reserved = await actions.reserve({
+        actionId, idempotencyKey: `outbound:${message.id}:${String(message.revision)}`, kind: 'outbound_send',
+        target: { recipient: contact.address, accountId },
+        budgetId: 'outbound-sends', payloadSha256: message.bodySha256,
+      })
+      if (reserved.kind === 'cap-reached') throw new Error('outbound send budget is exhausted')
+      if (reserved.kind === 'conflict') throw new Error('outbound action conflicts with an existing reservation')
+      if (reserved.intent.state === 'unknown' || reserved.intent.state === 'dispatched') {
+        throw new Error('outbound send is already in doubt; reconcile before retrying')
+      }
+      const claim = await actions.claim({ actionId: reserved.intent.id, owner: 'outbound-send', leaseMs: 60_000 })
+      await core.markQueued(message.id, reserved.intent.id)
+      try {
+        const receipt = await provider.send({
+          actionId: reserved.intent.id, messageId: message.id, address: contact.address,
+          subject: message.subject, body: message.body,
+        })
+        const sent = await core.markSent(message.id, receipt)
+        await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
+          fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: receipt.providerMessageId })
+        return sent
+      } catch (error) {
+        await core.markSendUnknown(message.id)
+        await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
+          fencingToken: claim.intent.fencingToken, outcome: 'unknown',
+          error: error instanceof Error ? error.message : 'outbound send outcome unknown' })
+        await emitNotification(ctx, {
+          kind: 'outbound_send_unknown',
+          severity: 'warning',
+          dedupeKey: `outbound:send-unknown:${message.id}:${reserved.intent.id}`,
+          deepLink: {
+            ...sessionId === undefined ? {} : { sessionId },
+            recordKind: 'outbound_message',
+            recordId: message.id,
+          },
+        })
+        throw error
+      }
+    })
+  }
   ctx.tools.register(defineTool({
     name: 'outbound_contact', environment: 'independent', timeoutMs: 15_000,
     description: 'Save, read, list or suppress an outreach contact. Addresses are normalized; one contact exists per address. A suppression blocks drafting and closes open threads. Record the source and the observed remit instead of inferring relationship or consent.',
@@ -135,7 +221,10 @@ export function apply(ctx: Context): void {
           return { result: json({ contact }) }
         }
         case 'list': return { result: json({ contacts: core.listContacts(), suppressions: core.listSuppressions() }) }
-        case 'suppress': return { result: json({ suppression: await core.suppress(request.address ?? '', request.reason ?? '') }) }
+        case 'suppress': {
+          const suppressed = await suppressOutboundAddress(ctx, core, request.address ?? '', request.reason ?? '')
+          return { result: json(suppressed) }
+        }
       }
     },
   }))
@@ -182,21 +271,26 @@ export function apply(ctx: Context): void {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'outbound_thread', environment: 'independent', timeoutMs: 15_000,
-    description: 'Link a provider thread to an outbound contact, or read known threads. Linking records the provider identity and keeps it distinct from any drafted message. A suppressed contact cannot gain a new open thread.',
+    name: 'outbound_thread', environment: 'independent', timeoutMs: 60_000,
+    description: 'Link a provider thread to an outbound contact, record or poll replies, or read known threads. Linking records the provider identity and keeps it distinct from any drafted message. A suppressed contact cannot gain a new open thread. Recording a reply classifies it deterministically first, records the rules version and optional versioned judge/rubric evidence, cancels queued follow-ups for that address across campaigns, and suppresses explicit opt-outs. Polling calls the configured read-only inbound adapter once for one bounded page and applies the same reply handling; it never sends mail.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
-          op: { type: 'string', required: true, enum: ['link', 'get', 'list'] },
+          op: { type: 'string', required: true, enum: ['link', 'get', 'list', 'reply', 'poll'] },
           id: { type: 'string', description: 'get: thread identity.' },
           contactId: { type: 'string', description: 'link: contact identity.' },
-          providerThreadId: { type: 'string', description: 'link: provider thread identity.' },
+          providerThreadId: { type: 'string', description: 'link/reply: provider thread identity.' },
           subject: { type: 'string', description: 'link: thread subject.' },
+          text: { type: 'string', description: 'reply: inbound reply text to classify and record.' },
+          replyAt: { type: 'number', description: 'reply: observed reply timestamp in epoch milliseconds.' },
+          accountId: { type: 'string', description: 'poll: connected mail account identity.' },
+          cursor: { type: 'string', description: 'poll: opaque cursor from the previous page.' },
+          limit: { type: 'number', description: 'poll: maximum messages in this bounded page (1-50, default 20).' },
         } },
     },
     output: { schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    async execute(args) {
+    async execute(args, exec) {
       const { operation: request } = z.object({ operation: threadOperation }).parse(args)
       switch (request.op) {
         case 'link': {
@@ -212,18 +306,70 @@ export function apply(ctx: Context): void {
           return { result: json({ thread }) }
         }
         case 'list': return { result: json({ threads: core.listThreads() }) }
+        case 'reply': {
+          const recorded = await recordOutboundReply(ctx, core, {
+            providerThreadId: request.providerThreadId ?? '',
+            text: request.text ?? '',
+            ...request.replyAt === undefined ? {} : { replyAt: request.replyAt },
+            signal: exec.signal,
+          })
+          return { result: json({
+            thread: recorded.thread,
+            classification: recorded.classification,
+            cancelledFollowUps: recorded.cancelledFollowUps,
+          }) }
+        }
+        case 'poll': {
+          const page = await pollOutboundInbound(ctx, {
+            accountId: request.accountId ?? '',
+            ...request.cursor === undefined ? {} : { cursor: request.cursor },
+            ...request.limit === undefined ? {} : { limit: request.limit },
+            signal: exec.signal,
+          })
+          const replies: Record<string, unknown>[] = []
+          for (const message of page.messages) {
+            const providerThreadId = message.providerThreadId ?? message.providerMessageId
+            const existingThread = core.listThreads().find(candidate => candidate.providerThreadId === providerThreadId)
+            let thread = existingThread
+            const contact = existingThread === undefined
+              ? core.contactFor(message.from)
+              : core.listContacts().find(candidate => candidate.id === existingThread.contactId)
+            if (contact === undefined) continue
+            if (thread === undefined) {
+              if (contact.suppressed || core.isSuppressed(contact.address)) continue
+              thread = await core.linkThread({
+                contactId: contact.id, providerThreadId,
+                ...message.subject === undefined ? {} : { subject: message.subject },
+              })
+            }
+            const recorded = await recordOutboundReply(ctx, core, {
+              providerThreadId, text: message.text, replyAt: message.receivedAt, signal: exec.signal,
+            })
+            replies.push({
+              providerMessageId: message.providerMessageId,
+              threadId: thread.id,
+              classification: recorded.classification,
+              cancelledFollowUpIds: recorded.cancelledFollowUps.map(followUp => followUp.id),
+            })
+          }
+          return { result: json({
+            messages: page.messages, replies,
+            ...page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor },
+            truncated: page.truncated === true,
+          }) }
+        }
       }
     },
   }))
 
   ctx.tools.register(defineTool({
     name: 'outbound_send', environment: 'independent', timeoutMs: 60_000,
-    description: 'Send one drafted message through the configured provider adapter behind the Employment action ledger. The address is rechecked for suppression immediately before dispatch, the action is reserved and claimed, and provider acceptance plus its message/thread identities are recorded. A lost or ambiguous response leaves the message unknown and must be reconciled by provider identity before any retry. Use recover to repair terminal messages or query provider acceptance after a restart.',
+    description: 'Send one drafted message through the configured provider adapter behind the Employment action ledger. The address is rechecked for suppression immediately before dispatch, the action is reserved and claimed, and provider acceptance plus its message/thread identities are recorded. A lost or ambiguous response leaves the message unknown and must be reconciled by provider identity before any retry. Reconciliation records any provider-reported reply through classification and follow-up cancellation. Use recover to repair terminal messages or query provider acceptance after a restart.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
           op: { type: 'string', required: true, enum: ['send', 'reconcile', 'recover'] },
-          id: { type: 'string', description: 'send: message identity.' },
+          id: { type: 'string', description: 'send/reconcile: message identity.' },
           accountId: { type: 'string', description: 'send: connected provider account identity.' },
           providerMessageId: { type: 'string', description: 'reconcile: provider message identity.' },
         } },
@@ -273,64 +419,99 @@ export function apply(ctx: Context): void {
             acceptedAt: Date.now(),
           })
           : await core.markFailed(message.id, 'provider did not accept the message')
+        let reply: Awaited<ReturnType<typeof recordOutboundReply>> | undefined
         if (lookup.accepted && lookup.providerThreadId !== undefined) {
           const existing = core.listThreads().find(thread => thread.providerThreadId === lookup.providerThreadId)
           if (existing === undefined) await core.linkThread({ contactId: terminal.contactId, providerThreadId: lookup.providerThreadId })
-          if (lookup.replyAt !== undefined) await core.recordReply(lookup.providerThreadId, lookup.replyAt, lookup.replyText)
+          if (lookup.replyAt !== undefined) {
+            reply = await recordOutboundReply(ctx, core, {
+              providerThreadId: lookup.providerThreadId, text: lookup.replyText ?? '',
+              replyAt: lookup.replyAt, signal: exec.signal,
+            })
+          }
         }
-        return { result: json({ message: terminal, lookup }) }
+        return { result: json({
+          message: terminal, lookup,
+          ...reply === undefined ? {} : {
+            classification: reply.classification, cancelledFollowUps: reply.cancelledFollowUps,
+          },
+        }) }
       }
-      const actions = ctx.employmentActions.core
-      return await actions.serializeAccount(request.accountId ?? '', async () => {
-        const message = core.getMessage(request.id ?? '')
-        if (message === undefined) throw new Error(`unknown message ${request.id ?? ''}`)
-        if (message.status !== 'draft') throw new Error(`message ${request.id ?? ''} is ${message.status}, not a draft`)
-        const contact = core.listContacts().find(candidate => candidate.id === message.contactId)
-        if (contact === undefined) throw new Error(`unknown contact ${message.contactId}`)
-        if (contact.suppressed || core.isSuppressed(contact.address)) throw new Error(`contact ${contact.address} is suppressed`)
-        await actions.ensureBudget('outbound-sends', null)
-        const actionId = brandString<ActionId>(`outbound-${message.id}`)
-        const reserved = await actions.reserve({
-          actionId, idempotencyKey: `outbound:${message.id}:${String(message.revision)}`, kind: 'outbound_send',
-          target: { recipient: contact.address, accountId: request.accountId ?? '' },
-          budgetId: 'outbound-sends', payloadSha256: message.bodySha256,
-        })
-        if (reserved.kind === 'cap-reached') throw new Error('outbound send budget is exhausted')
-        if (reserved.kind === 'conflict') throw new Error('outbound action conflicts with an existing reservation')
-        if (reserved.intent.state === 'unknown' || reserved.intent.state === 'dispatched') {
-          throw new Error('outbound send is already in doubt; reconcile before retrying')
-        }
-        const claim = await actions.claim({ actionId: reserved.intent.id, owner: 'outbound-send', leaseMs: 60_000 })
-        await core.markQueued(message.id, reserved.intent.id)
-        try {
-          const receipt = await provider.send({
-            actionId: reserved.intent.id, messageId: message.id, address: contact.address,
-            subject: message.subject, body: message.body,
-          })
-          const sent = await core.markSent(message.id, receipt)
-          await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
-            fencingToken: claim.intent.fencingToken, outcome: 'confirmed', providerId: receipt.providerMessageId })
-          return { result: json({ message: sent }) }
-        } catch (error) {
-          await core.markSendUnknown(message.id)
-          await actions.settle({ actionId: reserved.intent.id, owner: claim.intent.leaseOwner ?? 'outbound-send',
-            fencingToken: claim.intent.fencingToken, outcome: 'unknown',
-            error: error instanceof Error ? error.message : 'outbound send outcome unknown' })
-          await emitNotification(ctx, {
-            kind: 'outbound_send_unknown',
-            severity: 'warning',
-            dedupeKey: `outbound:send-unknown:${message.id}:${reserved.intent.id}`,
-            deepLink: {
-              ...exec.agent?.session.id === undefined ? {} : { sessionId: exec.agent.session.id },
-              recordKind: 'outbound_message',
-              recordId: message.id,
-            },
-          })
-          throw error
-        }
-      })
+      const sent = await deliverMessage(request.id ?? '', request.accountId ?? '', provider, exec.agent?.session.id)
+      return { result: json({ message: sent }) }
     },
   }))
 
+  ctx.tools.register(defineTool({
+    name: 'outbound_followup', environment: 'independent', timeoutMs: 60_000,
+    description: 'Queue, cancel, list or dispatch one follow-up draft through DSH Schedule and the Employment action ledger. Scheduling only creates the Schedule task and durable follow-up, performing zero external writes. Any recorded reply or opt-out cancels queued follow-ups across the address and removes their Schedule tasks before dispatch; dispatch rechecks suppression and replies before calling the provider.',
+    parameters: {
+      operation: { type: 'object', required: true, additionalProperties: false,
+        properties: {
+          op: { type: 'string', required: true, enum: ['schedule', 'cancel', 'dispatch', 'list'] },
+          id: { type: 'string', description: 'cancel/dispatch: follow-up identity.' },
+          messageId: { type: 'string', description: 'schedule/cancel/dispatch/list: drafted follow-up message identity.' },
+          accountId: { type: 'string', description: 'schedule: connected mail account identity.' },
+          afterSeconds: { type: 'number', description: 'schedule: delay before the Schedule wakeup becomes due.' },
+          contactId: { type: 'string', description: 'list: optional exact contact filter.' },
+        } },
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args, exec) {
+      const { operation: request } = z.object({ operation: followUpOperation }).parse(args)
+      const resolve = () => {
+        if (request.id !== undefined) return core.getFollowUp(request.id)
+        if (request.messageId !== undefined) return core.followUpForMessage(request.messageId)
+        return undefined
+      }
+      if (request.op === 'schedule') {
+        const followup = await createOutboundFollowUp(ctx, core, {
+          messageId: request.messageId ?? '', accountId: request.accountId ?? '', afterSeconds: request.afterSeconds ?? 0,
+        })
+        return { result: json({ followup }) }
+      }
+      if (request.op === 'list') {
+        const followups = core.listFollowUps({ ...request.contactId === undefined ? {} : { contactId: request.contactId } })
+          .filter(item => request.messageId === undefined || item.messageId === request.messageId)
+        return { result: json({ followups }) }
+      }
+      const followup = resolve()
+      if (followup === undefined) throw new Error(`unknown follow-up ${request.id ?? request.messageId ?? ''}`)
+      if (request.op === 'cancel') {
+        const updated = await cancelOutboundFollowUp(ctx, core, followup.id, 'cancelled')
+        return { result: json({ followup: updated ?? followup }) }
+      }
+      if (followup.state !== 'scheduled') {
+        return { result: json({ followup, sent: false, reason: followup.reason ?? followup.state }) }
+      }
+      const contact = core.listContacts().find(candidate => candidate.id === followup.contactId)
+      if (contact === undefined || contact.suppressed || core.isSuppressed(followup.address)) {
+        const cancelled = await cancelOutboundFollowUp(ctx, core, followup.id, 'suppressed')
+        return { result: json({ followup: cancelled ?? followup, sent: false, reason: 'suppressed' }) }
+      }
+      const thread = followup.threadId === undefined ? undefined : core.getThread(followup.threadId)
+      if (thread?.lastReplyAt !== undefined || core.listClassifications({ contactId: followup.contactId }).length > 0) {
+        const cancelled = await cancelOutboundFollowUp(ctx, core, followup.id, 'reply')
+        return { result: json({ followup: cancelled ?? followup, sent: false, reason: 'reply' }) }
+      }
+      const message = core.getMessage(followup.messageId)
+      if (message === undefined) throw new Error(`unknown follow-up message ${followup.messageId}`)
+      if (message.status !== 'draft') {
+        return { result: json({ followup, sent: false, reason: message.status }) }
+      }
+      const provider: OutboundProvider | undefined = ctx.get('outboundProvider')
+      if (provider === undefined) throw new Error('no outbound provider adapter is mounted')
+      try {
+        const sent = await deliverMessage(followup.messageId, followup.accountId, provider, exec.agent?.session.id)
+        const updated = await core.markFollowUp(followup.id, 'sent')
+        return { result: json({ followup: updated, message: sent, sent: true }) }
+      } catch (error) {
+        const state = core.getMessage(followup.messageId)?.status === 'unknown' ? 'unknown' : 'failed'
+        await core.markFollowUp(followup.id, state, error instanceof Error ? error.message : 'follow-up send failed')
+        throw error
+      }
+    },
+  }))
 
 }

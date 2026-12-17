@@ -21,7 +21,7 @@ import { recoverOutbound } from '../src/recover.ts'
 import * as Policy from '@deepseek-ai/dsh-employment-policy'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { createHash } from 'node:crypto'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 
 /** Boot the real Outbound store, tools and policy over an in-memory medium. */
 async function harness() {
@@ -244,4 +244,329 @@ it('contains a recovery lookup failure without aborting the pass', async () => {
     op: 'send', id: (draft.message as { id: string }).id, accountId: 'mail-account',
   }, 'contain-send').catch(() => undefined)
   await expect(recoverOutbound(ctx)).resolves.toBe(0)
+})
+
+
+function fakeFollowUpSchedule() {
+  const tasks = new Map<string, Record<string, unknown>>()
+  const edits: { readonly id: string; readonly action: string }[] = []
+  let sequence = 0
+  const create = vi.fn(async (request: Record<string, unknown>) => {
+    const id = `followup-schedule-${String(++sequence)}`
+    const task = { ...request, id, status: 'active' as const }
+    tasks.set(id, task)
+    return task
+  })
+  const edit = vi.fn(async (request: { readonly id: string; readonly action: string }) => {
+    edits.push(request)
+    if (request.action === 'delete') tasks.delete(request.id)
+    return { id: request.id, deleted: request.action === 'delete' }
+  })
+  const view = vi.fn(async (request: { readonly id: string }) => tasks.get(request.id) ?? { id: request.id, code: 'schedule_not_found' })
+  return { schedule: { create, edit, view }, tasks, edits, create, edit }
+}
+
+it('cancels queued follow-ups before dispatch on reply, records classification evidence and performs no external writes', async () => {
+  const { ctx, agent } = await harness()
+  const schedule = fakeFollowUpSchedule()
+  ctx.provide('schedule', schedule.schedule)
+  const send = vi.fn(async () => ({ providerMessageId: 'provider-never', acceptedAt: Date.now() }))
+  ctx.provide('outboundProvider', {
+    send,
+    lookup: async () => { throw new Error('not used') },
+  })
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'reply-contact')
+  const contact = saved.contact as { id: string }
+  const linked = await call(ctx, agent, 'outbound_thread', {
+    op: 'link', contactId: contact.id, providerThreadId: 'thread-1', subject: 'Role',
+  }, 'reply-thread')
+  const thread = linked.thread as { id: string }
+  const draft = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, threadId: thread.id, subject: 'Follow up', body: 'Checking in',
+  }, 'reply-followup-draft')
+  const messageId = (draft.message as { id: string }).id
+  const scheduled = await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId, accountId: 'mail-account', afterSeconds: 3_600,
+  }, 'followup-schedule')
+  expect(scheduled.followup).toMatchObject({ state: 'scheduled', scheduleId: 'followup-schedule-1' })
+  expect(schedule.create).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'Outbound follow-up', timing: { kind: 'after', after_seconds: 3_600 },
+    target: { kind: 'new', create: { agentPreset: 'outbound' } },
+  }))
+  expect((schedule.create.mock.calls[0]?.[0] as { prompt: string }).prompt).toContain(messageId)
+  expect(send).not.toHaveBeenCalled()
+  const listed = await call(ctx, agent, 'outbound_followup', { op: 'list', messageId }, 'followup-list')
+  expect(listed.followups).toHaveLength(1)
+
+  const replied = await call(ctx, agent, 'outbound_thread', {
+    op: 'reply', providerThreadId: 'thread-1', text: 'Not interested, please pass on this role.', replyAt: 1_500,
+  }, 'thread-reply')
+  expect(replied.classification).toMatchObject({
+    outcome: 'not_interested', ruleVersion: 'reply-rules-v1',
+    evidence: { source: 'rules', rule: 'not_interested', quote: 'not interested' },
+  })
+  expect(replied.cancelledFollowUps).toEqual([expect.objectContaining({ state: 'cancelled', reason: 'reply' })])
+  expect(schedule.edit).toHaveBeenCalledWith({ id: 'followup-schedule-1', action: 'delete' })
+  expect(send).not.toHaveBeenCalled()
+  const dispatched = await call(ctx, agent, 'outbound_followup', { op: 'dispatch', messageId }, 'followup-dispatch-after-reply')
+  expect(dispatched).toMatchObject({ sent: false, reason: 'reply' })
+  expect(send).not.toHaveBeenCalled()
+  expect((await call(ctx, agent, 'outbound_thread', { op: 'get', id: thread.id }, 'thread-after-reply')).thread)
+    .toMatchObject({ lastReplyAt: 1_500, lastReplyText: 'Not interested, please pass on this role.' })
+})
+
+it('suppresses an address across campaigns on opt-out and cancels all queued follow-ups', async () => {
+  const { ctx, agent } = await harness()
+  const schedule = fakeFollowUpSchedule()
+  ctx.provide('schedule', schedule.schedule)
+  const send = vi.fn(async () => ({ providerMessageId: 'provider-never', acceptedAt: Date.now() }))
+  ctx.provide('outboundProvider', {
+    send,
+    lookup: async () => { throw new Error('not used') },
+  })
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'optout-contact')
+  const contact = saved.contact as { id: string }
+  const firstThread = (await call(ctx, agent, 'outbound_thread', {
+    op: 'link', contactId: contact.id, providerThreadId: 'thread-a',
+  }, 'optout-thread-a')).thread as { id: string }
+  const secondThread = (await call(ctx, agent, 'outbound_thread', {
+    op: 'link', contactId: contact.id, providerThreadId: 'thread-b',
+  }, 'optout-thread-b')).thread as { id: string }
+  const firstDraft = (await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, threadId: firstThread.id, roleId: 'role-a', companyId: 'company-a',
+    subject: 'Role A', body: 'Checking in',
+  }, 'optout-draft-a')).message as { id: string }
+  const secondDraft = (await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, threadId: secondThread.id, roleId: 'role-b', companyId: 'company-b',
+    subject: 'Role B', body: 'Checking in',
+  }, 'optout-draft-b')).message as { id: string }
+  await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId: firstDraft.id, accountId: 'account-a', afterSeconds: 600,
+  }, 'optout-follow-a')
+  await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId: secondDraft.id, accountId: 'account-b', afterSeconds: 900,
+  }, 'optout-follow-b')
+  const reply = await call(ctx, agent, 'outbound_thread', {
+    op: 'reply', providerThreadId: 'thread-a', text: 'Unsubscribe me from all messages.', replyAt: 2_000,
+  }, 'optout-reply')
+  expect(reply.classification).toMatchObject({ outcome: 'opt_out', ruleVersion: 'reply-rules-v1' })
+  expect(reply.cancelledFollowUps).toHaveLength(2)
+  expect(ctx.outboundStore.core.listFollowUps({ state: 'scheduled' })).toHaveLength(0)
+  expect(schedule.edit).toHaveBeenCalledTimes(2)
+  expect(ctx.outboundStore.core.contactFor('ada@example.test')?.suppressed).toBe(true)
+  expect(ctx.outboundStore.core.listThreads().map(thread => thread.status).sort()).toEqual(['suppressed', 'suppressed'])
+  const refused = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, roleId: 'role-c', companyId: 'company-c', subject: 'Role C', body: 'Hello',
+  }, 'optout-new-campaign').catch((error: unknown) => error)
+  expect(String(refused)).toContain('suppressed')
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('dispatches a scheduled follow-up through the action ledger only when due dispatch is called', async () => {
+  const { ctx, agent } = await harness()
+  const schedule = fakeFollowUpSchedule()
+  ctx.provide('schedule', schedule.schedule)
+  const sentRequests: { readonly messageId: string }[] = []
+  ctx.provide('outboundProvider', {
+    send: async (request: { readonly messageId: string }) => {
+      sentRequests.push({ messageId: request.messageId })
+      return { providerMessageId: 'provider-follow', acceptedAt: Date.now() }
+    },
+    lookup: async () => { throw new Error('not used') },
+  })
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'dispatch-contact')
+  const contact = saved.contact as { id: string }
+  const draft = await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, subject: 'Follow up', body: 'Checking in',
+  }, 'dispatch-draft')
+  const messageId = (draft.message as { id: string }).id
+  const scheduled = await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId, accountId: 'mail-account', afterSeconds: 60,
+  }, 'dispatch-schedule')
+  expect(sentRequests).toHaveLength(0)
+  const followUpId = (scheduled.followup as { id: string }).id
+  const dispatched = await call(ctx, agent, 'outbound_followup', { op: 'dispatch', id: followUpId }, 'dispatch-now')
+  expect(dispatched).toMatchObject({ sent: true, followup: { state: 'sent' },
+    message: { status: 'sent', providerMessageId: 'provider-follow' } })
+  expect(sentRequests).toEqual([{ messageId }])
+  expect(ctx.employmentActions.core.getBudget('outbound-sends')).toMatchObject({ confirmed: 1, reserved: 0 })
+  const again = await call(ctx, agent, 'outbound_followup', { op: 'dispatch', id: followUpId }, 'dispatch-again')
+  expect(again).toMatchObject({ sent: false, reason: 'sent' })
+  const cancelled = await call(ctx, agent, 'outbound_followup', { op: 'cancel', id: followUpId }, 'cancel-after-send')
+  expect(cancelled.followup).toMatchObject({ state: 'sent' })
+})
+
+it('polls bounded read-only inbound replies, classifies them, cancels follow-ups and never sends mail', async () => {
+  const { ctx, agent } = await harness()
+  const schedule = fakeFollowUpSchedule()
+  ctx.provide('schedule', schedule.schedule)
+  const send = vi.fn(async () => ({ providerMessageId: 'provider-never', acceptedAt: Date.now() }))
+  ctx.provide('outboundProvider', {
+    send,
+    lookup: async () => { throw new Error('not used') },
+  })
+  const poll = vi.fn(async (_request: {
+    readonly accountId: string
+    readonly cursor?: string
+    readonly limit?: number
+    readonly signal: AbortSignal
+  }) => ({
+    messages: [
+      { providerMessageId: 'in-1', providerThreadId: 'thread-poll', from: 'ada@example.test', subject: 'Re: Role', text: 'I am interested and happy to chat.', receivedAt: 5_000 },
+      { providerMessageId: 'in-2', from: 'unknown@example.test', text: 'unsubscribe', receivedAt: 5_001 },
+    ],
+    nextCursor: 'cursor-2',
+    truncated: false,
+  }))
+  ctx.provide('outboundInboundPoller', { poll })
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'poll-contact')
+  const contact = saved.contact as { id: string }
+  const thread = (await call(ctx, agent, 'outbound_thread', {
+    op: 'link', contactId: contact.id, providerThreadId: 'thread-poll',
+  }, 'poll-thread')).thread as { id: string }
+  const draft = (await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, threadId: thread.id, subject: 'Follow up', body: 'Checking in',
+  }, 'poll-draft')).message as { id: string }
+  await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId: draft.id, accountId: 'mail-account', afterSeconds: 120,
+  }, 'poll-schedule')
+  const polled = await call(ctx, agent, 'outbound_thread', {
+    op: 'poll', accountId: 'mail-account', cursor: 'cursor-1', limit: 2,
+  }, 'thread-poll')
+  expect(poll).toHaveBeenCalledOnce()
+  expect(poll.mock.calls[0]?.[0]).toMatchObject({ accountId: 'mail-account', cursor: 'cursor-1', limit: 2 })
+  expect(poll.mock.calls[0]?.[0].signal).toBeInstanceOf(AbortSignal)
+  expect(polled.messages).toHaveLength(2)
+  expect(polled.nextCursor).toBe('cursor-2')
+  expect(polled.truncated).toBe(false)
+  const replies = polled.replies as {
+    readonly providerMessageId: string
+    readonly classification: { readonly outcome: string; readonly ruleVersion: string }
+    readonly cancelledFollowUpIds: readonly string[]
+  }[]
+  expect(replies).toHaveLength(1)
+  expect(replies[0]).toMatchObject({
+    providerMessageId: 'in-1', classification: { outcome: 'interested', ruleVersion: 'reply-rules-v1' },
+  })
+  expect(replies[0]?.cancelledFollowUpIds).toHaveLength(1)
+  expect(ctx.outboundStore.core.listFollowUps({ state: 'scheduled' })).toHaveLength(0)
+  expect(send).not.toHaveBeenCalled()
+})
+
+
+it('rejects follow-up scheduling without Schedule or after a reply and cancels queued work on explicit suppression', async () => {
+  const { ctx, agent } = await harness()
+  const saved = await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'guard-contact')
+  const contact = saved.contact as { id: string }
+  const thread = (await call(ctx, agent, 'outbound_thread', {
+    op: 'link', contactId: contact.id, providerThreadId: 'guard-thread',
+  }, 'guard-thread-link')).thread as { id: string }
+  const draft = (await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, threadId: thread.id, subject: 'Follow up', body: 'Checking in',
+  }, 'guard-draft')).message as { id: string }
+  const noSchedule = await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId: draft.id, accountId: 'mail-account', afterSeconds: 60,
+  }, 'guard-no-schedule').catch((error: unknown) => error)
+  expect(String(noSchedule)).toContain('Schedule service')
+
+  const schedule = fakeFollowUpSchedule()
+  ctx.provide('schedule', schedule.schedule)
+  const scheduled = await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId: draft.id, accountId: 'mail-account', afterSeconds: 60,
+  }, 'guard-scheduled')
+  const suppressed = await call(ctx, agent, 'outbound_contact', {
+    op: 'suppress', address: 'ada@example.test', reason: 'user asked to stop',
+  }, 'guard-suppress')
+  expect(suppressed.cancelledFollowUps).toEqual([expect.objectContaining({
+    id: (scheduled.followup as { id: string }).id, state: 'cancelled', reason: 'suppressed',
+  })])
+  expect(schedule.edit).toHaveBeenCalledWith({ id: 'followup-schedule-1', action: 'delete' })
+
+  const other = (await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Grace', address: 'grace@example.test', source: 'referral',
+  }, 'guard-other-contact')).contact as { id: string }
+  const otherThread = (await call(ctx, agent, 'outbound_thread', {
+    op: 'link', contactId: other.id, providerThreadId: 'other-thread',
+  }, 'guard-other-thread')).thread as { id: string }
+  await call(ctx, agent, 'outbound_thread', {
+    op: 'reply', providerThreadId: 'other-thread', text: 'I am interested and happy to chat.',
+  }, 'guard-other-reply')
+  const otherDraft = (await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: other.id, threadId: otherThread.id, subject: 'Follow up', body: 'Checking in',
+  }, 'guard-other-draft')).message as { id: string }
+  const alreadyReplied = await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId: otherDraft.id, accountId: 'mail-account', afterSeconds: 60,
+  }, 'guard-schedule-after-reply').catch((error: unknown) => error)
+  expect(String(alreadyReplied)).toContain('already has a reply')
+})
+
+it('links a new provider thread while polling, skips unknown or suppressed senders, and classifies known replies', async () => {
+  const { ctx, agent } = await harness()
+  ctx.provide('outboundInboundPoller', {
+    poll: async () => ({
+      messages: [
+        { providerMessageId: 'new-1', providerThreadId: 'fresh-thread', from: 'grace@example.test', subject: 'Re: Role', text: 'No thanks, not interested.', receivedAt: 7_000 },
+        { providerMessageId: 'skip-unknown', from: 'stranger@example.test', text: 'hello', receivedAt: 7_001 },
+      ],
+    }),
+  })
+  const grace = (await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Grace', address: 'grace@example.test', source: 'referral',
+  }, 'poll-new-contact')).contact as { id: string }
+  const polled = await call(ctx, agent, 'outbound_thread', { op: 'poll', accountId: 'mail-account' }, 'poll-new-thread')
+  expect(polled.truncated).toBe(false)
+  const replies = polled.replies as { readonly providerMessageId: string; readonly classification: { readonly outcome: string } }[]
+  expect(replies).toHaveLength(1)
+  expect(replies[0]).toMatchObject({ providerMessageId: 'new-1', classification: { outcome: 'not_interested' } })
+  expect(ctx.outboundStore.core.listThreads()).toEqual([expect.objectContaining({
+    contactId: grace.id, providerThreadId: 'fresh-thread', lastReplyText: 'No thanks, not interested.',
+  })])
+})
+
+it('cancels follow-ups and classifies replies discovered during provider reconciliation', async () => {
+  const { ctx, agent } = await harness()
+  const schedule = fakeFollowUpSchedule()
+  ctx.provide('schedule', schedule.schedule)
+  ctx.provide('outboundProvider', {
+    send: async () => { throw new Error('provider timeout') },
+    lookup: async () => ({
+      accepted: true, providerMessageId: 'provider-original', recipient: 'ada@example.test',
+      bodySha256: createHash('sha256').update('Hello').digest('hex'), providerThreadId: 'provider-thread-1',
+      replyAt: 8_000, replyText: 'Unsubscribe me now.',
+    }),
+  })
+  const contact = (await call(ctx, agent, 'outbound_contact', {
+    op: 'save', name: 'Ada', address: 'ada@example.test', source: 'company page',
+  }, 'reconcile-reply-contact')).contact as { id: string }
+  const thread = (await call(ctx, agent, 'outbound_thread', {
+    op: 'link', contactId: contact.id, providerThreadId: 'provider-thread-1',
+  }, 'reconcile-reply-thread')).thread as { id: string }
+  const followDraft = (await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, threadId: thread.id, subject: 'Follow up', body: 'Checking in',
+  }, 'reconcile-reply-follow-draft')).message as { id: string }
+  await call(ctx, agent, 'outbound_followup', {
+    op: 'schedule', messageId: followDraft.id, accountId: 'mail-account', afterSeconds: 600,
+  }, 'reconcile-reply-follow')
+  const original = (await call(ctx, agent, 'outbound_message', {
+    op: 'draft', contactId: contact.id, subject: 'Original', body: 'Hello',
+  }, 'reconcile-reply-original')).message as { id: string }
+  await call(ctx, agent, 'outbound_send', { op: 'send', id: original.id, accountId: 'mail-account' },
+    'reconcile-reply-send').catch(() => undefined)
+  const reconciled = await call(ctx, agent, 'outbound_send', {
+    op: 'reconcile', id: original.id, providerMessageId: 'provider-original',
+  }, 'reconcile-reply-result')
+  expect(reconciled.classification).toMatchObject({ outcome: 'opt_out', ruleVersion: 'reply-rules-v1' })
+  expect(reconciled.cancelledFollowUps).toHaveLength(1)
+  expect(ctx.outboundStore.core.contactFor('ada@example.test')?.suppressed).toBe(true)
+  expect(schedule.edit).toHaveBeenCalledWith({ id: 'followup-schedule-1', action: 'delete' })
 })

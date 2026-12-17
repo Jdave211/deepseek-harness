@@ -89,3 +89,58 @@ export type OutboundSuppression = {
   readonly reason: string
   readonly at: number
 }
+
+/** Rule or versioned model-judge outcome for one inbound reply. */
+export type OutboundReplyOutcome = 'interested' | 'not_interested' | 'opt_out' | 'out_of_office' | 'unclassified'
+
+/** Recorded evidence for a reply classification; reply bodies stay in their bounded hash form. */
+export interface OutboundReplyEvidence {
+  readonly source: 'rules' | 'judge'
+  /** Deterministic rule key that matched, when the rule classifier decided. */
+  readonly rule?: string | undefined
+  /** Bounded matched phrase or judge explanation. */
+  readonly quote: string
+  /** SHA-256 of the normalized reply text classified. */
+  readonly textSha256: string
+}
+
+/** One durable reply classification with rule and optional judge versions. */
+export interface OutboundReplyClassification {
+  readonly id: string
+  readonly threadId: string
+  readonly contactId: string
+  readonly providerThreadId: string
+  readonly outcome: OutboundReplyOutcome
+  /** Rule engine version always recorded beside an optional judge. */
+  readonly ruleVersion: string
+  /** Versioned model judge identity and rubric when that optional classifier decided. */
+  readonly judge?: {
+    readonly id: string
+    readonly version: string
+    readonly rubricVersion: number
+  } | undefined
+  readonly evidence: OutboundReplyEvidence
+  readonly replyAt: number
+  readonly createdAt: number
+}
+
+/** Lifecycle of a scheduled outbound follow-up message. */
+export type OutboundFollowUpState = 'scheduled' | 'cancelled' | 'sent' | 'failed' | 'unknown'
+
+/** One durable follow-up queued through DSH Schedule for a drafted message. */
+export interface OutboundFollowUp {
+  readonly id: string
+  readonly messageId: string
+  readonly contactId: string
+  /** Normalized contact address, used to cancel across campaigns. */
+  readonly address: string
+  readonly threadId?: string | undefined
+  readonly accountId: string
+  readonly scheduleId: string
+  readonly dueAt: number
+  readonly state: OutboundFollowUpState
+  readonly reason?: string | undefined
+  readonly error?: string | undefined
+  readonly createdAt: number
+  readonly updatedAt: number
+}
