@@ -17,6 +17,7 @@ import type {} from '@deepseek-ai/dsh-employment-apply/store'
 import type {} from '@deepseek-ai/dsh-employment-outbound/store'
 import Schema from '@deepseek-ai/schemastery'
 import { InterviewCore } from './core.ts'
+import { InterviewRealtimeRegistry } from '../realtime.ts'
 import { InterviewEpisodicSource } from '../episodes.ts'
 import type { InterviewContextImport, InterviewContextView } from '../types.ts'
 import type { InterviewImportView } from '../practice.ts'
@@ -110,6 +111,8 @@ export class InterviewStore extends TypertRemoteService {
   private domain: Domain<typeof interviewDomain> | undefined
   private instance: InterviewCore | undefined
   private readonly limits: ResolvedConfig
+  /** Provider registry for caller-mounted realtime adapters; no adapter is built in. */
+  readonly realtime: InterviewRealtimeRegistry = new InterviewRealtimeRegistry()
 
   /**
    * @param ctx - Host services carrying storage and main memory.

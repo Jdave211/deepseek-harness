@@ -223,15 +223,21 @@ it('persists practice answers, evidence-linked rubric results and progress by se
   const missingEvidence = await call(ctx, agent, 'interview_rubric', {
     op: 'save', practiceId: practice.id, criterion: 'Specific evidence', verdict: 'strong', feedback: 'Clear outcome.',
   }, 'rubric-no-evidence').catch((error: unknown) => error)
-  expect(String(missingEvidence)).toContain('answer or evidence quote')
+  expect(String(missingEvidence)).toContain('answer, segment or evidence quote')
   await call(ctx, agent, 'interview_rubric', {
     op: 'save', practiceId: practice.id, answerId: answer.id, criterion: 'Specific evidence',
     verdict: 'strong', evidenceQuote: 'staged rollouts', feedback: 'Name the rollback check earlier.',
   }, 'rubric-save')
-  await call(ctx, agent, 'interview_rubric', {
-    op: 'save', practiceId: practice.id, criterion: 'Quantified impact', verdict: 'adequate',
-    evidenceQuote: 'forty services', feedback: 'Add the measured reliability result.',
+  const dimensioned = await call(ctx, agent, 'interview_rubric', {
+    op: 'save', practiceId: practice.id, criterion: 'Clear structure', dimension: 'communication',
+    verdict: 'adequate', evidenceQuote: 'staged rollouts', feedback: 'Lead with the outcome.',
   }, 'rubric-second')
+  expect(dimensioned.result).toMatchObject({ dimension: 'communication' })
+  const badSegment = await call(ctx, agent, 'interview_rubric', {
+    op: 'save', practiceId: practice.id, criterion: 'Segment evidence', segmentId: 'missing-segment',
+    verdict: 'strong', feedback: 'Cite the exact segment.',
+  }, 'rubric-bad-segment').catch((error: unknown) => error)
+  expect(String(badSegment)).toContain('another practice')
 
   const results = await call(ctx, agent, 'interview_rubric', { op: 'list', practiceId: practice.id }, 'rubric-list')
   expect(results.results).toHaveLength(2)

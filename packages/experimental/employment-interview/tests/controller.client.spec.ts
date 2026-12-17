@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Interview practice helpers: transcript persistence shape, debrief grounding and readiness copy. */
-import { describe, expect, it } from 'vitest'
-import { InterviewController, debriefPrompt, storedTranscript, type InterviewSpeechState } from '../src/client/controller.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { InterviewController, debriefPrompt, realtimeMediaLease, storedTranscript, type InterviewSpeechState } from '../src/client/controller.ts'
 import { elapsed } from '../src/client/RecordingControl.tsx'
 import { needsPreparation, speechLabel } from '../src/client/readiness.ts'
 import { en } from '../src/client/locales.ts'
@@ -96,4 +96,15 @@ it('cancels a pending debrief on disposal without reading media or opening a dra
   expect(reads).toBe(0)
   expect(drafts).toBe(0)
   expect(controller.state.getSnapshot().analyzing).toBeUndefined()
+})
+
+
+it('wraps captured media tracks as a release-once realtime lease', () => {
+  const first = vi.fn()
+  const second = vi.fn()
+  const lease = realtimeMediaLease({ getTracks: () => [{ stop: first }, { stop: second }] })
+  void lease.release()
+  void lease.release()
+  expect(first).toHaveBeenCalledTimes(1)
+  expect(second).toHaveBeenCalledTimes(1)
 })

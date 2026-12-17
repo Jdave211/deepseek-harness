@@ -76,6 +76,12 @@ export interface InterviewDesktopBridge {
 }
 
 
+/** Media lease owned by the existing capture lifecycle; release stops every track once. */
+export interface InterviewRealtimeMediaLease {
+  /** Stop all captured tracks; repeated calls are no-ops. */
+  release(): void | Promise<void>
+}
+
 /** One immutable import summary shown in the Interview context drawer. */
 export interface InterviewContextImport {
   readonly id: string

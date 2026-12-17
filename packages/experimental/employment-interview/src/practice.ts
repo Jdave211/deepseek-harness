@@ -12,6 +12,7 @@ import type { Branded } from '@deepseek-ai/dsh-brand'
 import type {
   CandidateId, CompanyId, FactCategory, ImportedContent, RoleId,
 } from '@deepseek-ai/dsh-employment-memory/types'
+import type { RealtimeSegmentId } from './realtime.ts'
 
 /** Interview preparation identity. */
 export type PreparationId = Branded<'InterviewPreparationId'>
@@ -111,8 +112,10 @@ export interface InterviewRubricResult {
   readonly answerId?: PracticeAnswerId | undefined
   readonly rubricVersion: number
   readonly criterion: string
+  readonly dimension?: string | undefined
   readonly verdict: InterviewRubricVerdict
   readonly evidenceQuote?: string | undefined
+  readonly segmentId?: RealtimeSegmentId | undefined
   readonly feedback: string
   readonly createdAt: number
 }

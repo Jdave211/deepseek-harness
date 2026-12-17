@@ -115,7 +115,7 @@
       "id": "recording",
       "capability": "Audio/video interview practice",
       "choice": "Electron getUserMedia + MediaRecorder + local files",
-      "status": "wired in packages/experimental/employment-interview with a practice room, local recording/playback, timestamped transcription, media analysis and debrief; real media devices and camera capture remain live-only",
+      "status": "wired in packages/experimental/employment-interview with a pre-join room, local recording/playback, timestamped transcription, media analysis, debrief and realtime media-lease reuse; live media devices and realtime provider adapter remain external",
       "source": "https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder",
       "license": "built-in platform APIs",
       "requires": [
@@ -129,7 +129,7 @@
       "id": "realtime",
       "capability": "Live spoken mock interview",
       "choice": "Provider-native WebRTC; OpenAI Realtime or Gemini Live; Pipecat optional",
-      "status": "provider-agnostic scaffolding is Phase 7; no fake realtime provider or live adapter is shipped; credentials and allowance remain external",
+      "status": "provider-agnostic scaffolding built in employment-interview (capability registry, allowance and spend caps, short-lived credentials, interruption/reconnect/device-release lifecycle, durable transcript/rubric evidence); no live adapter or fake provider is shipped; credentials and live validation remain external",
       "source": "https://developers.openai.com/api/docs/guides/realtime",
       "alternatives": [
         "https://ai.google.dev/gemini-api/docs/live",

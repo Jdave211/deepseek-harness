@@ -1364,7 +1364,7 @@ export type ApplyAutomationMode = 'review' | 'full-send'
 ## `@deepseek-ai/dsh-employment-interview`
 
 - `inject`: `tools` · `interviewStore` · `memoryStore`
-- `source`: [`packages/experimental/employment-interview/src/index.ts:33`](../packages/experimental/employment-interview/src/index.ts)
+- `source`: [`packages/experimental/employment-interview/src/index.ts:34`](../packages/experimental/employment-interview/src/index.ts)
 
 ```ts config-catalog
 /** Choose tool registration independently of the application's Interview UI lifetime. */

@@ -16,12 +16,15 @@ import { factCategories, factStatuses } from '@deepseek-ai/dsh-employment-memory
 import z from 'zod'
 import type { InterviewImport, InterviewPractice, InterviewPracticeAnswer, InterviewPreparation, InterviewRubricResult,
   PreparationId, ImportId, PracticeId, PracticeAnswerId, RubricResultId } from '../practice.ts'
+import type { InterviewRealtimeSegment, InterviewRealtimeSession, RealtimeSegmentId, RealtimeSessionId } from '../realtime.ts'
 
 const preparationId = z.string().min(1).transform(value => brandString<PreparationId>(value))
 const importId = z.string().min(1).transform(value => brandString<ImportId>(value))
 const practiceId = z.string().min(1).transform(value => brandString<PracticeId>(value))
 const practiceAnswerId = z.string().min(1).transform(value => brandString<PracticeAnswerId>(value))
 const rubricResultId = z.string().min(1).transform(value => brandString<RubricResultId>(value))
+const realtimeSessionId = z.string().min(1).transform(value => brandString<RealtimeSessionId>(value))
+const realtimeSegmentId = z.string().min(1).transform(value => brandString<RealtimeSegmentId>(value))
 const candidateId = z.string().min(1).transform(value => brandString<CandidateId>(value))
 const roleId = z.string().min(1).transform(value => brandString<RoleId>(value))
 const companyId = z.string().min(1).transform(value => brandString<CompanyId>(value))
@@ -145,23 +148,70 @@ const rubricResultSchema: z.ZodType<InterviewRubricResult> = z.object({
   answerId: practiceAnswerId.optional(),
   rubricVersion: z.number().int().positive(),
   criterion: z.string().min(1).max(1_000),
+  dimension: z.string().min(1).max(200).optional(),
   verdict: z.enum(['strong', 'adequate', 'missing', 'unknown']),
   evidenceQuote: z.string().min(1).max(4_000).optional(),
+  segmentId: realtimeSegmentId.optional(),
   feedback: z.string().min(1).max(4_000),
   createdAt: z.number().int().nonnegative(),
+}).strict()
+
+const realtimeSessionSchema: z.ZodType<InterviewRealtimeSession> = z.object({
+  id: realtimeSessionId,
+  practiceId,
+  providerId: z.string().min(1),
+  model: z.string().min(1),
+  transport: z.enum(['webrtc', 'websocket']),
+  status: z.enum(['active', 'disconnected', 'completed', 'cancelled', 'budget_exhausted']),
+  retentionMode: z.enum(['ephemeral', 'transcript', 'transcript-and-recording']),
+  camera: z.boolean(),
+  recording: z.boolean(),
+  disconnectFallback: z.enum(['text', 'record-and-review']),
+  maxSessionSeconds: z.number().int().positive(),
+  maxSpendUSD: z.number().positive(),
+  usdPerMinute: z.number().positive(),
+  priceSource: z.string().min(1),
+  priceVersion: z.string().min(1),
+  startedAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+  elapsedMs: z.number().int().nonnegative(),
+  spentUSD: z.number().nonnegative(),
+  credentialKind: z.enum(['ephemeral', 'opaque']),
+  credentialExpiresAt: z.number().int().nonnegative(),
+  lastFinalSeq: z.number().int().nonnegative(),
+  interruptionCount: z.number().int().nonnegative(),
+  lastInterruptedAt: z.number().int().nonnegative().optional(),
+  lastInterruptReason: z.enum(['user', 'barge_in']).optional(),
+  stopReason: z.string().min(1).optional(),
+}).strict()
+
+const realtimeSegmentSchema: z.ZodType<InterviewRealtimeSegment> = z.object({
+  id: realtimeSegmentId,
+  sessionId: realtimeSessionId,
+  practiceId,
+  seq: z.number().int().positive(),
+  role: z.enum(['interviewer', 'candidate']),
+  text: z.string().max(20_000),
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().nonnegative(),
+  final: z.boolean(),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
 }).strict()
 
 /** Interview-owned preparation and import domain. */
 export const interviewDomain = defineDomain({
   name: 'employment_interview',
-  version: 2,
-  compatibleVersions: [1],
+  version: 3,
+  compatibleVersions: [1, 2],
   tables: {
     preparations: domainTable<string, InterviewPreparation>(preparationSchema),
     imports: domainTable<string, InterviewImport>(importSchema),
     practices: domainTable<string, InterviewPractice>(practiceSchema),
     practice_answers: domainTable<string, InterviewPracticeAnswer>(practiceAnswerSchema),
     rubric_results: domainTable<string, InterviewRubricResult>(rubricResultSchema),
+    realtime_sessions: domainTable<string, InterviewRealtimeSession>(realtimeSessionSchema),
+    realtime_segments: domainTable<string, InterviewRealtimeSegment>(realtimeSegmentSchema),
   },
 })
 

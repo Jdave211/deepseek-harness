@@ -9,6 +9,7 @@ import type {
 import { audioBase64, decodeToSpeechWave } from './audio.ts'
 import { analyzeRecording } from './media-analysis.ts'
 import { analyzeTranscript } from '../analysis.ts'
+import type { InterviewRealtimeMediaLease } from '../types.ts'
 
 /** Capture, transcription or debrief failure the UI renders as guidance. */
 export type InterviewFailure = 'permission' | 'unavailable' | 'save' | 'delete' | 'transcribe' | 'debrief'
@@ -87,6 +88,32 @@ export function captureFailure(error: unknown): 'permission' | 'unavailable' {
     ? error.name
     : ''
   return name === 'NotAllowedError' || name === 'SecurityError' ? 'permission' : 'unavailable'
+}
+
+/** Minimal track source shared by capture streams and boundary-double leases. */
+interface MediaTrackSource {
+  getTracks(): readonly { stop(): void }[]
+}
+
+/** Stop every track of a captured stream. */
+function stopMediaStream(stream: MediaTrackSource): void {
+  for (const track of stream.getTracks()) track.stop()
+}
+
+/**
+ * Reuse the existing capture lifecycle as an idempotent realtime media lease.
+ * @param stream - active microphone/camera stream owned by the capture controller.
+ * @returns a lease that stops every track once.
+ */
+export function realtimeMediaLease(stream: MediaTrackSource): InterviewRealtimeMediaLease {
+  let released = false
+  return {
+    release() {
+      if (released) return
+      released = true
+      stopMediaStream(stream)
+    },
+  }
 }
 
 /** Accepted container and the MIME type the browser records for it. */
@@ -516,7 +543,7 @@ export class InterviewController {
   private release(): void {
     if (this.timer !== undefined) clearInterval(this.timer)
     this.timer = undefined
-    for (const track of this.stream?.getTracks() ?? []) track.stop()
+    if (this.stream !== undefined) stopMediaStream(this.stream)
     this.stream = undefined
     this.recorder = undefined
     this.recordingId = undefined

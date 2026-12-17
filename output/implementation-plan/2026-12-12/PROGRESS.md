@@ -13,7 +13,7 @@ Tracking the [implementation plan](IMPLEMENTATION-PLAN.md) against the [diagram]
 | 4 — Outbound | Local code path complete: durable state, action-ledger send seam, reconciliation, contained recovery and keyless Outbound replay. Production adapter and live tests pending | No live provider |
 | 5 — Interview service | Complete for the planned local scope: preparations/imports, practice and rubric state, episodic selector, context drawer and keyless Interview replay | None |
 | 6 — integration scaffolding and pre-realtime readiness | Slices 6.1–6.7 complete locally: provider sign-in/Ollama, document and productivity tools, Interview media analysis, connector and settings UI, browser imports, dispatch quotas with UTC-week copy, bounded Schedule recovery wakeups, reconcile hardening, durable notifications with acknowledgement/dedupe, independent Brave Search beside DeepSeek with incomplete-coverage reporting, hardened read-only connector admission and credential setup docs, account/origin browser ownership, deterministic reply classification with optional rubric-versioned judge, Schedule follow-ups with cancellation, cross-campaign suppression and bounded read-only inbound polling, plus credential/live-validation checklist and refreshed records. Four keyless replays green | No live account or provider; see [live-validation checklist](../../../employment/tools/LIVE-VALIDATION.md) |
-| 7 — realtime Interview | Not started; provider-agnostic scaffolding and boundary-double lifecycle are next | Requires live provider credentials for a real adapter |
+| 7 — realtime Interview | Provider-agnostic scaffolding implemented locally: capability descriptor registry, allowance/spend resolution, credential validation, session lifecycle, interruption/reconnect/device release, durable transcript segments and rubric evidence; no live adapter or fake provider shipped | Requires live provider credentials for a real adapter |
 | 8 — evaluation and releases | Not started; baseline suites only | — |
 
 ## Recorded product decisions
@@ -580,11 +580,38 @@ Recorded:
 
 Acceptance: the local gates are green on the tracked tree; the checklist explicitly names every remaining live-only validation and its credentials. Branch review state and final gate results are recorded in the PR description after push.
 
+## Phase 7 — live Interview provider and allowance scaffolding
+
+Implemented locally (no live provider adapter or fake realtime provider):
+
+- Added `packages/experimental/employment-interview/src/realtime.ts` and exported it from the package root. `InterviewRealtimeRegistry` validates and registers provider capability descriptors covering transports, input/output audio formats, barge-in, VAD, transcripts, function calling, token issuance kind/TTL, video, maximum session seconds and retention modes; no built-in provider is registered and `InterviewStore.realtime` starts empty.
+- `resolveRealTimeAllowance` keeps disabled allowances and allowances with an unset `maxSpendUSD` disabled, requires explicit camera/recording choices matching retention mode, and validates provider/model, opaque credential reference, transport, retention, disconnect fallback, duration/spend caps and price source/version. `examples/realtime.example.json` was updated to this configuration shape and stays disabled with a null spend cap.
+- `InterviewRealtimeSessionRuntime` opens and resumes sessions against persistence: it issues and validates short-lived/host-held credentials without persisting tokens or the credential reference in session state, enforces Host duration and spend caps with a scheduler timer and pre-use checks, cancels playback on explicit interruption or barge-in, disconnect/fallback preserves durable progress, resume continues after `lastFinalSeq` without duplicating final segments, and media leases release once on disconnect/exit. Credential errors are rejected before creating a session.
+- Extended the Interview domain (version 3, compatible with 1/2) with `realtime_sessions` and `realtime_segments`; final transcript segments are idempotent by session/sequence, and `interview_rubric` accepts optional `dimension` and `segmentId` evidence linked to a persisted segment in the same practice. No numerical hiring/readiness probability is derived.
+- Reused the existing capture lifecycle through `realtimeMediaLease` in `client/controller.ts` for release-once MediaStream tracks; existing text practice and local record-and-review remain unchanged. README pairs, STACK/catalog, live-validation checklist and this record were refreshed.
+
+Checks on Node 24.22.3:
+
+```sh
+corepack pnpm exec vitest run packages/experimental/employment-interview/tests
+corepack pnpm run typecheck
+corepack pnpm exec tsx scripts/run-oxlint.ts packages/experimental/employment-interview
+DSH_SNAPSHOT=refresh corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t "employment-interview"
+corepack pnpm exec vitest run --config vitest.snapshot.config.ts -t "employment-interview"
+corepack pnpm run test:docs
+corepack pnpm run hygiene
+corepack pnpm run doc-sync
+```
+
+Result: interview suite passes 7 files and 46 tests; focused coverage of `realtime.ts` is 100% with provider doubles only; typecheck reports 5 of 5 gates passing; package lint passes; the employment-interview tool-schema snapshot was refreshed for the new rubric fields and replays unchanged; test:docs 21/21, hygiene 31/31 and doc-sync 43/43 pass (including regenerated config catalog and persistence history).
+
+Not verified: no live Gemini Live/OpenAI Realtime adapter, real provider credential issuance, WebRTC audio, microphone/camera hardware permission, SenseVoice model download or live billing/pricing; these remain external as listed in [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md).
+
 ## Remaining work and resume point
 
-Slices 6.1, 6.2, 6.3, 6.4, 6.5, 6.6 and 6.7 landed locally in reviewable slices. The tracked tree carries no compiled output under `src`; only local design artifacts remain under untracked `output/diagrams`, `output/imagegen` and `output/research`.
+Slices 6.1–6.7 and Phase 7 realtime scaffolding landed locally in reviewable slices. The tracked tree carries no compiled output under `src`; only local design artifacts remain under untracked `output/diagrams`, `output/imagegen` and `output/research`.
 
-Next actionable step: Phase 7 — live Interview provider and allowance scaffolding ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–5 are complete at their local scope; Phase 6.1–6.7 are complete locally, and Phase 7 realtime scaffolding is next before Phase 8 evaluation and releases.
+Next actionable step: Phase 8 — evaluation, replay and releases ([implementation plan](IMPLEMENTATION-PLAN.md)). Phases 0–6 are complete at their local scope; Phase 7 provider-agnostic realtime scaffolding is complete locally with live provider adapters external, and Phase 8 evaluation/release infrastructure is next.
 
 Known limitations recorded at 14 December 2026:
 
@@ -614,4 +641,5 @@ Known limitations recorded at 14 December 2026:
 - `packages/experimental/employment-apply/src/{index.ts,native-client.ts,types.ts,verification.ts}` and tests; `packages/experimental/employment-automation/src/client/apply/register.ts`; `snapshots/session/employment-apply/tool-schemas.expected.json`
 - `packages/experimental/employment-outbound/src/{core.ts,domain.ts,index.ts,reply.ts,inbound.ts,followups.ts,types.ts}`, package metadata/tsconfig/READMe pairs and tests; `packages/experimental/employment-policy/src/capabilities.ts`; `snapshots/session/employment-outbound/tool-schemas.expected.json`
 - `employment/tools/{LIVE-VALIDATION.md,STACK.md,catalog.json}` and the `employment/README*`/`employment/README.i18n.yaml` checklist link; `output/implementation-plan/2026-12-12/{PROGRESS.md,IMPLEMENTATION-PLAN.md,diagram-to-implementation.json}`
+- `packages/experimental/employment-interview/src/{realtime.ts,index.ts,practice.ts,store/domain.ts,store/core.ts,store/index.ts,types.ts,client/controller.ts}`, README pairs, example allowance `employment/tools/examples/realtime.example.json`, tests `tests/{realtime.spec.ts,controller.client.spec.ts,practice.spec.ts}` and `snapshots/session/employment-interview/tool-schemas.expected.json`
 - README pairs and generated documentation for the changed packages

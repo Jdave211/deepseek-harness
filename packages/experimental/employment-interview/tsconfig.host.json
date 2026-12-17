@@ -14,7 +14,8 @@
     "src/store/domain.ts",
     "src/store/index.ts",
     "src/types.ts",
-    "src/tool-names.ts"
+    "src/tool-names.ts",
+    "src/realtime.ts"
   ],
   "references": [
     {

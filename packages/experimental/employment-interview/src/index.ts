@@ -23,6 +23,7 @@ import type {} from '@deepseek-ai/dsh-employment-memory/store'
 import type {} from './store/index.ts'
 import { analyzeTranscript } from './analysis.ts'
 import { INTERVIEW_TOOL_NAMES } from './tool-names.ts'
+import type { RealtimeSegmentId } from './realtime.ts'
 
 export const name = 'employment-interview'
 
@@ -108,8 +109,10 @@ const rubricOperation = z.object({
   answerId: z.string().min(1).optional(),
   rubricVersion: z.number().int().positive().optional(),
   criterion: z.string().min(1).max(1_000).optional(),
+  dimension: z.string().min(1).max(200).optional(),
   verdict: z.enum(['strong', 'adequate', 'missing', 'unknown']).optional(),
   evidenceQuote: z.string().min(1).max(4_000).optional(),
+  segmentId: z.string().min(1).optional(),
   feedback: z.string().min(1).max(4_000).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.op === 'save' && (value.practiceId === undefined || value.criterion === undefined
@@ -334,7 +337,7 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: INTERVIEW_TOOL_NAMES.rubric, environment: 'independent', timeoutMs: 15_000,
-    description: 'Save evidence-linked rubric results for one practice session or read progress by verdict. A result names a criterion, verdict and feedback, and must cite an answer or a literal evidence quote. Results are append-only in the Interview domain and never alter main-memory facts.',
+    description: 'Save evidence-linked rubric results for one practice session or read progress by verdict. A result names a criterion, optional dimension, verdict and feedback, and must cite an answer, an answer segment or a literal evidence quote. Results are append-only in the Interview domain and never alter main-memory facts.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -343,8 +346,10 @@ export function apply(ctx: Context, config: Config): void {
           answerId: { type: 'string', description: 'save: answer supporting the result.' },
           rubricVersion: { type: 'number', description: 'save: override the practice rubric version.' },
           criterion: { type: 'string', description: 'save: rubric criterion.' },
+          dimension: { type: 'string', description: 'save: optional rubric dimension name.' },
           verdict: { type: 'string', enum: ['strong', 'adequate', 'missing', 'unknown'], description: 'save: criterion verdict.' },
           evidenceQuote: { type: 'string', description: 'save: literal answer or transcript evidence.' },
+          segmentId: { type: 'string', description: 'save: persisted answer segment supporting the result.' },
           feedback: { type: 'string', description: 'save: actionable feedback.' },
         } },
     },
@@ -355,8 +360,10 @@ export function apply(ctx: Context, config: Config): void {
       if (request.op === 'save') {
         const result = await store.core.saveRubricResult(brandString<PracticeId>(request.practiceId ?? ''), {
           criterion: request.criterion ?? '', verdict: request.verdict ?? 'unknown', feedback: request.feedback ?? '',
+          ...request.dimension === undefined ? {} : { dimension: request.dimension },
           ...request.answerId === undefined ? {} : { answerId: brandString<PracticeAnswerId>(request.answerId) },
           ...request.evidenceQuote === undefined ? {} : { evidenceQuote: request.evidenceQuote },
+          ...request.segmentId === undefined ? {} : { segmentId: brandString<RealtimeSegmentId>(request.segmentId) },
           ...request.rubricVersion === undefined ? {} : { rubricVersion: request.rubricVersion },
         })
         return { result: json({ result }) }

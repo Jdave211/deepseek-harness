@@ -17,6 +17,8 @@ import { factCategories } from '@deepseek-ai/dsh-employment-memory/values'
 import type { ImportId, InterviewImport, InterviewImportView, InterviewPractice, InterviewPracticeAnswer,
   InterviewPreparation, InterviewProgress, InterviewRubricResult, PracticeAnswerId, PracticeId, PreparationId,
   RubricResultId, InterviewRubricVerdict } from '../practice.ts'
+import type { InterviewRealtimeSegment, InterviewRealtimeSegmentInput, InterviewRealtimeSession,
+  RealtimeSegmentId, RealtimeSessionId } from '../realtime.ts'
 import { interviewDomain } from './domain.ts'
 
 /** Scope input for a new or revised preparation. */
@@ -353,22 +355,35 @@ export class InterviewCore {
    */
   async saveRubricResult(practiceId: PracticeId, input: {
     readonly criterion: string
+    readonly dimension?: string
     readonly verdict: InterviewRubricVerdict
     readonly feedback: string
     readonly answerId?: PracticeAnswerId
     readonly evidenceQuote?: string
+    readonly segmentId?: RealtimeSegmentId
     readonly rubricVersion?: number
   }): Promise<InterviewRubricResult> {
     const practice = this.getPractice(practiceId)
     if (practice === undefined) throw new Error(`unknown practice ${practiceId}`)
     if (input.criterion.trim() === '' || input.feedback.trim() === '') throw new Error('rubric result requires a criterion and feedback')
-    if (input.answerId === undefined && (input.evidenceQuote === undefined || input.evidenceQuote.trim() === '')) {
-      throw new Error('rubric result requires an answer or evidence quote')
+    if (input.answerId === undefined && input.segmentId === undefined
+      && (input.evidenceQuote === undefined || input.evidenceQuote.trim() === '')) {
+      throw new Error('rubric result requires an answer, segment or evidence quote')
     }
     if (input.answerId !== undefined) {
       const answer = [...this.domain.table('practice_answers').entries()]
         .map(([, value]) => value).find(candidate => candidate.id === input.answerId)
       if (answer === undefined || answer.practiceId !== practiceId) throw new Error('rubric answer belongs to another practice')
+    }
+    const dimension = input.dimension === undefined ? undefined : input.dimension.trim()
+    if (dimension !== undefined && (dimension === '' || dimension.length > 200)) {
+      throw new Error('rubric dimension must be a non-empty string up to 200 characters')
+    }
+    if (input.segmentId !== undefined) {
+      const segment = this.domain.table('realtime_segments').get(input.segmentId)
+      if (segment === undefined || segment.practiceId !== practiceId) {
+        throw new Error('rubric answer segment belongs to another practice')
+      }
     }
     const rubricVersion = input.rubricVersion ?? practice.rubricVersion
     if (!Number.isInteger(rubricVersion) || rubricVersion < 1) throw new Error('rubricVersion must be a positive integer')
@@ -378,13 +393,149 @@ export class InterviewCore {
       ...input.answerId === undefined ? {} : { answerId: input.answerId },
       rubricVersion,
       criterion: input.criterion.trim(),
+      ...dimension === undefined ? {} : { dimension },
       verdict: input.verdict,
       ...input.evidenceQuote === undefined ? {} : { evidenceQuote: input.evidenceQuote },
+      ...input.segmentId === undefined ? {} : { segmentId: input.segmentId },
       feedback: input.feedback.trim(),
       createdAt: Date.now(),
     }
     await this.domain.table('rubric_results').put(result.id, result)
     return result
+  }
+
+  /**
+   * Persist a realtime session linked to an existing practice session.
+   * @param session - complete initial session metadata without credential secrets.
+   * @returns the stored session.
+   */
+  async createRealtimeSession(session: InterviewRealtimeSession): Promise<InterviewRealtimeSession> {
+    if (this.getPractice(session.practiceId) === undefined) throw new Error(`unknown practice ${session.practiceId}`)
+    if (this.getRealtimeSession(session.id) !== undefined) throw new Error(`realtime session ${session.id} already exists`)
+    await this.domain.table('realtime_sessions').put(session.id, session)
+    return session
+  }
+
+  /**
+   * Read one stored realtime session.
+   * @param id - session identity.
+   * @returns the session or undefined.
+   */
+  getRealtimeSession(id: RealtimeSessionId): InterviewRealtimeSession | undefined {
+    return this.domain.table('realtime_sessions').get(id)
+  }
+
+  /**
+   * List realtime sessions, newest first.
+   * @param practiceId - optional exact practice filter.
+   * @returns matching sessions.
+   */
+  listRealtimeSessions(practiceId?: PracticeId): InterviewRealtimeSession[] {
+    return [...this.domain.table('realtime_sessions').entries()]
+      .map(([, session]) => session)
+      .filter(session => practiceId === undefined || session.practiceId === practiceId)
+      .sort((left, right) => right.startedAt - left.startedAt || right.id.localeCompare(left.id))
+  }
+
+  /**
+   * Update mutable realtime session metadata.
+   * @param id - session identity.
+   * @param patch - changed fields.
+   * @returns the updated session.
+   */
+  async updateRealtimeSession(
+    id: RealtimeSessionId,
+    patch: Partial<InterviewRealtimeSession>,
+  ): Promise<InterviewRealtimeSession> {
+    const existing = this.getRealtimeSession(id)
+    if (existing === undefined) throw new Error(`unknown realtime session ${id}`)
+    const updated: InterviewRealtimeSession = { ...existing, ...patch, id: existing.id }
+    await this.domain.table('realtime_sessions').put(id, updated)
+    return updated
+  }
+
+  /**
+   * Persist or finalize one transcript segment. Repeated final events are idempotent.
+   * @param sessionId - owning realtime session.
+   * @param input - segment content and event sequence.
+   * @returns the stored segment, whether it was a duplicate, and the updated session.
+   */
+  async recordRealtimeSegment(
+    sessionId: RealtimeSessionId,
+    input: InterviewRealtimeSegmentInput,
+  ): Promise<{ readonly segment: InterviewRealtimeSegment; readonly duplicate: boolean; readonly session: InterviewRealtimeSession }> {
+    const session = this.getRealtimeSession(sessionId)
+    if (session === undefined) throw new Error(`unknown realtime session ${sessionId}`)
+    if (!Number.isInteger(input.seq) || input.seq < 1) throw new Error('realtime segment seq must be a positive integer')
+    if (input.id.trim() === '') throw new Error('realtime segment requires an identity')
+    if (!Number.isInteger(input.startMs) || !Number.isInteger(input.endMs) || input.startMs < 0 || input.endMs < input.startMs) {
+      throw new Error('realtime segment timing is invalid')
+    }
+    if (input.text.length > 20_000) throw new Error('realtime segment text exceeds the limit')
+    const existing = [...this.domain.table('realtime_segments').entries()]
+      .map(([, segment]) => segment)
+      .find(segment => segment.sessionId === sessionId && segment.seq === input.seq)
+    if (existing !== undefined) {
+      if (existing.final || !input.final) return { segment: existing, duplicate: true, session }
+      const finalized: InterviewRealtimeSegment = {
+        ...existing,
+        text: input.text,
+        startMs: input.startMs,
+        endMs: input.endMs,
+        final: true,
+        updatedAt: input.at,
+      }
+      await this.domain.table('realtime_segments').put(finalized.id, finalized)
+      const updated = await this.updateSessionCursor(session, input.seq, input.final, input.at)
+      return { segment: finalized, duplicate: false, session: updated }
+    }
+    const id = brandString<RealtimeSegmentId>(input.id)
+    if (this.domain.table('realtime_segments').get(id) !== undefined) {
+      throw new Error('realtime segment identity belongs to another session or sequence')
+    }
+    const segment: InterviewRealtimeSegment = {
+      id,
+      sessionId,
+      practiceId: session.practiceId,
+      seq: input.seq,
+      role: input.role,
+      text: input.text,
+      startMs: input.startMs,
+      endMs: input.endMs,
+      final: input.final,
+      createdAt: input.at,
+      updatedAt: input.at,
+    }
+    await this.domain.table('realtime_segments').put(segment.id, segment)
+    const updated = await this.updateSessionCursor(session, input.seq, input.final, input.at)
+    return { segment, duplicate: false, session: updated }
+  }
+
+  private async updateSessionCursor(
+    session: InterviewRealtimeSession,
+    seq: number,
+    final: boolean,
+    at: number,
+  ): Promise<InterviewRealtimeSession> {
+    const updated: InterviewRealtimeSession = {
+      ...session,
+      updatedAt: at,
+      lastFinalSeq: final ? Math.max(session.lastFinalSeq, seq) : session.lastFinalSeq,
+    }
+    await this.domain.table('realtime_sessions').put(updated.id, updated)
+    return updated
+  }
+
+  /**
+   * List transcript segments for one realtime session in event order.
+   * @param sessionId - owning session.
+   * @returns segments sorted by sequence.
+   */
+  listRealtimeSegments(sessionId: RealtimeSessionId): InterviewRealtimeSegment[] {
+    return [...this.domain.table('realtime_segments').entries()]
+      .map(([, segment]) => segment)
+      .filter(segment => segment.sessionId === sessionId)
+      .sort((left, right) => left.seq - right.seq || left.id.localeCompare(right.id))
   }
 
   /**

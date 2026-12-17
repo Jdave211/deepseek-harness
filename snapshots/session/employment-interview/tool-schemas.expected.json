@@ -426,7 +426,7 @@
     },
     {
       "name": "interview_rubric",
-      "description": "Save evidence-linked rubric results for one practice session or read progress by verdict. A result names a criterion, verdict and feedback, and must cite an answer or a literal evidence quote. Results are append-only in the Interview domain and never alter main-memory facts.",
+      "description": "Save evidence-linked rubric results for one practice session or read progress by verdict. A result names a criterion, optional dimension, verdict and feedback, and must cite an answer, an answer segment or a literal evidence quote. Results are append-only in the Interview domain and never alter main-memory facts.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -458,6 +458,10 @@
                 "type": "string",
                 "description": "save: rubric criterion."
               },
+              "dimension": {
+                "type": "string",
+                "description": "save: optional rubric dimension name."
+              },
               "verdict": {
                 "type": "string",
                 "description": "save: criterion verdict.",
@@ -471,6 +475,10 @@
               "evidenceQuote": {
                 "type": "string",
                 "description": "save: literal answer or transcript evidence."
+              },
+              "segmentId": {
+                "type": "string",
+                "description": "save: persisted answer segment supporting the result."
               },
               "feedback": {
                 "type": "string",
