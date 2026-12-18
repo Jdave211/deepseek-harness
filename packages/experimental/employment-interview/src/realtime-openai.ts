@@ -166,7 +166,7 @@ export function createOpenAIRealtimeAdapter(options: OpenAIRealtimeAdapterOption
       const url = new URL(wsUrl)
       url.searchParams.set('model', request.model)
       const socket = factory(url.toString(), [
-        'realtime', `openai-insecure-api-key.${request.credential.token}`, 'openai-beta.realtime-v1',
+        'realtime', `openai-insecure-api-key.${request.credential.token}`,
       ])
       const startedAt = now()
       const listeners = new Set<(event: InterviewRealtimeTransportEvent) => void>()
@@ -316,10 +316,10 @@ export function createOpenAIRealtimeAdapter(options: OpenAIRealtimeAdapterOption
                 input: {
                   format: { type: 'audio/pcm', rate: request.inputAudio.sampleRateHz },
                   transcription: { model: transcriptionModel },
+                  turn_detection: { type: 'server_vad' },
                 },
                 output: { format: { type: 'audio/pcm', rate: request.outputAudio.sampleRateHz } },
               },
-              turn_detection: { type: 'server_vad' },
             },
           })
           resolve()

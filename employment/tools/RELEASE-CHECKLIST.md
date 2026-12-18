@@ -12,7 +12,7 @@ Run `pnpm run tools:release-check` for a secret-free JSON report. Static checks 
 - **Update and rollback metadata**: Desktop and root versions match; electron-builder records build version, commit, dirty flag, update channel and unsigned suffix; rollback restores channel feed YAML without moving tags; release evaluation artifacts record version, distinct rollback target and benchmark report.
 - **No dev-only package content**: electron-builder excludes source maps and `.tsbuildinfo`; runtime file policy omits declarations, source maps, build caches and Domino test fixtures; the Employment bundle package files exclude tests, output, coverage and evaluation artifacts.
 - **Secret, log and artifact scan**: tracked files contain no private key block, cloud/API token pattern, `.env`, vault state, local `output/` directories, coverage output or log files. Repackaged local builds are scanned again with `pnpm run tools:release-check -- --app <app-path>`.
-- **Unsigned local package**: build with `pnpm run package:desktop:mac:arm64:unsigned --dir` (or `package:desktop:win:x64:unsigned` on Windows) for local smoke checks, then rerun `tools:release-check -- --app <path>` and exercise launch, vault encryption and package contents. Unsigned/ad-hoc builds are not distribution artifacts.
+- **Unsigned local package**: build with `pnpm run package:desktop:mac:arm64:unsigned --dir` (or `package:desktop:win:x64:unsigned` on Windows) for local smoke checks, then rerun `tools:release-check -- --app <path>` and exercise launch, vault encryption and package contents. Local unsigned builds pack the private workspace deployment packages required by the `@deepseek-ai/dsh` closure; packaged validation also excludes `.gitkeep` repository placeholders and allows the reviewed build-script denials in generated runtime workspace metadata. Unsigned/ad-hoc builds are not distribution artifacts.
 - **Disabled-state smoke**: confirm Settings > Preferences > Mail shows Disabled, Live interview cannot start without consent and spend cap/price basis, desktop notifications remain off by default, and Apply CAPTCHA solving stays disabled without a solver and pricing basis.
 
 ## OS verification steps
@@ -34,8 +34,8 @@ Apple Developer ID signing and notarization require the team's certificate, API 
 
 | Date | Check | Result | Non-secret evidence |
 | --- | --- | --- | --- |
-| 2026-12-17 | Local release checklist (`tools:release-check`) | passed (unsigned package scan skipped) | 6 local checks passed, 2 external gates pending, 2 OS checks pending manual |
-| not run | Unsigned local packaged app launch and `--app` scan | pending | target, version, scan summary |
+| 2026-12-17 | Local release checklist (`tools:release-check`) | passed | 7 local checks passed including unsigned `--app` scan; 2 external gates pending, 2 OS checks pending manual |
+| 2026-12-17 | Unsigned local packaged app launch and `--app` scan | passed (build/launch/runtime smoke/scan; GUI OS prompts manual) | mac-arm64 `Employment.app`; app process created profile and served `dsh web`, packaged runtime Host/Web/Office smoke and `tools:release-check --app` passed |
 | not run | Apple Developer ID signed and notarized build | pending-external | certificate kind, Team ID, notarization submission status |
 | not run | Windows signed installer | pending-external | certificate kind, signature verification result |
 | not run | OS permissions, notification, recording and SenseVoice on packaged app | pending-manual | target OS, permission outcome, transcription check |

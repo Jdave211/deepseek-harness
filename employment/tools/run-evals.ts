@@ -1,7 +1,7 @@
 /** Run keyless fixture or explicitly gated live Career Harness release evaluations. */
 import { resolve } from 'node:path'
 import {
-  buildRunManifest, casesForProfile, createFixtureJudge, LlmEvalJudge, loadEvalFixtures, runProfileRelease,
+  buildRunManifest, casesForProfile, createFixtureJudge, LlmEvalJudge, loadEvalFixtures, loadSemanticBaselines, runProfileRelease,
   writeReleaseArtifacts, type EvalJudge, type EvalJudgeCompletionRequest, type EvalJudgeCompletion, type EvalJudgeTransport,
   type EvalModelIdentity, type EvalProfileId, type EvalProfileId as Profile,
 } from '../../packages/experimental/employment-evals/src/index.ts'
@@ -24,9 +24,15 @@ function liveTransport(): EvalJudgeTransport {
   const baseUrl = (env('EVAL_JUDGE_BASE_URL') ?? 'https://api.openai.com/v1').replace(/\/+$/u, '')
   return {
     async complete(request: EvalJudgeCompletionRequest): Promise<EvalJudgeCompletion> {
+      const headers: Record<string, string> = {
+        'content-type': 'application/json', authorization: `Bearer ${request.credential}`,
+      }
+      if (request.model.providerId === 'opencode-go' || request.model.providerId === 'opencode') {
+        headers['x-opencode-session'] = env('EVAL_JUDGE_SESSION_ID') ?? 'career-harness-evals'
+      }
       const response = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${request.credential}` },
+        headers,
         body: JSON.stringify({
           model: request.model.modelId,
           temperature: 0,
@@ -98,6 +104,12 @@ async function main(): Promise<void> {
     }, null, 2))
     return
   }
+  const baselinePath = env('EVAL_BASELINES_PATH')
+  let baselines = fixtures.baselines
+  if (baselinePath !== undefined) {
+    const location = baselinePath.startsWith('file:') ? baselinePath : resolve(process.cwd(), baselinePath)
+    baselines = await loadSemanticBaselines(location)
+  }
   const model: EvalModelIdentity = live
     ? {
       providerId: env('EVAL_JUDGE_PROVIDER') ?? 'unknown', modelId: env('EVAL_JUDGE_MODEL') ?? 'unknown',
@@ -120,7 +132,7 @@ async function main(): Promise<void> {
       ...manifestBase, releaseProfile: profile as EvalProfileId,
       profileVersion, playbookVersion: 'playbook-v1',
     })
-    const baseline = fixtures.baselines[profile]
+    const baseline = baselines[profile]
     runs.push(await runProfileRelease({
       profile, cases: fixtures.cases, heldOutCases: fixtures.heldOutCases, baseline,
       manifest, rollbackVersion,

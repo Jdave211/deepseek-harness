@@ -114,7 +114,7 @@ describe('OpenAI Realtime adapter', () => {
   it('connects with model query and subprotocols, sends session.update and accepts audio', async () => {
     const { connection, socket } = await connected()
     expect(socket.calls[0]?.url).toContain('model=gpt-realtime-2.1')
-    expect(socket.calls[0]?.protocols).toEqual(['realtime', 'openai-insecure-api-key.ek-secret', 'openai-beta.realtime-v1'])
+    expect(socket.calls[0]?.protocols).toEqual(['realtime', 'openai-insecure-api-key.ek-secret'])
     const setup = socket.socket.parsed()[0] as { type: string; session: { model: string; audio: unknown } }
     expect(setup).toMatchObject({
       type: 'session.update',
@@ -122,10 +122,12 @@ describe('OpenAI Realtime adapter', () => {
         model: 'gpt-realtime-2.1',
         output_modalities: ['audio'],
         audio: {
-          input: { format: { type: 'audio/pcm', rate: 24_000 }, transcription: { model: 'gpt-4o-transcribe' } },
+          input: {
+            format: { type: 'audio/pcm', rate: 24_000 }, transcription: { model: 'gpt-4o-transcribe' },
+            turn_detection: { type: 'server_vad' },
+          },
           output: { format: { type: 'audio/pcm', rate: 24_000 } },
         },
-        turn_detection: { type: 'server_vad' },
       },
     })
     await connection.sendAudio?.({ data: 'AAAA', mimeType: 'audio/pcm;rate=24000' })

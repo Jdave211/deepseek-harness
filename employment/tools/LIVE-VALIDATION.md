@@ -7,6 +7,7 @@ This checklist records what the Employment deployment verifies with local fixtur
 | Credential or setup | Where it lives | Needed for | Live-only checks |
 | --- | --- | --- | --- |
 | Model provider key or local model route (`DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` or Models/Ollama setup) | Models settings or credential reference; never profile YAML | Running any model-driven Apply, Outbound or Interviewing Session | Provider/model reachability, tool-calling and real cost/rate behavior |
+| OpenCode Go provider key (`OPENCODE_API_KEY`, or provider key saved through Settings > Models for the built-in `opencode-go` route) | Opaque credential reference in `llm-pi-ai.providers.opencode-go.apiKeyEnv` or the provider sign-in record; never profile YAML | Live model calls for Apply/Outbound/Interview practice, semantic eval judge and provider smoke; use the built-in `opencode-go` tariffic catalog | Real model routing/tool-calling, rate limits, cost and model-version behavior; `tools:live --live` performs a read-only `/models` probe |
 | `BRAVE_SEARCH_API_KEY`; optional `DEEPSEEK_API_KEY` | Credential reference read by `web-search-brave`; select provider in Plugins > Web search and fetch | Independent job discovery and research | Subscription entitlement, endpoint latency and live incomplete-coverage reporting |
 | Portal account passwords and generated recovery secrets | Apply capabilities -> Main vault, encrypted with Electron OS safeStorage | Creating or signing in to an employer portal | Real account creation, password fill, verification delivery, MFA, account lock or portal acceptance |
 | Standing browser grant (exact origin, actions, expiry and attempt limits) | Plugins > Apply capabilities | `apply_browser`, CAPTCHA attempts and submission actions | Grant revocation during a live form, portal session limits and actual visible-browser compatibility |
@@ -83,7 +84,7 @@ Still live-only:
 `pnpm run tools:live` reports credential presence and pending manual checks without network access or secret output. Add `--live` (and set `DSH_EMPLOYMENT_LIVE=1`) to perform read-only provider smoke requests:
 
 - Brave Search (`BRAVE_SEARCH_API_KEY`) read-only search probe.
-- DeepSeek (`DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL`) and OpenAI (`OPENAI_API_KEY`) model-list reachability probes.
+- DeepSeek (`DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL`), OpenAI (`OPENAI_API_KEY`) and OpenCode Go (`OPENCODE_API_KEY`, optional `OPENCODE_GO_BASE_URL`) model-list reachability probes.
 - Ollama (`OLLAMA_BASE_URL`, optional `OLLAMA_API_KEY`) local tags probe; skipped when the endpoint is unreachable.
 - AgentMail (`AGENTMAIL_API_KEY`) read-only inbox-list probe using the documented REST endpoint; OAuth connections must be signed in through Plugins > AgentMail.
 - Google OAuth (`GOOGLE_OAUTH_CLIENT_ID` presence only), Gmail/Calendar consent, portal smoke, and live Desktop Schedule delivery are reported as `pending-manual` with the exact UI steps; the tool never opens a browser, accepts consent, sends mail, solves a CAPTCHA, submits an application or prints secrets.
@@ -101,12 +102,17 @@ Record each external verification with date, provider/account kind, result and n
 | 2026-12-17 | Brave Search read-only probe (`tools:live --live`) | API key absent | skipped | missing `BRAVE_SEARCH_API_KEY`; pending external |
 | 2026-12-17 | DeepSeek model reachability | API key absent | skipped | missing `DEEPSEEK_API_KEY`; pending external |
 | 2026-12-17 | OpenAI model reachability | API key present in developer environment | passed | read-only `/v1/models` HTTP 200; not release-account qualified |
+| 2026-12-17 | `tools:live --live` summary | Developer environment keys | OpenCode Go/OpenAI/Ollama passed; Brave/DeepSeek/AgentMail skipped | read-only probes only; no sends/bodies/keys printed; OAuth/portal/Schedule pending manual |
+| 2026-12-17 | Unsigned local macOS arm64 package build | Local Electron app (`--unsigned --dir`) | passed | `Employment.app` assembled; packaged runtime Host/Web/Office smoke passed; `tools:release-check -- --app` passed 7 local checks |
+| 2026-12-17 | OpenCode Go provider (`opencode-go` / `deepseek-v4.1-flash`) | OpenCode API key via `OPENCODE_API_KEY` | passed | DSH headless reply and real Apply `apply_answers` tool calls via OpenCode Go; `tools:live` read-only `/models` probe HTTP 200 |
+| 2026-12-17 | Live semantic judge (`tools:evals --live`) | OpenCode Go `deepseek-v4.1-flash` + explicit baseline | passed | 3 tuning + 3 held-out judge decisions approved in temp `live-main`/`live-interview` artifacts; x-opencode-session header supplied; fixture baseline remains separate |
+| 2026-12-17 | OpenAI Realtime credential issuance and GA WebSocket handshake | OpenAI API key (`gpt-realtime-2.1`) | passed | ephemeral client secret issued; GA `/v1/realtime` WebSocket accepted `session.update` after dropping beta subprotocol and moving `turn_detection` under `audio.input`; full microphone/audio UX still pending |
 | 2026-12-17 | Ollama local tags | Local endpoint | passed | read-only `/api/tags` HTTP 200 in developer environment |
 | not run | AgentMail API-key smoke / OAuth sign-in in Plugins | API key or OAuth | pending manual | — |
 | not run | Google OAuth consent in Plugins > Gmail/Calendar | User OAuth | pending manual | — |
 | not run | Portal smoke with standing grant and configured CAPTCHA solver/pricing | User portal account | pending manual | — |
 | not run | Live Desktop Schedule occurrence and missed-occurrence recovery | Running Host + model route | pending manual | — |
-| not run | Unsigned local packaged app launch and `--app` scan | Local package | pending | — |
+| 2026-12-17 | Unsigned local packaged app build, launch, runtime smoke and `--app` scan | Local package | passed | `Employment.app` at `.desktop-build/targets/mac-arm64/unsigned-artifacts/mac-arm64`; app process created profile and served `dsh web`; packaged runtime Host/Web/Office smoke and `tools:release-check --app` passed; explicit OS permission prompts remain manual |
 | not run | Apple Developer ID signed/notarized build | Apple certificates | pending-external | — |
 | not run | Windows signed installer | Windows certificate | pending-external | — |
 
@@ -121,7 +127,7 @@ Record each external verification with date, provider/account kind, result and n
 - Brave Search key entitlement and real incomplete-coverage behavior against the live Brave endpoint.
 - DeepSeek or other model provider sign-in, local Ollama reachability and real model cost/rate limits.
 - Optional Google Calendar read and Notion projection, including explicit authority separation for invitation writes.
-- Explicitly configured semantic eval judge model/provider credentials, rubric baseline run, held-out evaluation and paired stock-DSH benchmark commands. `LlmEvalJudge`/`createContextLlmEvalJudge` enforce explicit settings, opaque credential resolution, timeout/output/call/spend bounds and `validateJudgeDecision` fail-closed parsing; HTTP/context doubles pin the adapter. `pnpm run tools:evals` and `pnpm run tools:benchmark` run the keyless fixture path and write secret-free artifacts to `employment/tools/eval-artifacts/`; `--live` runs only with explicit `EVAL_JUDGE_*` / `CAREER_HARNESS_BENCH_COMMAND` + `STOCK_DSH_BENCH_COMMAND` environment configuration and otherwise reports skipped. Real model behavior, provider compatibility and hiring-outcome validity remain external.
+- Explicitly configured semantic eval judge model/provider credentials, rubric baseline run, held-out evaluation and paired stock-DSH benchmark commands. `LlmEvalJudge`/`createContextLlmEvalJudge` enforce explicit settings, opaque credential resolution, timeout/output/call/spend bounds and `validateJudgeDecision` fail-closed parsing; HTTP/context doubles pin the adapter. `pnpm run tools:evals` and `pnpm run tools:benchmark` run the keyless fixture path and write secret-free artifacts to `employment/tools/eval-artifacts/`; `--live` runs only with explicit `EVAL_JUDGE_*` / `CAREER_HARNESS_BENCH_COMMAND` + `STOCK_DSH_BENCH_COMMAND` environment configuration and otherwise reports skipped. A live judge baseline for the configured judge model/version is supplied through `EVAL_BASELINES_PATH`; OpenCode/OpenCode Go also receive the required `x-opencode-session` header (`EVAL_JUDGE_SESSION_ID` overrides it). Real model behavior, provider compatibility and hiring-outcome validity remain external.
 - Desktop notification permission/delivery, OS-level safeStorage vault behavior and Apple/Windows signing or notarization on a packaged release; see the release checklist evidence table.
 
 ## Local verification limits

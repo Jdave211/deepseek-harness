@@ -114,6 +114,12 @@ async function main(): Promise<void> {
       headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
     })
   }))
+  results.push(await probe('opencode-go-models', 'OpenCode Go', 'API key', ['OPENCODE_API_KEY'], async () => {
+    const key = env('OPENCODE_API_KEY')
+    if (key === undefined) throw new Error('missing key')
+    const base = (env('OPENCODE_GO_BASE_URL') ?? 'https://opencode.ai/inference/go/openai/v1').replace(/\/+$/u, '')
+    return readOnlyProbe({ url: `${base}/models`, headers: { authorization: `Bearer ${key}`, accept: 'application/json' } })
+  }))
   if (!live) {
     results.push({
       id: 'ollama-tags', provider: 'Ollama', accountKind: 'Local endpoint', credentialEnv: [],

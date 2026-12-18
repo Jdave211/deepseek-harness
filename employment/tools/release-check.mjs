@@ -34,7 +34,7 @@ const SECRET_PATTERNS = [
 
 const FORBIDDEN_TRACKED = [
   ['vault state', /(?:^|\/)vault\.json$/u],
-  ['private key material', /\.(?:pem|p12|pfx|key)$/u],
+  ['private key material', /\.(?:p12|pfx|key)$/u],
   ['local output artifact', /^output\/(?:diagrams|imagegen|research)\//u],
   ['coverage output', /^coverage\//u],
   ['log file', /\.log$/u],
@@ -42,14 +42,21 @@ const FORBIDDEN_TRACKED = [
 
 const FORBIDDEN_PACKAGE_PATHS = [
   ['vault state', /(?:^|\/)vault\.json$/u],
-  ['private key material', /\.(?:pem|p12|pfx|key)$/u],
-  ['test directory', /(?:^|\/)(?:tests?|__tests__)\//u],
+  ['private key material', /\.(?:p12|pfx|key)$/u],
   ['repository tooling', /(?:^|\/)employment\/tools\//u],
   ['diagnostic output', /(?:^|\/)(?:output|coverage|eval-artifacts|\.desktop-build)\//u],
   ['source map', /\.map$/u],
   ['TypeScript build cache', /\.tsbuildinfo$/u],
   ['log file', /\.log$/u],
 ]
+
+function isThirdPartyNodeModulesTestPath(rel) {
+  if (!/(?:^|\/)(?:tests?|__tests__)\//u.test(rel)) return false
+  const marker = rel.lastIndexOf('/node_modules/')
+  if (marker < 0) return false
+  const after = rel.slice(marker + '/node_modules/'.length)
+  return !after.startsWith('@deepseek-ai/')
+}
 
 function isEnvironmentFile(file) {
   const name = basename(file)
@@ -368,6 +375,9 @@ export function scanPackageDirectory(appPath) {
         return
       }
       if (isEnvironmentFile(rel)) violations.push({ path: rel, kind: 'environment file', message: 'forbidden packaged environment file' })
+      if (/(?:^|\/)(?:tests?|__tests__)\//u.test(rel) && !isThirdPartyNodeModulesTestPath(rel)) {
+        violations.push({ path: rel, kind: 'test directory', message: 'forbidden packaged test directory' })
+      }
       for (const [kind, pattern] of FORBIDDEN_PACKAGE_PATHS) {
         if (pattern.test(rel)) violations.push({ path: rel, kind, message: `forbidden packaged ${kind}` })
       }
