@@ -85,6 +85,9 @@ describe('dispatch budgets', () => {
       id: 'apply-captcha:week:2024-01-01', attemptLimit: 0, solver: 'local', estimatedCostMicros: 0,
       spend: { limitMicros: 5_000_000, unitPriceMicros: 0 },
     })
+    expect(captchaSpendBudget({
+      ...configured, captchaSolver: 'model', captchaAttemptPriceUSD: 0,
+    }, now)).toMatchObject({ solver: 'model', estimatedCostMicros: 0 })
   })
 
   it('detects CAPTCHA attempt caps across current and legacy budgets', () => {

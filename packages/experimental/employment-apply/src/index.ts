@@ -1,6 +1,8 @@
 /** Apply tools use the visible native browser and Main-owned credential references. @module */
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
+import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
 import type {} from '@deepseek-ai/dsh-employment-automation/policy'
@@ -506,6 +508,9 @@ export function apply(ctx: Context): void {
       if (request.op === 'captcha') {
         const actions = ctx.employmentActions.core
         const budget = captchaSpendBudget(ctx.get('applyPolicy')?.current(), Date.now())
+        if (budget.solver === 'model') {
+          throw new Error('Model CAPTCHA solving is interactive: inspect the page with browser_screenshot, click with browser_click_at, and continue; do not call apply_browser captcha.')
+        }
         await actions.ensureBudget(budget.id, null, budget.attemptLimit, budget.spend)
         const lease = z.string().min(1).parse(request.lease)
         const operationId = z.string().min(1).parse(request.operationId)
@@ -1268,6 +1273,22 @@ export function apply(ctx: Context): void {
     },
   }))
   ctx.tools.register(defineTool({
+    name: 'browser_click_at', environment: 'independent', timeoutMs: 15_000,
+    description: 'Click at viewport CSS pixel coordinates (x, y) in the current visible browser tab. Use after browser_screenshot to click a CAPTCHA checkbox, image tile, canvas control, or other iframe content that browser_snapshot cannot address. Take a fresh screenshot and snapshot afterwards; a click is not proof the site accepted anything.',
+    parameters: {
+      x: { type: 'number', required: true, description: 'Horizontal CSS pixel coordinate from the latest browser_screenshot.' },
+      y: { type: 'number', required: true, description: 'Vertical CSS pixel coordinate from the latest browser_screenshot.' },
+      targetId: browserTarget,
+    },
+    output: { schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute(args, exec) {
+      const request = z.object({ x: z.number().min(0), y: z.number().min(0),
+        targetId: z.string().min(1).optional() }).strict().parse(args)
+      return { result: await browserJson({ op: 'browser-click-at', ...request }, exec.signal, exec) }
+    },
+  }))
+  ctx.tools.register(defineTool({
     name: 'browser_fill', environment: 'independent', timeoutMs: 30_000,
     description: 'Clear one input or textarea by its browser_snapshot UID and type the supplied text with real key events. Password and file inputs are refused: use apply_browser with a saved secret instead. Read the page again to confirm the value.',
     parameters: {
@@ -1299,13 +1320,22 @@ export function apply(ctx: Context): void {
   }))
   ctx.tools.register(defineTool({
     name: 'browser_screenshot', environment: 'independent', timeoutMs: 30_000,
-    description: 'Capture a PNG of the current tab and return its saved path and byte count. Use it when layout or imagery matters and the accessibility tree cannot say; attach or open the file to look at it.',
+    description: 'Capture a PNG of the current tab and return it as an image attachment for visual inspection, including CAPTCHA challenges or layout the accessibility tree cannot describe. Requires an image-capable selected model. Use browser_click_at with the displayed coordinates for visual controls, then capture a fresh screenshot.',
     parameters: { targetId: browserTarget },
-    output: { schema: { type: 'object', additionalProperties: true },
-      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    output: { schema: { type: 'object', additionalProperties: true, properties: {
+      attachmentId: { type: 'string', required: true }, bytes: { type: 'integer', required: true },
+      width: { type: 'integer', required: true }, height: { type: 'integer', required: true },
+      path: { type: 'string', required: true },
+    } }, render: (_args, value) => [{ type: 'image', attachment: { attachmentId: AttachmentId(value.attachmentId),
+      mediaType: 'image/png', bytes: value.bytes, width: value.width, height: value.height } }] },
     async execute(args, exec) {
       const request = z.object({ targetId: z.string().min(1).optional() }).strict().parse(args)
-      return { result: await browserJson({ op: 'browser-screenshot', ...request }, exec.signal, exec) }
+      const attachments = ctx.get('attachments')
+      if (attachments === undefined) throw new Error('browser_screenshot requires the attachment store')
+      const value = z.object({ path: z.string().min(1), bytes: z.number().int().positive() })
+        .parse(await browserJson({ op: 'browser-screenshot', ...request }, exec.signal, exec))
+      const saved = await attachments.saveImage({ data: readFileSync(value.path), mediaType: 'image/png', name: 'Browser screenshot.png' })
+      return { attachmentId: saved.attachmentId, bytes: saved.bytes, width: saved.width, height: saved.height, path: value.path }
     },
   }))
 

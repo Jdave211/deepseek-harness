@@ -4,7 +4,7 @@ const DAY_MS = 86_400_000
 const WEEK_MS = 7 * DAY_MS
 
 /** Configured CAPTCHA solver provider choice. */
-export type CaptchaSolverChoice = 'none' | 'twocaptcha' | 'local'
+export type CaptchaSolverChoice = 'none' | 'model' | 'twocaptcha' | 'local'
 
 /** Policy fields the dispatch budgets read; absent policy leaves every quota uncapped. */
 export interface BudgetPolicy {

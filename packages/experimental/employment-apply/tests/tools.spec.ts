@@ -1,6 +1,9 @@
 /** The real Apply tools accept the operation envelope their declared schema sends. */
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ActionId } from '@deepseek-ai/dsh-employment-actions'
@@ -614,6 +617,18 @@ it('refuses a concurrent submission past the weekly cap across accounts', async 
   })
 })
 
+it('directs model CAPTCHA solving through interactive browser tools instead of the token solver', async () => {
+  const settings: ApplyAutomationSettings = { ...submissionPolicy, captchaSolver: 'model' }
+  const { ctx, agent } = await harness({ policy: settings })
+  const broker = installNativeBroker(() => ({ journalId: 'captcha-never' }))
+  const interactive = await call(ctx, agent, 'apply_browser', {
+    op: 'captcha', lease: 'tab-1', operationId: 'model-challenge', kind: 'recaptcha-v2', siteKey: 'site-key-1',
+  }, 'captcha-model').catch((error: unknown) => error)
+  expect(String(interactive)).toContain('interactive')
+  expect(String(interactive)).toContain('browser_screenshot')
+  expect(broker.requests).toHaveLength(0)
+})
+
 it('refuses CAPTCHA attempts over budget before any provider request', async () => {
   const settings: ApplyAutomationSettings = { ...submissionPolicy, captchaBudget: 0 }
   const { ctx, agent } = await harness({ policy: settings })
@@ -871,6 +886,44 @@ it('carries task/session/account context and probes credentials or correlates re
     messages: [{ connector: 'gmail', messageId: 'msg-1', verificationRef: 'gmail:msg-1' }],
   })
   expect(JSON.stringify(correlated)).not.toContain('secret verification body')
+})
+
+it('returns browser screenshots as image attachments and clicks viewport coordinates', async () => {
+  const { ctx, agent } = await harness()
+  const root = mkdtempSync(join(tmpdir(), 'apply-browser-shot-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const path = join(root, 'shot.png')
+  writeFileSync(path, Buffer.from([1]))
+  const broker = installNativeBroker((request) => {
+    if (request.op === 'browser-screenshot') return { path, bytes: 1, width: 1, height: 1 }
+    if (request.op === 'browser-click-at') return { clicked: true, ...request }
+    throw new Error(`unexpected ${String(request.op)}`)
+  })
+  const shotCall = () => executeToolFixture(ctx, {
+    callId: ToolCallId('browser-shot'), name: 'browser_screenshot', arguments: {},
+    signal: new AbortController().signal, agent,
+  })
+  const missingStore = await shotCall()
+  expect(missingStore).toMatchObject({ isError: true })
+  ctx.provide('attachments', {
+    saveImage: async ({ data }: { readonly data: Uint8Array }) => ({
+      attachmentId: `sha256:${'a'.repeat(64)}`, mediaType: 'image/png', bytes: data.byteLength, width: 1, height: 1,
+    }),
+  } as never)
+  const shot = await shotCall()
+  expect(shot).toMatchObject({
+    isError: false,
+    content: [{ type: 'image', attachment: {
+      attachmentId: `sha256:${'a'.repeat(64)}`, mediaType: 'image/png', bytes: 1, width: 1, height: 1,
+    } }],
+  })
+  const clicked = await executeToolFixture(ctx, {
+    callId: ToolCallId('browser-click-at'), name: 'browser_click_at',
+    arguments: { x: 12, y: 34, targetId: 'lease-a' },
+    signal: new AbortController().signal, agent,
+  })
+  expect(clicked).toMatchObject({ isError: false })
+  expect(broker.requests).toContainEqual({ op: 'browser-click-at', x: 12, y: 34, targetId: 'lease-a' })
 })
 
 it('records a browser interruption as a task-local blocker and clears it after a fresh observation', async () => {

@@ -4,7 +4,7 @@
 export type ApplyAutomationMode = 'review' | 'full-send'
 
 /** Configured CAPTCHA solver provider choice. */
-export type CaptchaSolverChoice = 'none' | 'twocaptcha' | 'local'
+export type CaptchaSolverChoice = 'none' | 'model' | 'twocaptcha' | 'local'
 
 /** Standing Apply automation policy configured once in Settings. */
 export interface ApplyAutomationSettings {
@@ -43,7 +43,7 @@ export const DEFAULT_APPLY_AUTOMATION: ApplyAutomationSettings = {
   perRun: 2,
   weeklyCap: 6,
   captchaBudget: 20,
-  captchaSolver: 'twocaptcha',
+  captchaSolver: 'model',
   captchaSpendCapUSD: 1,
   captchaAttemptPriceUSD: 0.003,
   captchaPriceSource: '2captcha-default',

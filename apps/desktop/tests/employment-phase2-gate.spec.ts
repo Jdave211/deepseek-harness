@@ -32,7 +32,7 @@ async function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'employment-phase2-gate-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const origin = 'https://jobs.example.test'
-  const effects = { clicks: 0, setFiles: 0, parsedReads: 0, parsedDelay: 0, parsedText: '', pageText: '', receiptText: '', parsed: { name: 'resume.pdf', size: 0, type: 'application/pdf' } }
+  const effects = { clicks: 0, setFiles: 0, mouseClicks: 0, parsedReads: 0, parsedDelay: 0, parsedText: '', pageText: '', receiptText: '', parsed: { name: 'resume.pdf', size: 0, type: 'application/pdf' } }
   let gate: Promise<void> | undefined
   const guest = {
     getURL: () => `${origin}/apply`,
@@ -56,10 +56,11 @@ async function fixture() {
     },
     debugger: {
       isAttached: () => false, attach: () => {}, detach: () => {},
-      sendCommand: async (method: string) => {
+      sendCommand: async (method: string, params?: unknown) => {
         if (method === 'DOM.getDocument') return { root: { nodeId: 1 } }
         if (method === 'DOM.querySelector') return { nodeId: 1 }
         if (method === 'DOM.setFileInputFiles') effects.setFiles += 1
+        if (method === 'Input.dispatchMouseEvent' && params !== undefined) effects.mouseClicks += 1
         return {}
       },
     },
@@ -130,6 +131,13 @@ it('admits only one of two workers racing the same action ID', async () => {
   expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
   expect(results.filter(result => result.status === 'rejected')).toHaveLength(1)
   expect(f.effects.clicks).toBe(1)
+})
+
+it('dispatches viewport coordinate clicks for visual challenge interaction', async () => {
+  const f = await fixture()
+  expect(await f.call({ op: 'browser-click-at', targetId: 'tab-1', x: 120, y: 80 }))
+    .toEqual({ clicked: true, x: 120, y: 80, targetId: 'tab-1', mode: 'pointer' })
+  expect(f.effects.mouseClicks).toBe(3)
 })
 
 it('serializes queued actions on the same tab', async () => {

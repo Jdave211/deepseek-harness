@@ -42,7 +42,7 @@ const applyCapabilities: CapabilityManifest = {
   label: 'Apply',
   allowedTools: [
     'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit', 'apply_account', 'apply_draft', 'apply_submit',
-    'browser_list', 'browser_navigate', 'browser_snapshot', 'browser_screenshot',
+    'browser_list', 'browser_navigate', 'browser_snapshot', 'browser_screenshot', 'browser_click_at',
     'pdf_read', 'document_read', 'document_edit', 'document_render', 'document_convert', 'document_recalculate', 'resume_import',
     'resume_inspect', 'resume_tailor', 'resume_verify', 'resume_preview',
     'spreadsheet_read', 'spreadsheet_edit', 'presentation_read', 'presentation_create', 'report_write', 'document_ocr',

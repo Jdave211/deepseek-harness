@@ -1367,7 +1367,7 @@ export interface Config {
 export type ApplyAutomationMode = 'review' | 'full-send'
 
 /** Configured CAPTCHA solver provider choice. */
-export type CaptchaSolverChoice = 'none' | 'twocaptcha' | 'local'
+export type CaptchaSolverChoice = 'none' | 'model' | 'twocaptcha' | 'local'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-employment-automation -->
 

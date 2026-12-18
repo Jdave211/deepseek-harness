@@ -150,6 +150,7 @@ export function AutomationSectionView({ settings, save, t, embedded = false }: A
             <select id={`${id}-solver`} className={css.select} value={settings.captchaSolver}
               aria-label={t('automationCaptchaSolver')} onChange={changeSolver}>
               <option value="none">{t('automationCaptchaSolverNone')}</option>
+              <option value="model">{t('automationCaptchaSolverModel')}</option>
               <option value="twocaptcha">{t('automationCaptchaSolver2Captcha')}</option>
               <option value="local">{t('automationCaptchaSolverLocal')}</option>
             </select>

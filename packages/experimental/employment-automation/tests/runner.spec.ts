@@ -260,6 +260,9 @@ it('explains disabled CAPTCHA solving when the solver or price basis is missing'
   expect(scheduledRunPrompt(unpriced)).toContain('positive weekly spend cap')
   const priced = { ...fullSend, captchaSolver: 'local' as const, captchaAttemptPriceUSD: 0 }
   expect(scheduledRunPrompt(priced)).toContain('configured local solver')
+  const model = { ...fullSend, captchaSolver: 'model' as const, captchaAttemptPriceUSD: 0 }
+  expect(scheduledRunPrompt(model)).toContain('browser_screenshot')
+  expect(scheduledRunPrompt(model)).toContain('browser_click_at')
   const off = { ...fullSend, mode: 'review' as const, captcha: false }
   expect(scheduledRunPrompt(off)).toContain('Do not solve CAPTCHAs')
 })

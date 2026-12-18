@@ -53,7 +53,7 @@ export const Config = Schema.object({
   perRun: Schema.number().min(1).max(10).default(2).volatile(),
   weeklyCap: Schema.number().min(1).max(50).default(6).volatile(),
   captchaBudget: Schema.number().min(0).max(100).default(20).volatile(),
-  captchaSolver: Schema.union(['none', 'twocaptcha', 'local'] as const).default('twocaptcha').volatile(),
+  captchaSolver: Schema.union(['none', 'model', 'twocaptcha', 'local'] as const).default('model').volatile(),
   captchaSpendCapUSD: Schema.number().min(0).max(10_000).default(1).volatile(),
   captchaAttemptPriceUSD: Schema.number().min(0).max(1_000).default(0.003).volatile(),
   captchaPriceSource: Schema.string().max(200).default('2captcha-default').volatile(),

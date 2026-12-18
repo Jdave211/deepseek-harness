@@ -55,12 +55,14 @@ export function scheduledRunPrompt(settings: ApplyAutomationSettings): string {
   const captchaEnabled = fullSend || settings.captcha
   const pricingBasisConfigured = settings.captchaSpendCapUSD > 0
     && settings.captchaPriceSource.trim() !== '' && settings.captchaPriceVersion.trim() !== ''
-    && (settings.captchaSolver === 'local' || settings.captchaAttemptPriceUSD > 0)
+    && (settings.captchaSolver === 'local' || settings.captchaSolver === 'model' || settings.captchaAttemptPriceUSD > 0)
   let captchaInstruction = 'Do not solve CAPTCHAs.'
   if (captchaEnabled && settings.captchaSolver === 'none') {
     captchaInstruction = 'CAPTCHA solving is disabled because no solver is selected; complete challenges manually or pause for the user.'
   } else if (captchaEnabled && !pricingBasisConfigured) {
     captchaInstruction = 'CAPTCHA solving is disabled until a positive weekly spend cap, per-attempt price and price source/version are configured; complete challenges manually or pause for the user.'
+  } else if (captchaEnabled && settings.captchaSolver === 'model') {
+    captchaInstruction = `If a page shows a CAPTCHA, inspect it with browser_screenshot and click the checkbox or requested image tiles with browser_click_at, taking a fresh screenshot after each click until it clears. This uses the selected vision model with no paid CAPTCHA key; pause for the user if the model cannot view images or the challenge does not clear. Stay within ${String(settings.captchaBudget)} interactive attempts this week.`
   } else if (captchaEnabled) {
     captchaInstruction = `You may solve a supported CAPTCHA using the configured ${settings.captchaSolver} solver, within ${String(settings.captchaBudget)} attempts and $${String(settings.captchaSpendCapUSD)} estimated spend this week (price $${String(settings.captchaAttemptPriceUSD)} per attempt, ${settings.captchaPriceSource} ${settings.captchaPriceVersion}).`
   }

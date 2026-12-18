@@ -62,6 +62,8 @@ const agentRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('browser-navigate'), targetId: id.optional(), url }).strict(),
   z.object({ op: z.literal('browser-snapshot'), targetId: id.optional() }).strict(),
   z.object({ op: z.literal('browser-click'), targetId: id.optional(), uid: z.number().int().min(1) }).strict(),
+  z.object({ op: z.literal('browser-click-at'), targetId: id.optional(),
+    x: z.number().min(0), y: z.number().min(0) }).strict(),
   z.object({ op: z.literal('browser-fill'), targetId: id.optional(), uid: z.number().int().min(1),
     value: z.string().max(20_000) }).strict(),
   z.object({ op: z.literal('browser-eval'), targetId: id.optional(), expression: z.string().max(20_000) }).strict(),
@@ -235,8 +237,8 @@ export class DesktopEmploymentApply {
     const owner = context === undefined ? undefined : brokerContext.parse(context) as ApplyBrokerContext
     signal.throwIfAborted()
     if (request.op === 'browser-list' || request.op === 'browser-navigate' || request.op === 'browser-snapshot'
-      || request.op === 'browser-click' || request.op === 'browser-fill' || request.op === 'browser-eval'
-      || request.op === 'browser-screenshot') {
+      || request.op === 'browser-click' || request.op === 'browser-click-at' || request.op === 'browser-fill'
+      || request.op === 'browser-eval' || request.op === 'browser-screenshot') {
       return await this.browser(request, signal, owner)
     }
     if (request.op === 'import-resume') return this.importResume(request.name, request.bytes)
@@ -462,7 +464,7 @@ export class DesktopEmploymentApply {
    */
   private async browser(
     request: Extract<z.infer<typeof agentRequest>, { op: 'browser-list' | 'browser-navigate' | 'browser-snapshot'
-      | 'browser-click' | 'browser-fill' | 'browser-eval' | 'browser-screenshot' }>,
+      | 'browser-click' | 'browser-click-at' | 'browser-fill' | 'browser-eval' | 'browser-screenshot' }>,
     signal: AbortSignal,
     context?: ApplyBrokerContext,
   ): Promise<unknown> {
@@ -505,6 +507,14 @@ export class DesktopEmploymentApply {
       this.snapshots.set(target.lease, snapshot)
       const interruption = browserInterruption(target.guest.getURL(), target.guest.getTitle(), snapshot.text)
       return { targetId: target.lease, snapshot: snapshot.text, ...interruption === undefined ? {} : { interruption } }
+    }
+    if (request.op === 'browser-click-at') {
+      await this.withCdp(target.guest, async (send) => {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: request.x, y: request.y })
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: request.x, y: request.y, button: 'left', clickCount: 1 })
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: request.x, y: request.y, button: 'left', clickCount: 1 })
+      })
+      return { clicked: true, x: request.x, y: request.y, targetId: target.lease, mode: 'pointer' }
     }
     const cached = this.snapshots.get(target.lease)
     if ((request.op === 'browser-click' || request.op === 'browser-fill') && cached === undefined) {
@@ -563,14 +573,30 @@ export class DesktopEmploymentApply {
       const value = (result as { result?: { value?: unknown } }).result?.value
       return { result: this.vault.redact(typeof value === 'string' ? value : JSON.stringify(value ?? null)) }
     }
-    const captured = await this.withCdp(target.guest, async send => await send('Page.captureScreenshot', { format: 'png' }))
+    const captured = await this.withCdp(target.guest, async (send) => {
+      const metrics = await send('Page.getLayoutMetrics') as {
+        cssVisualViewport?: { clientWidth?: number; clientHeight?: number }
+        layoutViewport?: { clientWidth?: number; clientHeight?: number }
+      }
+      const viewport = metrics.cssVisualViewport ?? metrics.layoutViewport
+      const width = viewport?.clientWidth ?? 0
+      const height = viewport?.clientHeight ?? 0
+      if (width > 0 && height > 0) {
+        return await send('Page.captureScreenshot', {
+          format: 'png', clip: { x: 0, y: 0, width: Math.ceil(width), height: Math.ceil(height), scale: 1 },
+        })
+      }
+      return await send('Page.captureScreenshot', { format: 'png' })
+    })
     const data = (captured as { data?: string }).data
     if (data === undefined) throw new ApplyOperationError('APPLY_BROWSER_SCREENSHOT_FAILED')
     const directory = join(dirname(this.host.storagePath), 'browser-shots')
     mkdirSync(directory, { recursive: true, mode: 0o700 })
     const path = join(directory, `browser-${String(Date.now())}.png`)
-    writeFileSync(path, Buffer.from(data, 'base64'), { mode: 0o600 })
-    return { path, bytes: Buffer.from(data, 'base64').length }
+    const image = Buffer.from(data, 'base64')
+    writeFileSync(path, image, { mode: 0o600 })
+    const png = image.length >= 24 && image.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    return { path, bytes: image.length, width: png ? image.readUInt32BE(16) : 0, height: png ? image.readUInt32BE(20) : 0 }
   }
 
   /** List only guests whose trusted lease binding matches the supplied task/session/account context. */

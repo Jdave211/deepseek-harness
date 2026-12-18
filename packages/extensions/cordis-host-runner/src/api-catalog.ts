@@ -7817,7 +7817,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CaptchaSolverChoice',
-    declaration: 'export type CaptchaSolverChoice = \'none\' | \'twocaptcha\' | \'local\';',
+    declaration: 'export type CaptchaSolverChoice = \'none\' | \'model\' | \'twocaptcha\' | \'local\';',
   },
   {
     name: 'ChangeRequestActivity',
