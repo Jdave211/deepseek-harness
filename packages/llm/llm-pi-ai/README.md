@@ -102,6 +102,10 @@ pi exposes no separate soft-byte target: the shared encoder's `imageTargetBytes`
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-llm-pi-ai) is the exhaustive source for every accepted field and its JSDoc.
 
+### Use models on your device with Ollama
+
+`ollama` is a built-in route for an Ollama server on the same machine. It needs no account or credential: the adapter supplies the placeholder key the OpenAI-compatible protocol requires and streams through `openai-completions`. The default endpoint is `http://localhost:11434/v1`; set `baseURL` when the server listens elsewhere. Ollama models are not part of the pi-ai catalog, so the Models page discovers installed models from the server and adopts them into the route. Pull a model with `ollama pull` before selecting it.
+
 <a id="add-a-route-from-another-composition-layer"></a>
 ### Add a route from another composition layer
 
@@ -128,6 +132,8 @@ Settings gives each provider row a form of its own under the row's id, and the c
 ### Sign in to a provider
 
 A provider pi-ai ships a login for can be signed into through the harness authorization seam: the flow offers OAuth or an interactive key prompt (a key is typed into pi-ai's own login prompt, not into the settings form), and the resulting credential is stored in the harness credential store at `llm-pi-ai/<provider id>`. The stored sign-in authenticates its route beneath any `apiKeyEnv` override and refreshes itself under the store's cross-process lock; signing out deletes the stored record. A hand-declared route key outside the record grammar — a lowercase hyphenated identifier — cannot be signed into, because a record write for it refuses with `LlmError('UNSTORABLE_PROVIDER_ID')`; such a route authenticates through `apiKeyEnv` or ambient provider settings instead.
+
+The `claude-agent` catalog route uses the installed Anthropic OAuth implementation and Claude model catalog for Claude Pro/Max sign-in. Its credential record is separate from `anthropic`, which retains API-key authentication. The plan route advertises no ambient API-key references. This is a model-provider route; the Claude Code subagent plugin remains a separate integration.
 
 ### Resolve the model catalog
 
@@ -304,7 +310,7 @@ These limits define where the adapter stops and future work begins. They are cur
 - **Anthropic and Gemini discovery read at most 1,000 models** — the request uses the API's maximum page size but does not traverse `has_more` or `nextPageToken`; entries beyond the first page must be added by hand.
 - **Uncataloged models need an unambiguous protocol** — catalog routes preserve each model's protocol, including both Azure APIs under `azure`. A model absent from a mixed-protocol catalog needs an explicit route-level `api`, which overrides every model on the route and must be one of the supported custom protocols. For Azure deployment names, keep the catalog model ID and set `AZURE_OPENAI_DEPLOYMENT_NAME_MAP`.
 - **A modality declaration is not verified** — a model declaring `image` its gateway does not serve is refused by the provider after prompt admission. The durable image remains in history and the same misdeclared model can fail again; switching to a text-only model remains possible because the shared LLM runtime projects image references into stable text for that request.
-- **An unauthenticated route depends on its protocol** — a route naming no credential resolves as configured-but-keyless, but pi-ai's OpenAI-compatible implementation still requires an API key or an `Authorization` header, so a keyless local server needs a placeholder credential referenced by `apiKeyEnv` or an `Authorization` entry in `headers`. pi-ai's Gemini implementation refuses a request without an API key, so a `google-generative-ai` route always needs `apiKeyEnv`, whose value it sends as `x-goog-api-key`.
+- **An unauthenticated route depends on its protocol** — a route naming no credential resolves as configured-but-keyless, but pi-ai's OpenAI-compatible implementation still requires an API key or an `Authorization` header, so a custom keyless local server needs a placeholder credential referenced by `apiKeyEnv` or an `Authorization` entry in `headers`; the built-in `ollama` route supplies that placeholder itself. pi-ai's Gemini implementation refuses a request without an API key, so a `google-generative-ai` route always needs `apiKeyEnv`, whose value it sends as `x-goog-api-key`.
 - **Gemini accepts five reasoning levels** — on `google-generative-ai`, pi-ai's Gemini implementation sends only `minimal`, `low`, `medium`, `high`, or `xhigh`, compared without case, and fails a request whose `reasoningEfforts` value names anything else; the [Models page](../../client/ui-settings-models/README.md) offers only these levels for a route whose `api` names this protocol. A model that takes a token budget instead of a level receives the `high` budget for `xhigh`. A request without a level, including `off`, sends pi-ai's disabled-thinking configuration, which models that cannot disable thinking, such as Gemini 2.5 Pro, may reject.
 - **`GenerateOptions.stop` is unsupported** — pi-ai's common stream options cannot guarantee stop-sequence behavior across providers.
 - **Conversation update support comes only from the installed pi-ai catalog** — native system and tool updates require the catalog model’s mid-conversation compat flags, which profiles cannot set. Hand-declared routes and unflagged models receive later system text as user-role reminders and the complete current tool list at the start of each request.

@@ -7,8 +7,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { bindSnapshotSelector, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import { ModelsSection, providerCopy } from '../src/client/ModelsSection.tsx'
-import type { ModelsSectionInjected, ModelsSectionProps } from '../src/client/ModelsSection.tsx'
+import { ProvidersSection, providerCopy } from '../src/client/ProvidersSection.tsx'
+import type { ProvidersSectionInjected, ProvidersSectionProps } from '../src/client/ProvidersSection.tsx'
 import { CustomProviderCard } from '../src/client/CustomProviderCard.tsx'
 import { formatCapacity, parseCapacity } from '../src/client/DeepSeekModelsEditor.tsx'
 import { SettingsDescribeMirror } from '@deepseek-ai/dsh-client-ui-settings/src/client/settings-mirror.ts'
@@ -20,7 +20,7 @@ import { settingsSchema } from './settings-schema.client.ts'
 
 afterEach(cleanup)
 
-const t: ModelsSectionInjected['t'] = key => en[key]
+const t: ProvidersSectionInjected['t'] = key => en[key]
 
 const PROTOCOLS = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai']
 const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -160,7 +160,18 @@ function ctxWith(face: object): PageContext {
   const existing = contexts.get(face)
   if (existing !== undefined) return existing
   const ctx = Object.assign(new Context(), { remote: { ...face,
-    models: { initializeDefaultModel: async () => ({ ok: true, value: undefined }) },
+    models: {
+      initializeDefaultModel: async () => ({ ok: true, value: undefined }),
+      catalog: async () => ({
+        ok: true,
+        value: {
+          default: { provider: 'openai', model: 'gpt-5' },
+          routableProviders: [],
+          groups: [],
+          failures: [],
+        },
+      }),
+    },
   } })
   contexts.set(face, ctx)
   return ctx
@@ -211,7 +222,7 @@ async function mountSection(options: Parameters<typeof scriptedFace>[0] = {}) {
   const controller = new ModelsSettingsStore(
     ctxWith(scripted.face), settingsSchema, new SettingsDescribeMirror(ctxWith(scripted.face)))
   await controller.load()
-  const injected: ModelsSectionProps = {
+  const injected: ProvidersSectionProps = {
     controller,
     useSnapshot: bindSnapshotSelector(controller.store),
     operations: operationsWith(scripted.face),
@@ -219,7 +230,7 @@ async function mountSection(options: Parameters<typeof scriptedFace>[0] = {}) {
     t,
     renderSlot: () => null,
   }
-  render(<ModelsSection {...injected} />)
+  render(<ProvidersSection {...injected} />)
   return { ...scripted, controller }
 }
 
@@ -232,9 +243,7 @@ function unfoldModels(): void {
 
 /** Open the editor of one configured row as it first appears: advanced settings and stored model rows folded. */
 function openRow(provider: string): void {
-  const row = screen.getByText(provider).closest('li')
-  if (row === null) throw new Error(`no row for ${provider}`)
-  fireEvent.click(within_(row, en.edit))
+  fireEvent.click(screen.getByRole('button', { name: providerCopy(en.editProvider, { provider, displayName: provider }) }))
 }
 
 /** Open the editor of one configured row with its advanced fold and every model row unfolded. */
@@ -1197,7 +1206,7 @@ describe('provider rows', () => {
     })
 
     const rowOf = (provider: string): HTMLElement => {
-      const row = screen.getByText(provider).closest('li')
+      const row = screen.getByRole('button', { name: providerCopy(en.editProvider, { provider, displayName: provider }) }).closest('li')
       if (row === null) throw new Error(`no row for ${provider}`)
       return row
     }
@@ -1218,7 +1227,7 @@ describe('provider rows', () => {
     const controller = new ModelsSettingsStore(
       ctxWith(scripted.face), settingsSchema, new SettingsDescribeMirror(ctxWith(scripted.face)))
     await controller.load()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(scripted.face)}

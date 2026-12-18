@@ -1,6 +1,6 @@
 /** CPU SenseVoice inference and Silero segmentation, confined to the recognition process. */
 import { createRequire } from 'node:module'
-import type { Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
+import type { Transcript, TranscriptSegment } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import type { Config } from './config.ts'
 import { validateInput } from './input.ts'
 
@@ -57,7 +57,7 @@ export function createTranscriber(config: InferenceConfig): (audio: Uint8Array, 
     nativeConfig.modelConfig.senseVoice.language = language
     recognizer.setConfig(nativeConfig)
     detector.reset()
-    const started = performance.now(), texts: string[] = []
+    const started = performance.now(), texts: string[] = [], segments: TranscriptSegment[] = []
     // Silero cannot back-date the first segment of a cold detector, so it reports a start index
     // several frames after speech actually began; restore that dropped onset from the recording.
     const onsetPadding = Math.round(config.vadOnsetPaddingSeconds * 16000)
@@ -67,9 +67,9 @@ export function createTranscriber(config: InferenceConfig): (audio: Uint8Array, 
         // Electron's V8 memory cage requires copied native buffers, including VAD output.
         const segment = detector.front(false)
         let speech = segment.samples
+        const from = isFirstSegment ? Math.max(0, segment.start - onsetPadding) : segment.start
         if (isFirstSegment) {
           isFirstSegment = false
-          const from = Math.max(0, segment.start - onsetPadding)
           if (from < segment.start) {
             const restored = new Float32Array(segment.start - from + speech.length)
             restored.set(samples.subarray(from, segment.start))
@@ -80,7 +80,11 @@ export function createTranscriber(config: InferenceConfig): (audio: Uint8Array, 
         const stream = recognizer.createStream()
         stream.acceptWaveform({ sampleRate: 16000, samples: speech })
         recognizer.decode(stream)
-        texts.push(recognizer.getResult(stream).text.trim())
+        const text = recognizer.getResult(stream).text.trim()
+        texts.push(text)
+        if (text !== '') {
+          segments.push({ text, startSeconds: from / 16000, endSeconds: (from + speech.length) / 16000 })
+        }
         detector.pop()
       }
     }
@@ -89,6 +93,8 @@ export function createTranscriber(config: InferenceConfig): (audio: Uint8Array, 
       drain()
     }
     detector.flush(); drain()
-    return { text: texts.filter(Boolean).join(' ').trim(), audioSeconds, inferenceSeconds: (performance.now() - started) / 1000 }
+    return {
+      text: texts.filter(Boolean).join(' ').trim(), audioSeconds, inferenceSeconds: (performance.now() - started) / 1000, segments,
+    }
   }
 }

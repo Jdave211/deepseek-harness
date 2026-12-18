@@ -40,6 +40,20 @@ interface WebSearchArgs {
   queries: string[]
 }
 
+/** One query whose search failed while other queries in the same call completed. */
+export interface WebSearchFailure {
+  /** The query whose source failed. */
+  readonly query: string
+  /** Short provider failure text reported for that query. */
+  readonly reason: string
+}
+
+/** Tool-level search result: the seam result plus explicit coverage for partial failures. */
+export interface WebSearchToolResult extends WebSearchResult {
+  /** Queries whose searches failed; present only when some sibling queries succeeded. */
+  readonly incomplete?: readonly WebSearchFailure[]
+}
+
 /**
  * Validate value constraints the schema DSL can't express: `queries` is
  * non-empty, contains only non-blank strings, and fits the deployment's
@@ -84,7 +98,7 @@ function sourceLabel(url: string, title: string | undefined): string {
  *   source's summary, else its snippet, and date metadata (or `No results found.`),
  *   a refine-the-query note when truncated, and a standing cite-your-sources instruction.
  */
-export function formatSearchOutput(result: WebSearchResult): string {
+export function formatSearchOutput(result: WebSearchToolResult): string {
   const parts: string[] = [EXTERNAL_WEB_CONTENT_NOTICE]
   if (result.content !== undefined && result.content.length > 0) parts.push(result.content)
 
@@ -99,11 +113,15 @@ export function formatSearchOutput(result: WebSearchResult): string {
       return `- [${label}](${source.url})${suffix}`
     })
     parts.push(`Sources:\n${lines.join('\n')}`)
-  } else if (result.content === undefined || result.content.length === 0) {
+  } else if ((result.content === undefined || result.content.length === 0)
+    && (result.incomplete === undefined || result.incomplete.length === 0)) {
     parts.push('No results found.')
   }
 
   if (result.truncated) parts.push(`(Showing the first ${result.sources.length} sources. Refine the query for more.)`)
+  if (result.incomplete !== undefined && result.incomplete.length > 0) {
+    parts.push(`Coverage is incomplete for: ${result.incomplete.map(item => `${item.query} (${item.reason})`).join('; ')}.`)
+  }
   parts.push('Cite the relevant URLs above as markdown links in your answer.')
   return parts.join('\n\n')
 }
@@ -253,9 +271,10 @@ export function presentSearchResult(args: WebSearchArgs, result: ToolResult): We
 /**
  * Run one or more searches through the web seam. A single query keeps the
  * provider's exact result; multiple queries run concurrently and are merged
- * into one normalized result capped at `maxResults`. A failed search aborts
- * its siblings, and this function waits for every search to settle before
- * rethrowing the first failure.
+ * into one normalized result capped at `maxResults`. A failed query does not
+ * abort its siblings: when at least one query succeeds, the merged result
+ * carries the failed queries in `incomplete` so callers can report partial
+ * coverage; when every query fails, the first query's failure is rethrown.
  *
  * @param ctx - context whose `web` service performs the searches.
  * @param queries - validated non-empty queries.
@@ -270,44 +289,52 @@ async function runSearchQueries(
   maxResults: number,
   llmProvider: string | undefined,
   signal: AbortSignal,
-): Promise<WebSearchResult> {
+): Promise<WebSearchToolResult> {
   const route = llmProvider === undefined ? {} : { llmProvider }
   if (queries.length === 1) {
     return ctx.web.search({ query: queries[0] as string, maxResults, ...route }, signal)
   }
-  const controller = new AbortController()
-  const batchSignal = AbortSignal.any([signal, controller.signal])
-  let firstFailure: { error: unknown } | undefined
-  const results: WebSearchResult[] = []
-  const searches = queries.map(async (query, index) => {
-    try {
-      results[index] = await ctx.web.search({ query, maxResults, ...route }, batchSignal)
-    } catch (error) {
-      if (firstFailure === undefined) firstFailure = { error }
-      controller.abort(error)
-      throw error
+  const settled = await Promise.allSettled(
+    queries.map(query => ctx.web.search({ query, maxResults, ...route }, signal)),
+  )
+  const results: (WebSearchResult | undefined)[] = []
+  const failures: { readonly failure: WebSearchFailure; readonly error: unknown }[] = []
+  settled.forEach((item, index) => {
+    if (item.status === 'fulfilled') {
+      results[index] = item.value
+    } else {
+      const reason = errorText(item.reason)
+      failures.push({ failure: { query: queries[index] as string, reason }, error: item.reason })
     }
   })
-  await Promise.allSettled(searches)
-  if (firstFailure !== undefined) throw firstFailure.error
-  return mergeSearchResults(queries, results, maxResults)
+  const firstFailure = failures[0]
+  if (firstFailure !== undefined && results.every(result => result === undefined)) throw firstFailure.error
+  const merged = mergeSearchResults(queries, results, maxResults)
+  return failures.length === 0 ? merged : { ...merged, incomplete: failures.map(entry => entry.failure) }
+}
+
+/** Render one provider failure as bounded model-facing text. */
+function errorText(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  return text.length <= 500 ? text : `${text.slice(0, 499)}…`
 }
 
 /** Merge per-query results into one deduplicated, round-robin, capped result. */
 function mergeSearchResults(
   queries: string[],
-  results: WebSearchResult[],
+  results: readonly (WebSearchResult | undefined)[],
   maxResults: number,
 ): WebSearchResult {
+  const present = results.filter((result): result is WebSearchResult => result !== undefined)
   const seen = new Set<string>()
   const sources: WebSearchSource[] = []
   let sourceRanks = 0
-  for (const result of results) {
+  for (const result of present) {
     sourceRanks = Math.max(sourceRanks, result.sources.length)
   }
   let droppedSource = false
   merge: for (let rank = 0; rank < sourceRanks; rank++) {
-    for (const result of results) {
+    for (const result of present) {
       const source = result.sources[rank]
       if (source !== undefined && !seen.has(source.url)) {
         seen.add(source.url)
@@ -320,13 +347,13 @@ function mergeSearchResults(
     }
   }
   const contents = results.flatMap((result, index) => {
-    if (result.content === undefined || result.content.length === 0) return []
+    if (result?.content === undefined || result.content.length === 0) return []
     return [`### ${queries[index]}\n\n${result.content}`]
   })
   return {
     ...contents.length > 0 ? { content: contents.join('\n\n') } : {},
     sources,
-    truncated: results.some(result => result.truncated) || droppedSource,
+    truncated: present.some(result => result.truncated) || droppedSource,
   }
 }
 
@@ -388,6 +415,17 @@ export function applyWebSearchTool(
             },
           },
           truncated: { type: 'boolean', required: true },
+          incomplete: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                query: { type: 'string', required: true },
+                reason: { type: 'string', required: true },
+              },
+            },
+          },
         },
       },
       render: (_args, value) => [{ type: 'text', text: formatSearchOutput(value) }],
@@ -407,6 +445,9 @@ export function applyWebSearchTool(
         ...result.content !== undefined ? { content: result.content } : {},
         sources: result.sources.map(source => modelSource(source, summaryMaxChars)),
         truncated: result.truncated,
+        ...result.incomplete === undefined ? {} : {
+          incomplete: result.incomplete.map(item => ({ query: item.query, reason: item.reason })),
+        },
       }
     },
     presentCall: presentSearchCall,

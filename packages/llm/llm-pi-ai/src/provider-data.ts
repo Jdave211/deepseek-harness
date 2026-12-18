@@ -2,6 +2,7 @@
 
 import type { Provider } from '@earendil-works/pi-ai'
 import type { LlmConfigurableProvider } from '@deepseek-ai/dsh-llm'
+import { OLLAMA_BASE_URL, OLLAMA_PROVIDER_ID, providerOffersOAuth } from './catalog.ts'
 import { PROVIDER_DATA } from './provider-data.generated.ts'
 
 /**
@@ -10,10 +11,19 @@ import { PROVIDER_DATA } from './provider-data.generated.ts'
  * @returns Known metadata, or only a fixed public endpoint for an unrecorded provider.
  */
 export function providerDefaultsOf(provider: Provider): Pick<LlmConfigurableProvider, 'nativeAuth' | 'defaultBaseURL' | 'baseURLEnv'> {
+  if (provider.id === OLLAMA_PROVIDER_ID) {
+    return { defaultBaseURL: OLLAMA_BASE_URL, nativeAuth: { env: [], oauth: false, keyless: true } }
+  }
+  if (provider.id === 'claude-agent') {
+    return {
+      ...provider.baseUrl === undefined ? {} : { defaultBaseURL: provider.baseUrl },
+      nativeAuth: { env: [], oauth: providerOffersOAuth(provider) },
+    }
+  }
   const data = PROVIDER_DATA[provider.id]
   // A consumer can install a newer pi-ai within the dependency range. An
   // unrecorded provider remains configurable without guessed auth metadata.
   if (data === undefined) return provider.baseUrl && !provider.baseUrl.includes('{') ? { defaultBaseURL: provider.baseUrl } : {}
   const { env, ...endpoint } = data
-  return { ...endpoint, nativeAuth: { env, oauth: provider.auth.oauth !== undefined } }
+  return { ...endpoint, nativeAuth: { env, oauth: providerOffersOAuth(provider) } }
 }

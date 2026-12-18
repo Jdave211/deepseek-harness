@@ -83,6 +83,17 @@ const standardReleaseMemberDirectory = new RegExp(
   `^(?:packages/(?!experimental/)[^/]+/[^/]+|apps/(?!desktop(?:-host)?$|${pluginMarketGeneratorDirectory.slice('apps/'.length)}$|${desktopPublisherDirectory.slice('apps/'.length)}$)[^/]+|vendor/(?:im/)?[^/]+)$`,
   'u',
 )
+/** Private Employment deployment packages assembled only from this checkout. */
+const PRIVATE_DEPLOYMENT_PACKAGE_NAMES: ReadonlySet<string> = new Set([
+  '@deepseek-ai/dsh-employment',
+  '@deepseek-ai/dsh-client-ui-employment',
+  '@deepseek-ai/dsh-agentmail',
+  '@deepseek-ai/dsh-gmail',
+  '@deepseek-ai/dsh-google-calendar',
+  '@deepseek-ai/dsh-notion',
+  '@deepseek-ai/dsh-employment-mcp',
+])
+
 /** Installable application assembled by electron-builder rather than published to npm. */
 const desktopApplicationDirectory = 'apps/desktop'
 const localArtifactDirs = new Set(['node_modules'])
@@ -214,6 +225,24 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   ],
   // Owned Worker bundles import this public bootstrap before their business entry.
   '@deepseek-ai/dsh-app-boot': ['lib/worker/profile-resolution-bootstrap.js'],
+  // The action service publishes its recovery wakeup helper as its own runtime entry.
+  '@deepseek-ai/dsh-employment-actions': ['lib/wakeup.js'],
+  // Main memory publishes its shared fact vocabulary as its own runtime entry.
+  '@deepseek-ai/dsh-employment-memory': ['lib/values.js'],
+  // Notifications publishes the optional Host emission helper as its own runtime entry.
+  '@deepseek-ai/dsh-employment-notifications': ['lib/emit.js'],
+  // Apply publishes the Main journal adapter as its own runtime entry.
+  '@deepseek-ai/dsh-employment-apply': ['lib/journal.js', 'lib/native-client.js'],
+  // Outbound publishes the composition-level recovery wakeup service as its own runtime entry.
+  // Interview publishes the realtime adapter preference plugin as its own runtime entry.
+  '@deepseek-ai/dsh-employment-interview': ['lib/realtime-plugin.js'],
+  '@deepseek-ai/dsh-employment-outbound': ['lib/recovery.js'],
+  // Resume editing publishes its second plugin entry, worker assets and third-party notices.
+  '@deepseek-ai/dsh-employment-resume': ['lib/documents.js', 'lib/documents-*.js', 'assets/*.mjs', 'assets/*.py', 'assets/*.ttf', 'assets/*.txt', 'THIRD_PARTY_NOTICES.md'],
+  // Bundled provider vectors carry their own attribution notice.
+  '@deepseek-ai/dsh-client-ui-settings-models': ['THIRD_PARTY_NOTICES.md'],
+  // Bundled connector artwork carries its own attribution notice.
+  '@deepseek-ai/dsh-client-ui-connectors': ['THIRD_PARTY_NOTICES.md'],
   '@deepseek-ai/dsh-client-ui-primitives': ['lib/client.*.js'],
   // The providing row publishes one chunk file per module id its entry registration provides.
   '@deepseek-ai/dsh-client-ui-react': ['lib/client.*.js'],
@@ -539,7 +568,9 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     && manifest.name !== undefined
     && publicNativePackages.has(manifest.name)
 
-  if (isPublicNativePackage) {
+  if (PRIVATE_DEPLOYMENT_PACKAGE_NAMES.has(manifest.name ?? '')) {
+    // The private Employment deployment is assembled from this checkout and never published.
+  } else if (isPublicNativePackage) {
     if (manifest.private === true) {
       errors.push(`${label}: published Landlock package must not set "private": true`)
     }
@@ -695,6 +726,37 @@ const dependencySections = ['dependencies', 'devDependencies', 'peerDependencies
 const runtimeDependencySections = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const
 
 /**
+ * Private Employment deployment packages assembled only from this checkout:
+ * the desktop profile installs them, and the published CLI ships none of them.
+ * Their experimental dependencies therefore never enter a published product.
+ */
+const PRIVATE_DEPLOYMENT_DEPENDENCIES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['apps/cli', new Set([
+    '@deepseek-ai/dsh-employment-apply',
+    '@deepseek-ai/dsh-employment-automation',
+    '@deepseek-ai/dsh-employment-apply-protected',
+    '@deepseek-ai/dsh-employment-resume',
+  ])],
+  ['packages/bundle/employment', new Set([
+    '@deepseek-ai/dsh-client-ui-connectors',
+    '@deepseek-ai/dsh-employment-actions',
+    '@deepseek-ai/dsh-employment-apply',
+    '@deepseek-ai/dsh-employment-automation',
+    '@deepseek-ai/dsh-employment-apply-protected',
+    '@deepseek-ai/dsh-employment-memory',
+    '@deepseek-ai/dsh-employment-mail',
+    '@deepseek-ai/dsh-employment-outbound',
+    '@deepseek-ai/dsh-employment-policy',
+    '@deepseek-ai/dsh-employment-interview',
+    '@deepseek-ai/dsh-employment-notifications',
+    '@deepseek-ai/dsh-employment-resume',
+    '@deepseek-ai/dsh-experimental-api-speech-to-text',
+    '@deepseek-ai/dsh-experimental-speech-to-text',
+    '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice',
+  ])],
+])
+
+/**
  * Prevent an official runtime from requiring an experimental package. The dsh installation's `dependencies`
  * may hold the bundles the launcher's `OPTIONAL_BUNDLES` names: shipped switched off, they are not a requirement
  * ([rationale](../.agents/notes/implemented/process/2026-09-15-shipped-optional-bundles.md)).
@@ -719,6 +781,7 @@ export function checkExperimentalDependencyIsolation(
           || /^(?:npm:|workspace:)/.test(range) && hasExperimentalPackageReference(range)
         if (!experimental) continue
         if (section === 'dependencies' && offered.has(name)) continue
+        if (PRIVATE_DEPLOYMENT_DEPENDENCIES.get(dir)?.has(name) === true) continue
         errors.push(`${manifest.name ?? dir}: ${section}.${name} must not reference an experimental package`)
       }
     }

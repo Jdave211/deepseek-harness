@@ -173,6 +173,56 @@ describe('draft-provider model discovery', () => {
     ])
   })
 
+  it('reads installed Ollama models from the server tags endpoint', async () => {
+    const server = await listingServer({
+      body: JSON.stringify({
+        models: [
+          { name: 'llama3.2:latest', model: 'llama3.2:latest' },
+          { name: 'qwen2.5-coder:7b', model: 'qwen2.5-coder:7b', size: 4_700_000_000 },
+          { name: 'embedded-only' },
+          { size: 1 },
+          null,
+        ],
+      }),
+    })
+    const ctx = await harness()
+
+    const models = await ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'ollama',
+      baseURL: `${server.url}/v1`,
+    })
+
+    expect(models).toEqual([
+      { id: 'llama3.2:latest', name: 'llama3.2:latest' },
+      { id: 'qwen2.5-coder:7b', name: 'qwen2.5-coder:7b' },
+      { id: 'embedded-only', name: 'embedded-only' },
+    ])
+    expect(server.paths).toEqual(['/api/tags'])
+    // A local server needs no credential, so discovery must not invent one.
+    expect(server.headers[0]?.authorization).toBeUndefined()
+  })
+
+  it('reads the default local endpoint when the form names no base URL', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(JSON.stringify({
+      models: [{ name: 'llama3.2:latest', model: 'llama3.2:latest' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const ctx = await harness()
+
+    expect(await ctx.llm.discoverModels('llm-pi-ai', { provider: 'ollama' })).toEqual([
+      { id: 'llama3.2:latest', name: 'llama3.2:latest' },
+    ])
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('http://localhost:11434/api/tags')
+  })
+
+  it('refuses a tags reply without a models array', async () => {
+    const server = await listingServer({ body: JSON.stringify({ models: 'not an array' }) })
+    const ctx = await harness()
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'ollama', baseURL: server.url }))
+      .rejects.toThrow(/has no "models" array; check that the endpoint is an Ollama server/)
+  })
+
   it('uses Anthropic model-listing paths, headers, and capacity fields', async () => {
     const server = await listingServer({
       body: JSON.stringify({

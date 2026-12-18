@@ -5,7 +5,7 @@ import type { ConfigPageForm } from '../src/client/slot-contract.ts'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import { DEFAULT_LOCALE_TERMS, LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { ChangeResult, PluginEntryId, PluginInstallRequestId, PluginUpdateResult, PluginVersion, RegistryAttempt } from '@deepseek-ai/dsh-api-remotes/client'
 import { allowAllAccess, bindSnapshotSelector, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ConfigForm, ConfigFormSnapshot, SettingsMirrorSnapshot, SettingsSectionOwnerProps, SettingsSectionViewProps } from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -22,8 +22,18 @@ import type { PluginManagerPageProps } from '../src/client/index.ts'
 import type { PluginTab } from '../src/client/tab-ledger.ts'
 import type { ConfigLedger } from '../src/client/config-ledger.ts'
 import { rowKey, type InstallState, type PackageRow, type PackageView, type PluginManagerState, type UpdateState, type VersionCheck } from '../src/client/manager-store.ts'
-import { INSTALL_GIT_EXAMPLE, INSTALL_PATH_EXAMPLE, en, zh, type PluginManagerLocaleKey } from '../src/client/locales.ts'
-import type { PluginActivationOwnerProps, PluginAddActionsProps, PluginDetailProps, PluginTabProps, PluginsSubject } from '../src/client/slot-contract.ts'
+import {
+  INSTALL_GIT_EXAMPLE, INSTALL_PATH_EXAMPLE, en as rawEn, zh as rawZh, type PluginManagerLocaleKey,
+} from '../src/client/locales.ts'
+
+/** Fill deployment terms once so rendered inline copy and assertions share one spelling. */
+const resolveTerms = <T extends Record<PluginManagerLocaleKey, string>>(dictionary: T): T =>
+  Object.fromEntries(Object.entries(dictionary).map(([key, value]) => [key, value
+    .replaceAll('{productName}', DEFAULT_LOCALE_TERMS.productName ?? '')
+    .replaceAll('{productShortName}', DEFAULT_LOCALE_TERMS.productShortName ?? '')])) as T
+const en = resolveTerms(rawEn)
+const zh = resolveTerms(rawZh)
+import type { PluginActivationOwnerProps, PluginAddActionsProps, PluginDetailProps, PluginTabProps, PluginCatalogueProps, PluginsSubject } from '../src/client/slot-contract.ts'
 
 /** The renderer's portal into this test document, as a mounted Slot receives it. */
 const Portal = createDocumentPortal(document)
@@ -32,9 +42,9 @@ beforeEach(() => { localStorage.clear() })
 afterEach(cleanup)
 
 const translate = (dict: typeof en): PluginManagerPageProps['t'] => ((key: PluginManagerLocaleKey, params?: Record<string, string>): string =>
-  Object.entries(params ?? {}).reduce(
+  Object.entries({ ...DEFAULT_LOCALE_TERMS, ...params }).reduce(
     (text, [name, value]) => text.replaceAll(`{${name}}`, value),
-    dict[key],
+    dict[key] ?? key,
   )) as PluginManagerPageProps['t']
 
 const t = translate(en)
@@ -203,6 +213,7 @@ function renderTab(
       return bodies[`settings.section:${factoryProps.id}`]?.('page', { close: factoryProps.close }) ?? null
     }) as PluginManagerPageProps['renderFactorySlot'],
     renderSlot: (name, owner, opts) => {
+      if (name === 'plugins.catalogue') return bodies['plugins.catalogue:']?.('tab', owner) ?? opts?.fallback ?? null
       const body = bodies[`${name}:${opts?.only ?? opts?.entryKey ?? ''}`]
       if (body === undefined) return null
       if (name === 'plugins.bundle.activation') return body('activation', owner)
@@ -244,6 +255,20 @@ function renderTab(
     },
   }
 }
+
+it('opens the primary catalogue and keeps built-in settings behind its advanced action', () => {
+  renderTab({}, {}, { 'plugins.catalogue:': (_view, owner) => {
+    const catalogue = owner as PluginCatalogueProps
+    return <div data-primary-catalogue><button type="button" onClick={catalogue.openAdvanced}>Advanced settings</button><button type="button" onClick={catalogue.addPlugin}>Add package</button></div>
+  } })
+  expect(document.querySelector('[data-primary-catalogue]')).not.toBeNull()
+  expect(document.querySelector('[data-plugin-bar]')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Advanced settings' }))
+  expect(document.querySelector('[data-primary-catalogue]')).toBeNull()
+  expect(document.querySelector('[data-plugin-bar]')).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.backToList }))
+  expect(document.querySelector('[data-primary-catalogue]')).not.toBeNull()
+})
 
 describe('PluginManagerPage', () => {
   it('reports this page\'s client plugin synchronization on every view and retries it', () => {
@@ -935,6 +960,12 @@ describe('PluginManagerPage', () => {
     expect(document.querySelector('[data-plugin-row-detail]')).not.toBeNull()
     expect(b.actions.setRowEnabled).not.toHaveBeenCalled()
     expect(b.actions.uninstall).not.toHaveBeenCalled()
+  })
+
+  it('shows a selected installation-carried plugin with its configuration page', () => {
+    renderTab({ packages: [pkg({ name: '@fixture/apply', official: false, installed: false,
+      availability: 'installation', enabled: true, rows: [row()] })] })
+    expect(document.querySelector('[data-plugin-package="@fixture/apply"]')).not.toBeNull()
   })
 
   it('keeps a shipped bundle out of both lists until one of its declared rows runs', () => {

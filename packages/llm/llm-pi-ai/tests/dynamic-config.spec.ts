@@ -168,7 +168,7 @@ describe('request-level dynamic profiles', () => {
       settingsPath: ['providers', 'openai'],
       declared: false,
       defaultBaseURL: 'https://api.openai.com/v1',
-      nativeAuth: { env: ['OPENAI_API_KEY'], oauth: true },
+      nativeAuth: { env: ['OPENAI_API_KEY'], oauth: false },
     })
     await configurations.get(ctx)!.update({
       providers: { deepseek: { apiKeyEnv: 'PI_DYNAMIC_KEY', baseURL: server.url } },

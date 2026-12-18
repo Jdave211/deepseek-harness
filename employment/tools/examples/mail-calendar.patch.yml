@@ -1,0 +1,62 @@
+# Sourced examples only: not loaded by the Employment bundle. All connections start disabled.
+# Registered Google OAuth clients and account-connection UI must be completed before enablement.
+- insert:
+    - id: employment-agentmail
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      inject: [credentials]
+      disabled: true
+      config:
+        serverName: employment-agentmail
+        transport: stdio
+        command: npx
+        args: ['--yes', 'agentmail-mcp@1.1.0']
+        env:
+          AGENTMAIL_API_KEY: '${credential:AGENTMAIL_API_KEY}'
+        toolLoading: on-demand
+
+    - id: employment-gmail
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      inject: [credentials]
+      disabled: true
+      config:
+        serverName: employment-gmail
+        transport: streamable-http
+        url: https://gmailmcp.googleapis.com/mcp/v1
+        oauth:
+          credentialKey: mcp-client/employment-gmail
+          clientId: REPLACE_WITH_REGISTERED_GOOGLE_PUBLIC_CLIENT_ID
+          scope: https://www.googleapis.com/auth/gmail.readonly
+        toolLoading: on-demand
+
+    - id: employment-calendar
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      inject: [credentials]
+      disabled: true
+      config:
+        serverName: employment-calendar
+        transport: streamable-http
+        url: https://calendarmcp.googleapis.com/mcp/v1
+        oauth:
+          credentialKey: mcp-client/employment-calendar
+          clientId: REPLACE_WITH_REGISTERED_GOOGLE_PUBLIC_CLIENT_ID
+          scope: https://www.googleapis.com/auth/calendar.readonly
+        toolLoading: on-demand
+
+    # Fallback if the hosted Google OAuth flow cannot fit the installed MCP client.
+    - id: employment-workspace-fallback
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      inject: [credentials]
+      disabled: true
+      config:
+        serverName: employment-workspace
+        transport: stdio
+        command: uvx
+        args: ['workspace-mcp==2.8.0', '--tools', 'gmail', 'calendar', '--read-only']
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: '${credential:GOOGLE_OAUTH_CLIENT_ID}'
+          GOOGLE_OAUTH_CLIENT_SECRET: '${credential:GOOGLE_OAUTH_CLIENT_SECRET}'
+        toolLoading: on-demand
+
+    - id: employment-notion
+      name: '@deepseek-ai/dsh-notion'
+      disabled: true

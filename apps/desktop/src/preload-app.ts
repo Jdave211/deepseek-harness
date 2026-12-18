@@ -1,7 +1,13 @@
 import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/types'
+import type { ApplyOpenRequest } from '@deepseek-ai/dsh-employment-apply/types'
 /** Origin-scoped boot, native directory selection, host paths of picked files, and update presentation with native confirmation actions. */
 
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type {
+  DesktopBookmarkImportResult,
+  DesktopBookmarkSource,
+  DesktopImportedBookmark,
+} from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
@@ -16,6 +22,23 @@ import { createSharedTextureClientExport } from './shared-texture/preload.ts'
 
 function createProductApi(): DshDesktopProductApi {
   return {
+    apply: {
+      user: request => ipcRenderer.invoke(DESKTOP_IPC.employmentApplyUser, request),
+      onOpen(listener) {
+        const receive = (_event: Electron.IpcRendererEvent, request: ApplyOpenRequest): void => { listener(request) }
+        ipcRenderer.on(DESKTOP_IPC.employmentApplyOpen, receive)
+        return () => { ipcRenderer.off(DESKTOP_IPC.employmentApplyOpen, receive) }
+      },
+    },
+    interview: { user: request => ipcRenderer.invoke(DESKTOP_IPC.employmentInterviewUser, request) },
+    notifications: {
+      show: request => ipcRenderer.invoke(DESKTOP_IPC.employmentNotificationShow, request) as Promise<boolean>,
+      onClick(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, payload: { readonly id: string; readonly deepLink: import('@deepseek-ai/dsh-employment-notifications/types').NotificationDeepLink }): void => { listener(payload) }
+        ipcRenderer.on(DESKTOP_IPC.employmentNotificationOpen, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.employmentNotificationOpen, handle) }
+      },
+    },
     protocolVersion: 1,
     fileActions: {
       save: request => ipcRenderer.invoke(DESKTOP_IPC.fileSave, request) as Promise<FileSaveResult>,
@@ -23,6 +46,13 @@ function createProductApi(): DshDesktopProductApi {
         Promise<{ bytes: Uint8Array; mediaType: string }>,
     },
     browser: createDesktopBrowserBridge(),
+    bookmarks: {
+      importPasswords: source => ipcRenderer.invoke(DESKTOP_IPC.browserPasswordImport, source),
+      importPasswordFile: () => ipcRenderer.invoke(DESKTOP_IPC.browserPasswordFile),
+      sources: () => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarkSources) as Promise<readonly DesktopBookmarkSource[]>,
+      importSource: source => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarkImport, source) as Promise<DesktopBookmarkImportResult>,
+      imported: () => ipcRenderer.invoke(DESKTOP_IPC.browserBookmarks) as Promise<readonly DesktopImportedBookmark[]>,
+    },
     fileDrag: {
       prepare: (source, requestId) => ipcRenderer.invoke(DESKTOP_IPC.fileDragPrepare, source, requestId) as
         Promise<FileDragHandle | undefined>,

@@ -1,0 +1,25 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/index.ts",
+    "src/automation-settings.ts",
+    "src/runner.ts",
+    "src/policy.ts"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/loader" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../schedule/schedule" },
+    { "path": "../../util/brand" },
+    { "path": "../../storage/storage-domain" },
+    { "path": "../employment-actions" },
+    { "path": "../employment-notifications/tsconfig.host.json" },
+    { "path": "../../core/session" }
+  ]
+}

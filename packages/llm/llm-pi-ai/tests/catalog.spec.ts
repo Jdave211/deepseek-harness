@@ -584,6 +584,29 @@ describe('catalog routes with per-model configuration', () => {
     expect(model?.contextWindow).toBe(4096)
   })
 
+  it('streams the built-in Ollama route with its placeholder credential', async () => {
+    const server = await mockServer([{ events: textEvents }])
+    // A local server exposes no account or key, but the OpenAI-compatible
+    // protocol still demands one; the built-in route supplies the placeholder.
+    const ctx = await harness({ providers: { ollama: { baseURL: `${server.url}/v1`, models: [{ id: 'llama3.2' }] } } })
+
+    const result = await assemble(ctx, { provider: 'ollama', model: 'llama3.2', messages: [] })
+
+    expect(result.finish).toEqual({ kind: 'stop' })
+    expect(server.headers[0]?.authorization).toBe('Bearer ollama')
+  })
+
+  it('defaults the Ollama endpoint and protocol when the profile names neither', async () => {
+    const provider = resolveProfiles({ ollama: { models: [{ id: 'llama3.2' }] } }).get('ollama')?.piProvider
+    expect(provider?.baseUrl).toBe('http://localhost:11434/v1')
+    expect(provider?.getModels()).toMatchObject([{
+      id: 'llama3.2',
+      provider: 'ollama',
+      api: 'openai-completions',
+      baseUrl: 'http://localhost:11434/v1',
+    }])
+  })
+
   it('delegates both stream methods back to the reused catalog provider', async () => {
     const server = await mockServer([{ events: textEvents }, { events: textEvents }])
     const resolved = resolveProfiles({ deepseek: { baseURL: `${server.url}/v1` } })

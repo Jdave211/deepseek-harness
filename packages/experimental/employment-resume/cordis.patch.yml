@@ -1,0 +1,3 @@
+# The resume tools mount inside the Apply preset, which owns this capability.
+# This bundle still installs the package so its worker assets travel with it.
+- insert: []

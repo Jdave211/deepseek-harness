@@ -11,7 +11,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { StorageError, type KvUnit } from '@deepseek-ai/dsh-storage'
+import { StorageError, type KvMutation, type KvUnit } from '@deepseek-ai/dsh-storage'
 import { DomainError } from './error.ts'
 import type { DomainSpec, DomainGlobalSpec, TableKeyOf, TableValueOf } from './spec.ts'
 import type { DomainChanged } from './events.ts'
@@ -124,6 +124,20 @@ export interface Domain<S extends DomainSpec> {
    * @returns the typed table handle.
    */
   table<N extends keyof S['tables'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>
+
+  /**
+   * Apply one conditional multi-record mutation atomically.
+   *
+   * Conditions are checked by the backend against the medium in the same
+   * durable step as the writes. A failed condition applies nothing and
+   * resolves `false`; a backend failure rejects and leaves the readable
+   * state unchanged. The backend must support atomic conditional mutation;
+   * a per-record JSON layout rejects with `unsupported-mutation` rather than
+   * degrading to partial writes.
+   * @param mutation - exact-value conditions and record puts/deletes.
+   * @returns `true` when the mutation was applied.
+   */
+  applyMutation(mutation: KvMutation): Promise<boolean>
 
   /**
    * Close this domain: reject new writes immediately, drain already-queued
@@ -240,6 +254,36 @@ export class DomainImpl {
       throw new Error(`domain '${this.name}' declares no table '${name}'`)
     }
     return table
+  }
+
+  /**
+   * Apply one conditional multi-record mutation after durability.
+   * @param mutation - conditions and writes handed to the backend's atomic step.
+   * @returns `true` when every condition held and every write was applied.
+   * @throws {DomainError} code `unsupported-mutation` when the backend layout cannot apply it atomically.
+   */
+  applyMutation(mutation: KvMutation): Promise<boolean> {
+    return this.enqueue(async () => {
+      this.assertReadable()
+      const apply = this.unit.applyMutation?.bind(this.unit)
+      if (apply === undefined) {
+        throw new DomainError(
+          'unsupported-mutation',
+          `domain '${this.name}' uses a storage layout without atomic conditional mutation`,
+        )
+      }
+      for (const entry of [...mutation.conditions, ...mutation.writes]) {
+        if (!this.tables.has(entry.table)) {
+          throw new Error(`domain '${this.name}' declares no table '${entry.table}'`)
+        }
+      }
+      const applied = await apply(mutation)
+      if (!applied) return false
+      for (const write of mutation.writes) {
+        this.tables.get(write.table)?.applyDurableWrite(write.key, write.value)
+      }
+      return true
+    })
   }
 
   /**
@@ -390,6 +434,17 @@ class KvTableImpl<K extends string, V> implements KvTable<K, V> {
       this.emitPut(key, next)
       return next
     })
+  }
+
+  /** Apply a write the backend has already made durable, then notify observers. */
+  applyDurableWrite(key: K, value: V | null): void {
+    if (value === null) {
+      if (!this.records.delete(key)) return
+      this.emitDeleted(key)
+      return
+    }
+    this.records.set(key, value)
+    this.emitPut(key, value)
   }
 
   private emitPut(key: K, value: V): void {

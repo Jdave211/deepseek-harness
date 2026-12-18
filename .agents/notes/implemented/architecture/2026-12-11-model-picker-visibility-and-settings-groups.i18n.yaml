@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for 2026-12-11-model-picker-visibility-and-settings-groups.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-11-model-picker-visibility-and-settings-groups.md
+/agent-note-picker-only-model-visibility-and-grouped-settings-navigation:
+  en: 3358e88e5e402d68
+  zh: 90065e8b47043de7
+/agent-note-picker-only-model-visibility-and-grouped-settings-navigation/problem:
+  en: c6c29a3962a13908
+  zh: a5316b2fd19568d1
+/agent-note-picker-only-model-visibility-and-grouped-settings-navigation/decision:
+  en: a15c7c13f167e5ac
+  zh: ff261e3705c47ff0
+/agent-note-picker-only-model-visibility-and-grouped-settings-navigation/decision/picker-visibility-is-browser-local-display-state:
+  en: a100199de7f3a595
+  zh: ece7a35025e2b307
+/agent-note-picker-only-model-visibility-and-grouped-settings-navigation/decision/registrations-carry-navigation-grouping:
+  en: d1f02f62c4b66c3b
+  zh: edc2b1394e21cb62
+/agent-note-picker-only-model-visibility-and-grouped-settings-navigation/alternatives-considered:
+  en: 18737088be8363c5
+  zh: 87ca46362b08df93
+/agent-note-picker-only-model-visibility-and-grouped-settings-navigation/consequences:
+  en: e920aca88c181444
+  zh: 1bb2120aadceae8d

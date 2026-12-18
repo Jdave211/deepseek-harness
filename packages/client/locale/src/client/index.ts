@@ -6,6 +6,7 @@
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import {
   type BoundActions, type LocaleDictOf, type LocaleNamespaceMap, type Translate, type TranslateNS,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -109,6 +110,12 @@ declare module '@deepseek-ai/cordis' {
  */
 export const FALLBACK_LOCALE: BuiltInLocaleId = 'en'
 
+/** Deployment terms every namespace may reference, before a deployment overrides them. */
+export const DEFAULT_LOCALE_TERMS: Readonly<Record<string, string>> = Object.freeze({
+  productName: 'DeepSeek Harness',
+  productShortName: 'DSH',
+})
+
 /** Shared namespace for shell-level texts. */
 export const COMMON_NS = 'common'
 
@@ -172,6 +179,8 @@ export class LocaleRuntime {
   private listeners = new Set<() => void>()
   private readonly ctx: ClientContext
   private readonly host: ConfigForm<LocaleSettings> | undefined
+  /** Deployment terms substituted into every template, owned by one registering plugin. */
+  private terms: { readonly source: ObservableSnapshot<Readonly<Record<string, string>>>; readonly stop: () => void } | undefined
   /** Browser-derived locale standing wherever no explicit Host selection does. */
   private provisional: LocaleId
   /** Last explicit selection, including one awaiting an external registration. */
@@ -294,6 +303,31 @@ export class LocaleRuntime {
       if (this.catalog.get(key) !== language) return
       this.catalog.delete(key)
       this.publishCatalog()
+    }
+  }
+
+  /**
+   * Override the deployment terms substituted into every dictionary template.
+   * A term the caller passes explicitly still wins for that call; an unknown
+   * placeholder stays literal. The source is followed live, so a deployment
+   * identity change refreshes every mounted outlet.
+   * @param source - observable product and short-name terms.
+   * @returns disposer restoring {@link DEFAULT_LOCALE_TERMS}.
+   * @throws when another plugin already provides the terms.
+   */
+  provideTerms(source: ObservableSnapshot<Readonly<Record<string, string>>>): () => void {
+    if (this.terms !== undefined) throw new Error('locale terms are already provided')
+    const stop = source.subscribe(() => { this.publish(this.snapshot.active, false) })
+    this.terms = { source, stop }
+    this.publish(this.snapshot.active, false)
+    let disposed = false
+    return () => {
+      if (disposed) return
+      disposed = true
+      if (this.terms?.source !== source) return
+      this.terms.stop()
+      this.terms = undefined
+      this.publish(this.snapshot.active, false)
     }
   }
 
@@ -472,9 +506,11 @@ export class LocaleRuntime {
     const template = this.lookup(ns, key, chain)
       ?? (ns !== COMMON_NS ? this.lookup(COMMON_NS, key, chain) : undefined)
       ?? key
-    if (!params) return template
-    return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-      name in params ? String(params[name]) : match)
+    const terms = this.terms?.source.getSnapshot() ?? DEFAULT_LOCALE_TERMS
+    return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+      if (params !== undefined && name in params) return String(params[name])
+      return terms[name] ?? match
+    })
   }
 
   private lookup(ns: string, key: string, chain: readonly LocaleId[]): string | undefined {

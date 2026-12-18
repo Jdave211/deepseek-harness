@@ -129,11 +129,25 @@ export interface SpeechInput {
   readonly language: string
 }
 
+/** One recognized interval inside a recording. */
+export interface TranscriptSegment {
+  readonly text: string
+  /** Interval start in seconds from the recording start. */
+  readonly startSeconds: number
+  /** Interval end in seconds from the recording start. */
+  readonly endSeconds: number
+}
+
 /** Final transcription; an empty string means no speech was recognized. */
 export interface Transcript {
   readonly text: string
   readonly audioSeconds: number
   readonly inferenceSeconds: number
+  /**
+   * Recognized intervals in recording order, present when the provider segments speech
+   * and reports their offsets; absent when it returns text without timestamps.
+   */
+  readonly segments?: readonly TranscriptSegment[]
 }
 
 /** One replaceable recognizer. It owns preparation, execution, and cancellation. */

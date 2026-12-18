@@ -1,6 +1,6 @@
 /**
- * Models-page extension slots — the two seats through which a plugin
- * distributed outside this repository adds UI to the Models settings section
+ * Providers-page extension slots — the two seats through which a plugin
+ * distributed outside this repository adds UI to the Providers settings section
  * without editing it.
  *
  * `settings.models.provider-card` is keyed by the namespace of the adapter
@@ -14,7 +14,7 @@
  * and the key domain stays the open string space because hand-declared route
  * ids are user-chosen at runtime.
  *
- * TYPE HOME RATIONALE: the Models section declares these slots at runtime,
+ * TYPE HOME RATIONALE: the Providers section declares these slots at runtime,
  * and a plugin registering an extension already depends on this package for
  * the declaration. The types therefore live with their declarer.
  */

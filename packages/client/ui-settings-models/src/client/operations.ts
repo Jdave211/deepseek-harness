@@ -4,7 +4,7 @@
  * a card renders — a stored view, a stale revision, a refusal message — so the
  * failure codes and Remote namespaces stay in the apply world.
  */
-
+import type { ProviderSignInView, ProviderSignInId, ProviderSignInPromptId } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {
   LlmDiscoveredModel, LlmModelDiscoveryRequest,
@@ -32,6 +32,13 @@ export type ModelDiscoveryOutcome =
 
 /** The Host operations the Models page and its cards invoke. */
 export interface ModelsOperations {
+  /** User-owned account sign-in, absent for hosts that supply only API-key operations. */
+  readonly providerSignIn?: {
+    begin(provider: string): Promise<ProviderSignInView>
+    read(id: ProviderSignInId): Promise<ProviderSignInView>
+    answer(id: ProviderSignInId, prompt: ProviderSignInPromptId, value: string): Promise<void>
+    cancel(id: ProviderSignInId): Promise<void>
+  }
   /**
    * Store one credential literal under its reference.
    * @param ref - credential reference name.
@@ -75,6 +82,23 @@ export interface ModelsOperations {
  */
 export function createModelsOperations(ctx: ClientContext): ModelsOperations {
   return {
+    providerSignIn: {
+      begin: async (provider) => {
+        const result = await ctx.remote.credentials.signIn(provider, 'oauth')
+        if (!result.ok) throw new Error(result.error.message)
+        return result.value
+      },
+      read: async (id) => {
+        const result = await ctx.remote.credentials.signInStatus(id)
+        if (!result.ok) throw new Error(result.error.message)
+        return result.value
+      },
+      answer: async (id, prompt, value) => {
+        const result = await ctx.remote.credentials.signInAnswer(id, prompt, value)
+        if (!result.ok) throw new Error(result.error.message)
+      },
+      cancel: async (id) => { await ctx.remote.credentials.signInCancel(id) },
+    },
     storeCredential: async (ref, value) => {
       const response = await ctx.remote.credentials.set(ref, value)
       return response.ok ? undefined : response.error.message

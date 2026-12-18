@@ -1,8 +1,7 @@
 /**
- * Settings shell root: the sidebar-foot trigger row plus the centered modal
- * panel with the section nav rail. In browsers below 768px the panel fills
- * the viewport and the rail turns into a horizontal strip; Windows and macOS
- * desktop windows retain the rail
+ * Settings shell root: the sidebar-foot trigger row plus a full-window
+ * settings surface with searchable section navigation. Below 768px the
+ * navigation becomes a horizontal strip, including narrow desktop windows
  * (SettingsRoot.module.css). The shell is a pure composition face —
  * slot-owned text (trigger label, panel title, close label, sections) arrives
  * from registrants through slots; accessible names resolve from localized
@@ -17,11 +16,14 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import clsx from 'clsx'
 import {
   ConnectionIndicator, Tooltip, useModalLayer,
-  IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular, IconDataOutlineMedium,
-  IconPersonalizationOutlineMedium, IconRemoteConnectionOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium,
+  IconArchiveOutlineMedium, IconBellOutlineMedium, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconFolderCloseMedium,
+  IconGlobeOutlineMedium, IconHatchOutlineMedium, IconInfoOutlineMedium, IconPlugOutlineMedium,
+  IconRemoteConnectionOutlineMedium, IconSettingsOutlineMedium, IconSlidersTwoOutlineMedium,
+  IconSearchOutlineRegular, IconSparkleMedium, IconUploadOutlineMedium, IconUserOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConnectionIndicatorState } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
+import { groupSectionRows } from './group-order.ts'
 import css from './SettingsRoot.module.css'
 import { DesktopUpdateIndicator } from './DesktopUpdateIndicator.tsx'
 
@@ -33,9 +35,15 @@ const CONNECTING_MIN_VISIBLE_MS = 800
 /** Nav glyph by section id; unknown ids fall back to the settings gear. */
 function navIcon(id: string) {
   if (id === 'account') return <IconUserOutlineMedium size={16} />
-  if (id === 'models') return <IconDataOutlineMedium size={16} />
-  if (id === 'agent-presets') return <IconAgentPresetOutlineMedium size={16} />
-  if (id === 'plugins') return <IconPersonalizationOutlineMedium size={16} />
+  if (id === 'general' || id === 'preferences') return <IconSlidersTwoOutlineMedium size={16} />
+  if (id === 'appearance') return <IconHatchOutlineMedium size={16} />
+  if (id === 'notifications') return <IconUploadOutlineMedium size={16} />
+  if (id === 'providers') return <IconPlugOutlineMedium size={16} />
+  if (id === 'models') return <IconSparkleMedium size={16} />
+  if (id === 'projects') return <IconFolderCloseMedium size={16} />
+  if (id === 'agent-presets') return <IconBellOutlineMedium size={16} />
+  if (id === 'browser') return <IconGlobeOutlineMedium size={16} />
+  if (id === 'about') return <IconInfoOutlineMedium size={16} />
   if (id === 'archived-sessions') return <IconArchiveOutlineMedium size={16} />
   if (id === 'remote-connection') return <IconRemoteConnectionOutlineMedium size={16} />
   return <IconSettingsOutlineMedium size={16} />
@@ -48,19 +56,24 @@ type PanelProps = {
   activeId: string | undefined
   onSelect: (id: string) => void
   onClose: () => void
+  t: SettingsRootComponentProps['t']
+  query: string
+  onSearch: (query: string) => void
 }
 
 /**
  * Modal layer the root places in the application document's body: full-viewport
- * mask + centered panel. Close paths: the header button, a mask click, and
+ * background + settings page. Close paths: Back to app, the header button, a mask click, and
  * document-level Escape (mounted only while open, so the listener lifetime is
  * the panel's).
  */
-function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect, onClose }: PanelProps) {
+function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect, onClose, t, query, onSearch }: PanelProps) {
   // Entries can unmount underneath the requested id, so the render-time
   // projection falls back to the first row when the id is gone.
   const active = rows.find(r => r.id === activeId)?.id ?? rows[0]?.id
   const titleId = useId()
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  const visibleRows = rows.filter(row => row.label.toLocaleLowerCase().includes(normalizedQuery))
 
   const panel = useRef<HTMLDivElement>(null)
   useModalLayer(panel, true, onClose)
@@ -72,31 +85,49 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
     <div className={css.overlay} role="presentation">
       <div className={css.mask} aria-hidden="true" onClick={onClose} />
       <div ref={panel} tabIndex={-1} data-shortcut-modal="settings" className={css.panel} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        {/* The four seats stay direct children of the panel and take their
-            places from its grid: title and header share the first row, the
-            navigation and the active section the second. */}
-        <div className={css.navTitle} id={titleId} tabIndex={-1}
-          data-modal-autofocus={active === undefined ? '' : undefined}>{renderSlot('settings.header', {})}</div>
-        <nav className={css.nav}>
+        <div className={css.navTitle}>
+          <span className={css.hiddenLabel} id={titleId} tabIndex={-1}
+            data-modal-autofocus={active === undefined ? '' : undefined}>{renderSlot('settings.header', {})}</span>
+          <button type="button" className={css.back} onClick={onClose}>
+            <IconChevronLeftOutlineRegular size={16} />
+            <span>{t('backToApp')}</span>
+          </button>
+        </div>
+        <nav className={css.nav} aria-label={t('navigation.label')}>
+          <label className={css.search}>
+            <IconSearchOutlineRegular size={16} />
+            <input type="search" value={query} onChange={(event) => { onSearch(event.target.value) }}
+              aria-label={t('navigation.search')} placeholder={t('navigation.search')}
+              autoComplete="off" spellCheck={false} />
+          </label>
           <div className={css.navList}>
-            {rows.map(row => (
-              <button
-                key={row.id}
-                type="button"
-                className={clsx(css.navCell, row.id === active && css.active)}
-                aria-current={row.id === active ? 'true' : undefined}
-                data-modal-autofocus={row.id === active ? '' : undefined}
-                onFocus={(event) => { event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}
-                onClick={() => { onSelect(row.id) }}
+            {groupSectionRows(visibleRows).map((group, groupIndex) => (
+              <div
+                key={group.group ?? '__more__'}
+                className={clsx(css.navGroup, groupIndex > 0 && css.navGroupSpaced)}
+                role="presentation"
               >
-                <span className={css.navIcon} aria-hidden="true">
-                  {renderSlot('settings.section.icon', { size: 16, active: row.id === active }, {
-                    only: row.id, fallback: navIcon(row.id),
-                  })}
-                </span>
-                <span className={css.navLabel}>{row.label}</span>
-              </button>
+                {group.rows.map(row => (
+                  <button
+                    key={row.id}
+                    type="button"
+                    className={clsx(css.navCell, row.id === active && css.active)}
+                    aria-current={row.id === active ? 'true' : undefined}
+                    data-modal-autofocus={row.id === active ? '' : undefined}
+                    onFocus={(event) => { event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}
+                    onClick={() => { onSelect(row.id) }}
+                  >
+                    <span className={css.navIcon} aria-hidden="true">
+                      {renderSlot('settings.section.icon', { size: 16, active: row.id === active }, {
+                        only: row.id, fallback: navIcon(row.id),
+                      })}
+                    </span>
+                    <span className={css.navLabel}>{row.label}</span>
+                  </button>
+                ))}
+              </div>
             ))}
+            {visibleRows.length === 0 && <p className={css.noResults} role="status">{t('navigation.empty')}</p>}
           </div>
         </nav>
         <div className={css.header}>
@@ -125,7 +156,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
     useDesktopUpdate, openDesktopUpdate, useStore, actions, useShortcuts, useDocumentPortal,
   } = props
   const Portal = useDocumentPortal()
-  const { open, activeId } = useStore(state => state)
+  const { open, activeId, query } = useStore(state => state)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'settings.open'))
   const { close, openSection } = actions
   const [requestedOnboarding, setRequestedOnboarding] = useState<string | undefined>()
@@ -269,6 +300,9 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
             activeId={activeId}
             onSelect={actions.select}
             onClose={close}
+            t={t}
+            query={query}
+            onSearch={actions.search}
           />
         </Portal>
       )}

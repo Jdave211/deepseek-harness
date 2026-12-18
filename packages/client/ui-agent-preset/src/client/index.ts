@@ -284,6 +284,7 @@ export function apply(ctx: ClientContext): void {
     name: 'settings.section',
     id: 'agent-presets',
     order: 20,
+    group: 'models',
     label: () => ctx.locale.bind('settings.agentPreset')('nav'),
     locale: 'settings.agentPreset',
     inject: sectionInjected,

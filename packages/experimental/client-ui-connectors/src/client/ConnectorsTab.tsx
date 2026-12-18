@@ -1,156 +1,182 @@
-/**
- * The Connectors tab: its actions beside the first heading, and the official connectors with their brand icons, each
- * with an Install action or its enable switch, above the custom servers section.
- */
-import { useCallback, useEffect, type ReactNode } from 'react'
-import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { assertNever } from '@deepseek-ai/dsh-util-values'
-import dingtalk from './assets/dingtalk.svg'
-import feishu from './assets/feishu.svg'
-import linear from './assets/linear.svg'
-import notion from './assets/notion.svg'
-import tencentDocs from './assets/tencent-docs.svg'
-import tencentMeeting from './assets/tencent-meeting.svg'
-import wecom from './assets/wecom.svg'
-import { CONNECTORS, type Connector, type ConnectorId } from './connectors.ts'
-import type { ConnectorsFace, ConnectorStatus } from './connectors-store.ts'
+/** One searchable catalogue for integrations, custom servers and installed plugins. */
+import { useCallback, useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
+import { Button, Input, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular, IconChevronDownOutlineRegular, Menu, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ConnectorsFace } from './connectors-store.ts'
+import type { CustomServersFace } from './custom-servers-store.ts'
 import type { CustomServersView } from './CustomServersSection.tsx'
-import type { ConnectorsLocaleKey } from './locales.ts'
+import { CONNECTORS, type ConnectorId } from './connectors.ts'
+import { integrationPresets, type IntegrationPreset } from './integration-presets.ts'
+import { INTEGRATION_ARTWORK, type IntegrationId } from './integration-artwork.ts'
+import { ConnectorLogo } from './ConnectorLogo.tsx'
 import css from './ConnectorsTab.module.css'
 
-/** Each connector's brand icon, the same file its bundle declares. */
-const ICONS: Readonly<Record<ConnectorId, string>> = {
-  'feishu': feishu, 'wecom': wecom, 'dingtalk': dingtalk, 'tencent-meeting': tencentMeeting, 'notion': notion,
-  'tencent-docs': tencentDocs, 'linear': linear,
+type UseCase = 'documents' | 'outreach' | 'research' | 'scheduling' | 'custom'
+
+const USE_CASES: Readonly<Record<ConnectorId | IntegrationPreset, UseCase>> = {
+  'google-workspace': 'documents', 'microsoft-365': 'documents', notion: 'documents',
+  'tencent-docs': 'documents', linear: 'documents',
+  apollo: 'outreach', hunter: 'outreach', agentmail: 'outreach', gmail: 'outreach', linkedin: 'outreach',
+  firecrawl: 'research', perplexity: 'research', github: 'research',
+  'google-calendar': 'scheduling', calendly: 'scheduling', 'tencent-meeting': 'scheduling',
 }
+const HIDDEN_PACKAGES = new Set(['@deepseek-ai/dsh-employment-apply', '@deepseek-ai/dsh-employment-resume', '@deepseek-ai/dsh-feishu', '@deepseek-ai/dsh-wecom', '@deepseek-ai/dsh-dingtalk'])
+const USE_CASE_ORDER: readonly UseCase[] = ['documents', 'outreach', 'research', 'scheduling', 'custom']
 
-/** The tab's own pages as the Plugins page keys them: the form of a new server, and one server's page by its row id. */
-const NEW_PAGE = 'new'
-const SERVER_PAGE = 'server:'
-
-/** The custom servers view a page key of the Plugins page names; no key is the lists. */
-function viewOf(page: string | undefined): CustomServersView {
-  if (page === undefined) return { kind: 'list' }
-  return page.startsWith(SERVER_PAGE) ? { kind: 'server', id: page.slice(SERVER_PAGE.length) } : { kind: 'new' }
-}
-
-/** What the Connectors tab passes to each of its actions: the change of the view it shows. */
+/** Actions receive the catalogue's current server navigation. */
 export interface ConnectorsActionOwnerProps {
   readonly setView: (view: CustomServersView) => void
 }
 
-/**
- * Tab props: the Plugins page's install, open, and own-page callbacks, the tab's actions and custom servers section,
- * the dictionary, and the injected face.
- */
-export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
-  & PropsLocale<'connectors'> & InjectFace<ConnectorsFace>
-
-/**
- * List every official connector above the custom servers section, with the tab's actions at the end of the first
- * heading's row; a missing connector installs at the running release through the page's install dialog, and an
- * installed one carries its enable switch and opens its page from anywhere else on its row. A server's page is one of
- * the tab's own pages on the Plugins page: while one is open, the tab shows only the custom servers section, under the
- * crumb the Plugins page draws.
- * @param props - the owner's callbacks, the actions' and the section's slots, the dictionary, and the connectors' states.
- * @returns the tab's content.
- */
-export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
-  const { t, install, openPackage, page, openPage, closePage, ensure, retry, setEnabled, version } = props
-  const state = props.useConnectors(snapshot => snapshot)
-  useEffect(() => { ensure() }, [ensure])
-  const customView = viewOf(page)
-  const setCustomView = (view: CustomServersView): void => {
-    switch (view.kind) {
-      case 'list': closePage(); return
-      case 'new': openPage(NEW_PAGE); return
-      case 'server': openPage(`${SERVER_PAGE}${view.id}`); return
-      /* v8 ignore next -- closed view union */
-      default: assertNever(view)
-    }
-  }
-  const custom = props.renderSlot('connectors.custom', { view: customView, setView: setCustomView })
-  // A custom server's page replaces the tab's lists.
-  if (customView.kind !== 'list') return <section className={css.section} data-connectors>{custom}</section>
-  const failed = CONNECTORS.find(connector => connector.packageName === state.failed)
-  return (
-    <section className={css.section} data-connectors>
-      <div className={css.headingRow}>
-        <h3 className={css.heading}>{t('official')}</h3>
-        <div className={css.actions}>{props.renderSlot('connectors.actions', { setView: setCustomView })}</div>
-      </div>
-      {state.status === 'error'
-        ? (
-          <p className={css.notice} role="alert">
-            {t('loadFailed')}
-            <Button variant="ghost" size="sm" onClick={retry}>{t('retry')}</Button>
-          </p>
-        )
-        : null}
-      {failed === undefined
-        ? null
-        : <p className={css.notice} role="alert">{t('switchFailed', { name: t(`${failed.id}.title`) })}</p>}
-      <ul className={css.list} aria-busy={state.status === 'loading'}>
-        {CONNECTORS.map(connector => (
-          <ConnectorRow key={connector.id} connector={connector} status={state.connectors[connector.packageName]}
-            busy={state.busy.includes(connector.packageName)} version={version} t={t} install={install}
-            openPackage={openPackage} setEnabled={setEnabled} />
-        ))}
-      </ul>
-      {custom}
-    </section>
-  )
+/** Guided setup owns only service selection, installation and navigation. */
+export interface IntegrationConnectionOwnerProps extends ConnectorsActionOwnerProps {
+  readonly integration: IntegrationId
+  readonly install: PropsRuntime<'plugins.catalogue'>['install']
+  readonly openPackage: PropsRuntime<'plugins.catalogue'>['openPackage']
 }
 
-function ConnectorRow({ connector, status, busy, version, t, install, openPackage, setEnabled }: {
-  readonly connector: Connector
-  readonly status: ConnectorStatus | undefined
-  readonly busy: boolean
-  readonly version: string | undefined
-  readonly t: Translate<ConnectorsLocaleKey>
-  readonly install: PluginTabProps['install']
-  readonly openPackage: PluginTabProps['openPackage']
-  readonly setEnabled: ConnectorsFace['setEnabled']
-}): ReactNode {
-  const { id, packageName } = connector
-  const title = t(`${id}.title`)
-  const installed = status === 'installed' || status === 'enabled'
-  const onToggle = useCallback((enabled: boolean): void => { setEnabled(packageName, enabled) }, [packageName, setEnabled])
-  const installConnector = useCallback((): void => {
-    /* v8 ignore next -- the install button renders only once the connector declares a version */
-    if (version === undefined) return
-    install({ spec: `${packageName}@${version}`, title, version })
-  }, [install, packageName, title, version])
-  return (
-    <li className={installed ? `${css.row} ${css.link}` : css.row} data-connector={id}>
-      <span className={css.icon} aria-hidden="true"><img src={ICONS[id]} width={36} height={36} alt="" /></span>
-      <div className={css.main}>
-        {installed
-          ? (
-            <button type="button" className={`${css.title} ${css.open}`} aria-label={t('openTitle', { name: title })}
-              onClick={() => { openPackage(packageName) }}>{title}</button>
-          )
-          : <span className={css.title}>{title}</span>}
-        <span className={css.description}>{t(`${id}.description`)}</span>
-      </div>
-      <div className={css.end}>
-        {installed
-          ? (
-            <Switch checked={status === 'enabled'} label={title} disabled={busy}
-              onChange={onToggle} />
-          )
-          : null}
-        {status === 'missing' && version !== undefined
-          ? (
-            <Button variant="outline" size="sm" aria-label={t('installTitle', { name: title })}
-              onClick={installConnector}>
-              {t('install')}
+/** Catalogue state and credential-backed server state share the existing Host controllers. */
+export type ConnectorsTabProps = PropsRuntime<'plugins.catalogue'> & PropsRenderSlots<'connectors.actions' | 'connectors.custom' | 'connectors.linkedin' | 'connectors.integration'>
+  & PropsLocale<'connectors'> & InjectFace<ConnectorsFace & {
+    readonly hooks: CustomServersFace['hooks']
+    readonly ensureCustom: () => void
+    readonly retryCustom: () => void
+  }>
+
+interface CatalogueItem {
+  readonly useCase: UseCase
+  readonly id: string
+  readonly title: string
+  readonly description: string
+  readonly icon?: string
+  readonly installed: boolean
+  readonly disabled?: boolean
+  readonly action: () => void
+}
+
+/**
+ * Render the primary Plugins catalogue, keeping technical settings on detail pages.
+ * @param props - installation, navigation, locale and Host-backed integration state.
+ * @returns searchable integration rows or a selected connection editor.
+ */
+export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
+  const { t, page, openPage, closePage, ensure, ensureCustom } = props
+  const state = props.useConnectors(snapshot => snapshot)
+  const custom = props.useCustomServers(snapshot => snapshot)
+  const [query, setQuery] = useState('')
+  const [adding, setAdding] = useState(false)
+  useEffect(() => { ensure(); ensureCustom() }, [ensure, ensureCustom])
+  const setView = useCallback((view: CustomServersView): void => {
+    if (view.kind === 'list') closePage()
+    else if (view.kind === 'new') openPage(view.preset === undefined ? 'new' : `new:${view.preset}`)
+    else openPage(`server:${view.id}`)
+  }, [closePage, openPage])
+  const changeQuery = useCallback((event: ChangeEvent<HTMLInputElement>): void => { setQuery(event.target.value) }, [])
+  const dismissAdd = useCallback((): void => { setAdding(false) }, [])
+  const toggleAdd = useCallback((): void => { setAdding(value => !value) }, [])
+  const addPackage = useCallback((): void => { setAdding(false); props.addPlugin() }, [props.addPlugin])
+  const addServer = useCallback((): void => { setAdding(false); setView({ kind: 'new' }) }, [setView])
+  const retry = useCallback((): void => { props.retry(); props.retryCustom() }, [props.retry, props.retryCustom])
+  const refresh = useCallback((): void => { props.refresh(); retry() }, [props.refresh, retry])
+  const integration: IntegrationId | undefined = [...integrationPresets, ...CONNECTORS.map(item => item.id)]
+    .find(id => page === `integration:${id}` || page === `new:${id}` || page === id)
+  if (integration !== undefined) return <section className={`${css.detail} ${css.integrationDetail}`} data-connectors>
+    <Button variant="ghost" size="sm" onClick={closePage}>{t('catalogue.back')}</Button>
+    {props.renderSlot('connectors.integration', { integration, setView, install: props.install, openPackage: props.openPackage })}
+  </section>
+  if (page !== undefined) {
+    let view: CustomServersView = { kind: 'new' }
+    if (page.startsWith('server:')) view = { kind: 'server', id: page.slice(7) }
+    return <section className={css.detail} data-connectors>
+      <Button variant="ghost" size="sm" onClick={closePage}>{t('catalogue.back')}</Button>
+      {props.renderSlot('connectors.custom', { view, setView })}
+    </section>
+  }
+  const official: CatalogueItem[] = CONNECTORS.map((connector) => {
+    const title = t(`${connector.id}.title`)
+    const status = state.connectors[connector.packageName]
+    const installed = status === 'installed' || status === 'enabled'
+    return {
+      id: connector.id, useCase: USE_CASES[connector.id], title, description: t(`${connector.id}.description`), icon: INTEGRATION_ARTWORK[connector.id], installed,
+      disabled: state.busy.includes(connector.packageName) || (!installed && (status !== 'missing' || props.version === undefined)),
+      action: () => { openPage(`integration:${connector.id}`) },
+    }
+  })
+  const integrations: CatalogueItem[] = integrationPresets.map((id) => {
+    const server = custom.servers.find(server => server.name === id)
+    return {
+      id, useCase: USE_CASES[id], title: t(`${id}.title`), description: t(`${id}.description`),
+      icon: INTEGRATION_ARTWORK[id],
+      installed: server !== undefined, disabled: custom.status !== 'ready',
+      action: () => { openPage(`integration:${id}`) },
+    }
+  })
+  const otherServers: CatalogueItem[] = custom.servers
+    .filter(server => !integrationPresets.some(id => id === server.name))
+    .map((server) => {
+      let descriptionKey: 'catalogue.enabled' | 'catalogue.failed' | 'catalogue.disabled' = 'catalogue.disabled'
+      if (server.state === 'on') descriptionKey = 'catalogue.enabled'
+      else if (server.state === 'failed') descriptionKey = 'catalogue.failed'
+      return {
+        id: `server:${server.id}`, useCase: 'custom', title: server.name,
+        description: t(descriptionKey),
+        installed: true, action: () => { setView({ kind: 'server', id: server.id }) },
+      }
+    })
+  const external: CatalogueItem[] = props.installed
+    .filter(pkg => !HIDDEN_PACKAGES.has(pkg.name) && !CONNECTORS.some(connector => connector.packageName === pkg.name)).map(pkg => ({
+      id: pkg.name, useCase: 'custom', title: pkg.title, description: t('catalogue.plugin'), installed: true,
+      action: () => { props.openPackage(pkg.name) },
+    }))
+  const catalogue = [...integrations, ...official, ...otherServers, ...external]
+  const installed = [...official, ...integrations, ...otherServers, ...external].filter(item => item.installed)
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  const matches = (item: CatalogueItem): boolean => `${item.title} ${item.description}`.toLocaleLowerCase().includes(normalizedQuery)
+  const row = (item: CatalogueItem): ReactNode => <li key={item.id} className={css.row} data-connector={item.id}>
+    <ConnectorLogo id={item.id} src={item.icon} />
+    <div className={css.main}><button type="button" className={css.title} onClick={item.action} disabled={item.disabled}>{item.title}</button><span className={css.description}>{item.description}</span></div>
+    <Button variant="ghost" size="sm" className={css.rowAction} disabled={item.disabled}
+      aria-label={t(item.installed ? 'openTitle' : 'catalogue.connectTitle', { name: item.title })} onClick={item.action}
+      icon={item.installed ? <IconSettingsOutlineRegular size={16} /> : <IconPlusOutlineRegular size={18} />} />
+  </li>
+  const group = (key: UseCase): ReactNode => {
+    const shown = catalogue.filter(item => item.useCase === key && matches(item))
+    if (shown.length === 0) return null
+    return <section key={key} className={css.group} aria-labelledby={`catalogue-${key}`}>
+      <h2 id={`catalogue-${key}`}>{t(`catalogue.${key}`)}</h2>
+      <ul className={css.list}>{shown.map(row)}</ul>
+    </section>
+  }
+  return <section className={css.catalogue} data-connectors data-plugin-catalogue>
+    <aside className={css.sidebar}>
+      <h2>{t('catalogue.installed')}</h2>
+      {installed.length === 0 ? <p className={css.empty}>{t('catalogue.noneInstalled')}</p> : <nav aria-label={t('catalogue.installed')}>
+        {installed.filter(matches).map(item => <button key={item.id} type="button" onClick={item.action} className={css.sidebarItem}>
+          <ConnectorLogo id={item.id} src={item.icon} compact /><span>{item.title}</span>
+        </button>)}
+      </nav>}
+    </aside>
+    <div className={css.content}>
+      <header className={css.header}>
+        <div className={css.heading}><h1>{t('catalogue.title')}</h1><p>{t('catalogue.intro')}</p></div>
+        <div className={css.toolbar}>
+          <Input type="search" value={query} onChange={changeQuery} placeholder={t('catalogue.search')} aria-label={t('catalogue.search')} className={css.search ?? ''} />
+          <Button variant="ghost" size="sm" aria-label={t('catalogue.refresh')} disabled={props.refreshing} onClick={refresh} icon={<IconRefreshOutlineRegular size={16} />} />
+          <Button variant="ghost" size="sm" aria-label={t('catalogue.advanced')} onClick={props.openAdvanced} icon={<IconSettingsOutlineRegular size={16} />} />
+          <Menu open={adding} onClose={dismissAdd} align="end" portal autoFocus anchor={
+            <Button variant="primary" size="sm" aria-haspopup="menu" aria-expanded={adding} onClick={toggleAdd}>
+              {t('catalogue.add')}<IconChevronDownOutlineRegular size={12} />
             </Button>
-          )
-          : null}
-      </div>
-    </li>
-  )
+          }>
+            <MenuItemButton onSelect={addPackage}>{t('catalogue.addPlugin')}</MenuItemButton>
+            <MenuItemButton onSelect={addServer}>{t('custom.add')}</MenuItemButton>
+          </Menu>
+        </div>
+      </header>
+      {state.status === 'error' || custom.status === 'error' ? <p className={css.notice} role="alert">{t('loadFailed')}<Button variant="ghost" size="sm" onClick={retry}>{t('retry')}</Button></p> : null}
+      {state.status === 'loading' || custom.status === 'loading' ? <p role="status" className={css.empty}>{t('catalogue.loading')}</p> : null}
+      {USE_CASE_ORDER.map(group)}
+      {normalizedQuery !== '' && !catalogue.some(matches) ? <p role="status" className={css.empty}>{t('catalogue.noResults')}</p> : null}
+    </div>
+  </section>
 }

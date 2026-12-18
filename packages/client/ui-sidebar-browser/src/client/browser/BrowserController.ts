@@ -2,11 +2,13 @@
 import { createSnapshotStore, type BoundActions, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { DesktopBrowserOwner } from '../../types.ts'
 import type { BrowserFrameState } from './BrowserFrame.ts'
 import type { BrowserPage, BrowserPageFactory } from './BrowserPage.ts'
 import { currentBrowserTarget, type BrowserTabState } from './BrowserPersistence.ts'
 import type { BrowserStore } from './store.ts'
-import { parseBrowserAddress, type BrowserAddressFailure, type BrowserTarget } from './url.ts'
+import { parseBrowserAddress, parseBrowserEntry, type BrowserAddressFailure, type BrowserTarget } from './url.ts'
+import { rememberVisit } from './recent.ts'
 
 /** Live tab state; navigation comes from its provider and draft validation stays local. */
 export interface BrowserControllerState {
@@ -26,6 +28,7 @@ export interface BrowserControllerOptions {
   readonly actions: BoundActions<BrowserStore>
   readonly createPage: BrowserPageFactory
   readonly openTab: (url: string) => void
+  readonly owner?: DesktopBrowserOwner | undefined
 }
 
 /** Owns input validation and page lifetime without inspecting the carrier type. */
@@ -46,6 +49,7 @@ export class BrowserController implements HostObservable<BrowserControllerState>
     this.checkpoint = options.initial
     this.page = options.createPage({
       initial: options.initial,
+      ...options.owner === undefined ? {} : { owner: options.owner },
       persist: (state) => {
         if (this.disposed) return
         this.checkpoint = state
@@ -65,6 +69,9 @@ export class BrowserController implements HostObservable<BrowserControllerState>
       const current = this.store.getSnapshot()
       const frame = this.page.frame.getSnapshot()
       const changed = frame.target?.url !== current.frame.target?.url
+      if (frame.target !== undefined && frame.address !== 'empty' && frame.error === undefined) {
+        rememberVisit(frame.target.url, frame.target.title)
+      }
       this.store.set({ frame, restoreTarget: frame.target === undefined ? currentBrowserTarget(this.checkpoint) : undefined,
         addressFailure: changed ? undefined : current.addressFailure,
         addressRevision: current.addressRevision + Number(changed) })
@@ -109,9 +116,18 @@ export class BrowserController implements HostObservable<BrowserControllerState>
    */
   loadUrl(value: string): void {
     if (this.disposed) return
-    const parsed = parseBrowserAddress(value, this.options.applicationOrigin)
+    const parsed = parseBrowserEntry(value, this.options.applicationOrigin)
     if (!parsed.ok) { this.addressFailed(parsed.reason); return }
     this.command(() => { this.page.frame.loadUrl(parsed.target) })
+  }
+
+  /**
+   * Fill the page's saved login from the browser vault.
+   * @returns native saved-login outcome, or unavailable for other carriers.
+   */
+  async fillSavedLogin(): Promise<'filled' | 'empty' | 'cancelled'> {
+    if (this.disposed || this.page.frame.fillSavedLogin === undefined) return 'empty'
+    return this.page.frame.fillSavedLogin()
   }
 
   /** Delegate Back to the page's navigation provider. */
@@ -177,6 +193,8 @@ export interface BrowserMountRequest {
   readonly initial: BrowserTabState | undefined
   readonly initialUrl: string | undefined
   readonly openTab: (url: string) => void
+  /** Trusted Employment identity supplied by the opening request. */
+  readonly owner?: DesktopBrowserOwner | undefined
 }
 
 /** Plain Slot callbacks and a framework-bound state source, not a desktop protocol. */
@@ -200,6 +218,8 @@ export interface BrowserInjected {
   goForward(tabId: TabId): void
   /** Restore a saved address or reload its page. @param tabId - owning tab. */
   reload(tabId: TabId): void
+  /** @param tabId - owning tab. @returns native login picker outcome. */
+  fillSavedLogin?(tabId: TabId): Promise<'filled' | 'empty' | 'cancelled'>
   /** @param tabId - owning tab. @param enabled - provider's optional sandbox control. */
   setSandbox(tabId: TabId, enabled: boolean): void
 }
@@ -261,6 +281,7 @@ export function createBrowserControllers(actions: BoundActions<BrowserStore>, cr
     restore: (id) => { controller(id)?.restore() },
     goBack: (id) => { controller(id)?.goBack() },
     goForward: (id) => { controller(id)?.goForward() },
+    fillSavedLogin: async id => controller(id)?.fillSavedLogin() ?? 'empty',
     reload: (id) => { controller(id)?.reload() },
     setSandbox: (id, enabled) => { controller(id)?.setSandbox(enabled) },
   }

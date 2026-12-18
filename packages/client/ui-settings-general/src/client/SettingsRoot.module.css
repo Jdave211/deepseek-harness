@@ -76,127 +76,157 @@
   white-space: nowrap;
 }
 
-/* Full-viewport layer (figma Mask 501:29946 #000@24%): mask tokens match the
-   Modal primitive (--dsw-alias-bg-mask-1 + --dsw-mask-blur). */
+/* Settings owns the window while open; its reading columns stay centered. */
 .overlay {
   position: fixed;
-  inset: 0;
+  inset: var(--dsh-frame-top-clearance, 0px) 0 0;
   z-index: 1000;
   display: flex;
-  align-items: center;
   justify-content: center;
+  background: var(--dsw-alias-bg-layer-1);
 }
 
-/* The full-viewport overlay blocks background clicks above the painted mask too. */
 .mask {
   position: absolute;
-  inset: var(--dsh-frame-chrome-top, 0px) 0 0;
-  background: var(--dsw-alias-bg-mask-1);
-  backdrop-filter: var(--dsw-mask-blur);
+  inset: 0;
+  background: inherit;
 }
 
-/* Settings uses a shared 824×800 panel; longer sections scroll
-   inside the options column; the navigation scrolls independently. One height for
-   every section, taken from the viewport rather than the content, because a
-   content-sized panel would resize under the pointer on every nav click.
-   The viewport height leaves 24px of air above and below, widened to the
-   frame's published overlay inset on both sides, so the panel sits centered
-   and clear of the strip.
-   The four shell seats are direct children placed by area: the rail's title
-   and the content header share the first row, the rail's cells and the active
-   section the second. Narrow browser windows use a full-viewport panel and
-   rearrange these areas into a horizontal layout. */
 .panel {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 212px minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-rows: 64px minmax(0, 1fr);
   grid-template-areas:
-    'title header'
+    'title options'
     'nav options';
-  width: 824px;
-  height: min(800px, calc(100vh - 2 * max(24px, var(--dsh-frame-overlay-top, 24px))));
-  max-width: calc(100vw - 48px);
-  border-radius: var(--dsw-radius-panel);
-  overflow: hidden;
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-prominent);
-  /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens.
-     Declared on the panel rather than the scrolling `.options` child so the
-     elevation choice sits with the surface; the custom properties inherit
-     down to whichever descendant scrolls (see ui-theme
-     styles/scrollbar.css for the rebinding contract). */
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  column-gap: 48px;
+  width: 100%;
+  max-width: 1120px;
+  height: 100%;
+  min-height: 0;
+  padding: 48px 40px 0;
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary);
 }
 
 .panel:focus {
   outline: none;
 }
 
-/* Nav rail (figma .Setting-nav 501:29958): the track's cells, pad
-   (12,0), no own fill — the panel white shows through. */
+.navTitle {
+  grid-area: title;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
 .nav {
   grid-area: nav;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px 0;
+  gap: 20px;
+  padding-bottom: 32px;
   box-sizing: border-box;
 }
 
-/* Title row (figma 501:29959): 16/500 lh24, at the rail's 24px text inset.
-   Its 54px row aligns with the content header; the nav adds the remaining
-   10px before the first cell. */
-.navTitle {
-  grid-area: title;
-  padding: 22px 12px 8px 24px;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-}
-
-/* Cell stack (figma 501:29961): gap 4. */
-.navList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-/* Nav cell (figma .Setting-nav-cell 501:29962): 40px high, r12, pad
-   (12,9,16,9), gap 8; label 14/400 lh22; selected fill #EBEEF2. */
-.navCell {
+.search {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 9px 16px 9px 12px;
-  box-sizing: border-box;
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-primary);
-  text-align: left;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-secondary);
 }
 
-@media (hover: hover) {
-  .navCell:hover {
-    background-color: var(--dsw-alias-interactive-bg-hover);
-  }
+.search:focus-within {
+  background: var(--dsw-alias-interactive-bg-hover);
+  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+}
+
+.search > input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.search > input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px;
+  margin: -2px;
+  scrollbar-gutter: stable;
+}
+
+.navGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.navGroupSpaced {
+  margin-top: 20px;
+}
+
+.navCell {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+  text-align: start;
 }
 
 .navCell.active {
   background: var(--dsw-specific-sidebar-nav-item-active);
+  color: var(--dsw-alias-label-primary);
 }
 
 .navIcon {
@@ -205,35 +235,34 @@
 }
 
 .navLabel {
-  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
-/* Header (figma .Header 501:29981): h54, pad (10,20,14,8), close right. */
+.noResults {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
 .header {
-  grid-area: header;
+  position: absolute;
+  top: 12px;
+  right: 16px;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
-  height: 54px;
-  padding: 20px 14px 8px 10px;
-  box-sizing: border-box;
 }
 
 .actions {
   min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
-  margin-left: auto;
 }
 
-/* Compact close control. */
 .close {
   flex: none;
   display: inline-flex;
@@ -246,101 +275,104 @@
   border-radius: var(--dsw-radius-sm);
   background: transparent;
   cursor: pointer;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 @media (hover: hover) {
-  .close:hover {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+  .back:hover,
+  .close:hover,
+  .navCell:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
   }
 }
 
-/* Options area (figma Options 501:29983): pad (24,0,24,24), scrolls. */
+.back:focus-visible,
+.close:focus-visible,
+.navCell:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
 .options {
   grid-area: options;
   min-width: 0;
   min-height: 0;
-  padding: 0 24px 24px;
+  padding: 0 8px 64px 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
-/* Browsers below 768px use the full-viewport panel and horizontal navigation.
-   Windows custom captions and macOS native titlebars retain the desktop rail;
-   their independent root markers exclude both window-chrome layouts. Linux
-   follows the browser layout. The selected cell receives initial focus and
-   scrolls into view when the panel opens. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .panel {
+    grid-template-columns: 192px minmax(0, 1fr);
+    column-gap: 28px;
+    padding-inline: 28px;
+  }
+}
+
 @media (max-width: 767px) {
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .overlay {
-    position: absolute;
-    height: 100%;
-    background: var(--dsw-alias-bg-layer-2);
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 44px auto minmax(0, 1fr);
+    grid-template-areas: 'title' 'nav' 'options';
+    gap: 12px;
+    padding: 56px 20px 0;
   }
 
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .panel {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas:
-      'title header'
-      'nav nav'
-      'options options';
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    border-radius: 0;
+  .header {
+    left: 20px;
+    right: 20px;
+    justify-content: flex-end;
   }
 
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navTitle {
-    padding: 22px 0 0 16px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+  .nav {
+    gap: 12px;
+    padding-bottom: 4px;
   }
 
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .header {
-    height: auto;
-    padding: 20px 16px 0 10px;
+  .search {
+    background: var(--dsw-alias-settings-card-fill);
   }
 
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .nav {
-    padding: 0;
-  }
-
-  /* The strip runs edge to edge and pads its own ends, so the first cell lines
-     up with the title and the last one stays clear of the panel edge. */
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navList {
+  .navList {
     flex-direction: row;
     gap: 4px;
-    padding: 12px 16px 14px;
     overflow-x: auto;
     overflow-y: hidden;
-    overscroll-behavior: none;
     scrollbar-width: none;
+    scrollbar-gutter: auto;
   }
 
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navList::-webkit-scrollbar {
-    display: none;
+  .navGroup {
+    display: contents;
   }
 
-  /* Cells grow into spare width and hold a 108px floor. The four shipped
-     sections already measure more than a 390px viewport, so the next cell shows
-     past the edge and the strip reads as scrollable. */
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navCell {
-    flex: 1 0 auto;
-    justify-content: center;
-    min-width: 108px;
-    padding: 0 14px;
+  .navGroupSpaced {
+    margin-top: 0;
   }
 
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navLabel {
-    flex: none;
+  .navCell {
+    white-space: nowrap;
   }
 
-  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .options {
-    padding: 0 16px 24px;
+  .navLabel {
+    overflow-wrap: normal;
+  }
+
+  .options {
+    padding: 4px 0 32px;
+    scrollbar-gutter: auto;
   }
 }
 
-/* Visually-hidden text seat (close button accessible name from slot content). */
+@media (pointer: coarse) {
+  .search > input {
+    font-size: 16px;
+  }
+}
+
 .hiddenLabel {
   position: absolute;
   width: 1px;
@@ -349,8 +381,3 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-
-/* No app-region rule here: the overlay portals beside #root (SettingsRoot), so
-   ui-web base.css's body-portal subtraction covers it wherever it overlaps a
-   chrome row's drag — including above every column, which an in-root overlay
-   could not promise once a chrome row declares drag itself. */

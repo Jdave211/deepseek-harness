@@ -12,8 +12,9 @@
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { StorageError } from '@deepseek-ai/dsh-storage'
-import type { KvUnit, KvUnitDescriptor } from '@deepseek-ai/dsh-storage'
+import type { KvMutation, KvUnit, KvUnitDescriptor } from '@deepseek-ai/dsh-storage'
 import { writeAtomic } from './atomic.ts'
 import { parse, serialize } from './format.ts'
 import type { UnitState } from './format.ts'
@@ -122,6 +123,50 @@ class SingleJsonUnit implements KvUnit {
       this.state.global = previous
       throw error
     })
+  }
+
+  /**
+   * Apply one conditional mutation to the in-memory document and publish it once.
+   * @param mutation - exact-value conditions and puts/deletes.
+   * @returns `true` when every condition held and the writes were published.
+   */
+  async applyMutation(mutation: KvMutation): Promise<boolean> {
+    this.assertOpen()
+    for (const condition of mutation.conditions) {
+      const records = this.records(condition.table)
+      if (condition.value === null) {
+        if (records.has(condition.key)) return false
+      } else if (!records.has(condition.key) || !isDeepStrictEqual(records.get(condition.key), condition.value)) {
+        return false
+      }
+    }
+    if (mutation.writes.length === 0) return true
+    const undo: { records: Map<string, unknown>; key: string; had: boolean; value: unknown }[] = []
+    const seen = new Set<string>()
+    let changed = false
+    for (const write of mutation.writes) {
+      const records = this.records(write.table)
+      const identity = `${write.table}\0${write.key}`
+      if (!seen.has(identity)) {
+        seen.add(identity)
+        undo.push({ records, key: write.key, had: records.has(write.key), value: records.get(write.key) })
+      }
+      if (write.value === null) {
+        if (records.delete(write.key)) changed = true
+      } else if (!records.has(write.key) || !isDeepStrictEqual(records.get(write.key), write.value)) {
+        records.set(write.key, write.value)
+        changed = true
+      }
+    }
+    if (!changed) return true
+    await this.publish().catch((error: unknown) => {
+      for (const entry of undo) {
+        if (entry.had) entry.records.set(entry.key, entry.value)
+        else entry.records.delete(entry.key)
+      }
+      throw error
+    })
+    return true
   }
 
   /* jscpd:ignore-start -- the two unit classes are standalone; the drain/guard lifecycle mirrors the shared KvUnit contract */

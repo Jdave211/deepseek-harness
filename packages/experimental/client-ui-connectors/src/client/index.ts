@@ -1,11 +1,7 @@
-/**
- * Connectors, browser half: the Plugins page tab that lists the official connectors, installs a missing one through
- * the page's install dialog, and opens an installed one's page, with the section and the add action that edit the
- * custom MCP servers through the Host's `connectors` Remote.
- */
+/** The primary Plugins catalogue and its credential-backed custom server editors. */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import remote from '@deepseek-ai/dsh-client-ui-connectors/remote'
-import type { ConnectorsActionOwnerProps } from './ConnectorsTab.tsx'
+import type { ConnectorsActionOwnerProps, IntegrationConnectionOwnerProps } from './ConnectorsTab.tsx'
 import type { CustomServersOwnerProps } from './CustomServersSection.tsx'
 import type { ConnectorsLocaleKey } from './locales.ts'
 import { mountConnectors } from './mount.ts'
@@ -14,28 +10,23 @@ export { inject } from './mount.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    /** Connectors tab copy. */
+    /** Integration catalogue copy. */
     connectors: ConnectorsLocaleKey
   }
   interface SlotMap {
-    /**
-     * The Connectors tab's actions at the end of its first heading's row, shown while the tab shows its lists; this
-     * plugin registers the button that opens a new custom MCP server's form there once the manager's Remote exists.
-     * The tab passes the change of its view.
-     */
+    /** Optional actions for custom server creation. */
     'connectors.actions': { kind: 'list'; scope: 'root'; owner: ConnectorsActionOwnerProps }
-    /**
-     * The Connectors tab's section below the official connectors; this plugin registers the custom MCP servers
-     * section there once the manager's Remote exists. The tab passes the section's view and shows only the section,
-     * under the Plugins page's crumb, while the view is a server's page; without an entry the tab shows only the
-     * official connectors.
-     */
+    /** Service-specific setup without server configuration fields. */
+    'connectors.integration': { kind: 'single'; scope: 'root'; owner: IntegrationConnectionOwnerProps }
+    /** LinkedIn account setup through Unipile User MCP. */
+    'connectors.linkedin': { kind: 'single'; scope: 'root'; owner: ConnectorsActionOwnerProps }
+    /** The connection editor selected by the catalogue, with navigation back to the list. */
     'connectors.custom': { kind: 'single'; scope: 'root'; owner: CustomServersOwnerProps }
   }
 }
 
 /**
- * Contribute the Connectors tab, its custom servers section, and the section's add action for this plugin's lifetime.
+ * Contribute the catalogue and connection editors for this plugin’s lifetime.
  * @param ctx - the browser plugin context.
  * @returns the disposer that withdraws the section and its add action before the generated Remote.
  */

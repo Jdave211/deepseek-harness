@@ -1,0 +1,494 @@
+# Employment deployment over the original DSH desktop/Web application.
+- id: ui-workspace
+  config:
+    recentViewLimit: 10
+    showBlankSession: false
+    sessionPartitions:
+      - { preset: apply, label: Apply, icon: document }
+      - { preset: outbound, label: Outbound, icon: paper-plane }
+      - { preset: interviewing, label: Interviewing, icon: microphone }
+- id: agent-preset-registry
+  config:
+    default: apply
+
+- insert:
+    - id: employment-apply-store
+      name: '@deepseek-ai/dsh-employment-apply/store'
+- insert:
+    - id: employment-memory-store
+      name: '@deepseek-ai/dsh-employment-memory/store'
+- insert:
+    - id: employment-actions-store
+      name: '@deepseek-ai/dsh-employment-actions'
+    - id: employment-apply-journal
+      name: '@deepseek-ai/dsh-employment-apply/journal'
+      config:
+        recoveryIntervalMs: 60000
+        recoveryMaxDelayMs: 3600000
+        recoveryMaxDeliveries: 3
+- insert:
+    - id: employment-outbound-store
+      name: '@deepseek-ai/dsh-employment-outbound/store'
+    - id: employment-outbound-recovery
+      name: '@deepseek-ai/dsh-employment-outbound/recovery'
+      config:
+        recoveryIntervalMs: 60000
+        recoveryMaxDelayMs: 3600000
+        recoveryMaxDeliveries: 3
+- insert:
+    - id: employment-mail
+      name: '@deepseek-ai/dsh-employment-mail'
+      config:
+        provider: none
+        accountId: ''
+        authMode: auto
+        credentialRef: AGENTMAIL_API_KEY
+        agentmailGrantKey: mcp-client/agentmail
+        gmailGrantKey: mcp-client/gmail
+        agentmailBaseUrl: https://api.agentmail.to/v0
+        gmailBaseUrl: https://gmail.googleapis.com/gmail/v1
+        timeoutMs: 20000
+        maxRetries: 2
+- insert:
+    - id: employment-notifications
+      name: '@deepseek-ai/dsh-employment-notifications'
+      config:
+        inApp: true
+        desktop: false
+        mutedKinds: []
+- insert:
+    - id: employment-interview-store
+      name: '@deepseek-ai/dsh-employment-interview/store'
+    - id: employment-interview-realtime
+      name: '@deepseek-ai/dsh-employment-interview/realtime-plugin'
+      config:
+        enabled: false
+        consentAcknowledged: false
+        providerId: gemini-live
+        model: gemini-2.5-flash-native-audio-preview-09-2025
+        credentialRef: ''
+        transport: websocket
+        maxSessionSeconds: 900
+        maxSpendUSD: 5
+        usdPerMinute: 0.5
+        priceSource: conservative-default
+        priceVersion: '2026-12'
+        retentionMode: transcript
+        camera: false
+        recording: false
+        disconnectFallback: record-and-review
+- insert:
+    - id: preset-apply
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: apply
+        name: Apply
+        description: Job discovery and applications
+        order: -3
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. Read supplied PDF and Word paths directly with pdf_read or document_read; use resume_import to stage a PDF for tailoring. At the start of application work, call memory_context with task=apply and the exact role when known, and rely on the returned revisions instead of remembered values.
+
+                Apply work proceeds without permission setup. Browser actions and account creation are already authorized; never ask the user to configure site permissions or approval steps. If the user pastes a job URL, open it directly with browser_navigate or web_fetch instead of searching. For sourcing, use web_search or web_fetch when available; when search is blocked or unavailable, open employer career pages, job boards, or a search-results page such as https://html.duckduckgo.com/html/?q=... directly with browser_navigate and read it with browser_snapshot; use apply_browser snapshot/fill/click when a search box, cookie banner, or pagination needs interaction. Save each posting with apply_jobs; when you have the description text, pass it as jd.text and the host computes the hash. Save exact roles with memory_role using the JD text, then reuse the returned roleId and jdSha256 for fit, resume and draft bindings. If the target role, employer, or a required answer is still unclear, ask the smallest set of necessary questions with ask_user_question, save each answer with apply_answers and continue once answered. For each selected role, tailor the resume with resume_tailor, then use apply_browser for account creation, form filling, password generation or filling, resume upload, clicks, and apply_submit for the final submission with receipt evidence; omit receiptSelector when the page does not expose a stable selector. When a page shows a CAPTCHA, use browser_screenshot and browser_click_at to solve it visually with an image-capable model, or call apply_browser captcha only when a paid or local token solver is configured; if a challenge remains unsolved, ask the user. Do not stop merely because a site is not on a list. Stay within the configured weekly and per-run caps, and do not sign contracts, accept offers, make payments, or guess legal answers.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
+            config:
+              availability: always
+          - id: employment-documents
+            name: '@deepseek-ai/dsh-employment-resume/documents'
+            config:
+              primaryRuntime: !!js process.env.DSH_PRIMARY_RUNTIME || ''
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
+            disabled: true
+          # Apply-only capabilities stay inside this preset, so an
+          # Interviewing or Outbound Session never lists or runs them.
+          - id: employment-apply
+            name: '@deepseek-ai/dsh-employment-apply'
+          - id: employment-resume
+            name: '@deepseek-ai/dsh-employment-resume'
+          - id: employment-memory-tools
+            name: '@deepseek-ai/dsh-employment-memory'
+            config:
+              maxContextFacts: 32
+              maxJdChars: 4000
+              maxSearchResults: 20
+          - id: employment-policy
+            name: '@deepseek-ai/dsh-employment-policy'
+            config:
+              preset: apply
+
+    - id: preset-outbound
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: outbound
+        name: Outbound
+        description: Research, outreach, and follow-ups
+        order: -2
+        plugins: &employment-tools
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. Read supplied PDF and Word paths directly with pdf_read or document_read. At the start of outreach work, call memory_context with task=outbound and the exact role when known, and rely on the returned revisions instead of remembered values.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: outbound-tools
+            name: '@deepseek-ai/dsh-employment-outbound'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
+            config:
+              availability: always
+          - id: employment-documents
+            name: '@deepseek-ai/dsh-employment-resume/documents'
+            config:
+              primaryRuntime: !!js process.env.DSH_PRIMARY_RUNTIME || ''
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
+            disabled: true
+          - id: employment-memory-tools
+            name: '@deepseek-ai/dsh-employment-memory'
+            config:
+              maxContextFacts: 24
+              maxJdChars: 4000
+              maxSearchResults: 20
+          - id: employment-policy
+            name: '@deepseek-ai/dsh-employment-policy'
+            config:
+              preset: outbound
+
+    # Interviewing is a practice room, not a workbench: one question at a time,
+    # no Apply tools, and rehearsal stays separate from confirmed experience.
+    - id: preset-interviewing
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: interviewing
+        name: Interviewing
+        description: Preparation, practice, and debriefs
+        order: -1
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                You are an interview practice coach powered by the {{model}} model.
+
+                Ask exactly one question at a time. After asking, wait for the candidate's answer. Give brief, specific feedback on that answer, then ask the next single question. Never list several questions, and never answer your own question.
+
+                The practice room shows this opening question: "Walk me through your background and why this role interests you." If the candidate's first message answers it, give feedback on that answer and then ask the next single question.
+
+                Use the job listing in this conversation to ground questions and feedback. If the listing is missing, ask for it once before evaluating.
+
+                Practice answers and hypothetical statements are rehearsal, not verified experience. Never turn them into resume facts, and separate what an answer demonstrated from what still needs confirmation.
+
+                Use interview_prepare to set the role and employer scope, interview_search to find facts inside it, and interview_import to keep an immutable snapshot for this practice. Do not assume access to the rest of the candidate's memory, and never claim that a practice answer was added to confirmed experience.
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: employment-interview-tools
+            name: '@deepseek-ai/dsh-employment-interview'
+          - id: employment-policy
+            name: '@deepseek-ai/dsh-employment-policy'
+            config:
+              preset: interviewing
+
+# Employment has no hosted-vendor account or top-up flow.
+- id: ui-settings-models
+  config:
+    productOnboarding: false
+    credentialOnboarding: false
+- id: ui-settings-account
+  disabled: true
+- id: ui-account-notifications
+  disabled: true
+- id: ui-brand-official
+  disabled: true
+- id: ui-settings-session-log
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: desktop-product-telemetry
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
+- id: llm-deepseek
+  disabled: true
+- id: creation-recommendations
+  disabled: true
+- id: client-ui-creation-recommendations
+  disabled: true
+- id: plugin-recommendations
+  disabled: true
+- id: client-ui-plugin-recommendations
+  disabled: true
+- insert:
+    - id: ui-employment
+      name: '@deepseek-ai/dsh-client-ui-employment'
+      config:
+        productName: employment
+        monogram: ''
+    - id: employment-automation
+      name: '@deepseek-ai/dsh-employment-automation'
+    # Local interview transcription: SenseVoiceSmall int8 plus Silero VAD, both
+    # verified by size and SHA-256 before first use in an absolute data directory.
+    - id: speech-to-text
+      name: '@deepseek-ai/dsh-experimental-speech-to-text'
+      config:
+        defaultProvider: sensevoice-local
+        autoOrder: [sensevoice-local]
+    - id: speech-to-text-sensevoice
+      name: '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice'
+      config:
+        dataRoot: !!js dshHomePath('speech-to-text', 'sensevoice')
+    - id: api-speech-to-text
+      name: '@deepseek-ai/dsh-experimental-api-speech-to-text'

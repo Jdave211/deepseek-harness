@@ -31,6 +31,8 @@ Providers advertise preparation origins through `downloadSources`. `prepare(id, 
 
 Providers publish readiness as `SpeechPreparationState`; `unavailable` with `sign-in-required` marks a provider that refuses recordings until the user signs in to DeepSeek or configures a DeepSeek API key. Expected recognition failures throw `SpeechTranscriptionError`, whose `SpeechFailureCode` Consumers localize; its message stays a Host diagnostic.
 
+`Transcript` carries the recognized text and, when the provider segments speech, `segments` with each phrase's start and end seconds. A provider that returns only text omits `segments`; consumers that need offsets must handle that absence rather than invent boundaries.
+
 -----
 
 <a id="understand-the-implementation"></a>

@@ -4,17 +4,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MarketListingEntry, MarketListingVersion, MarketSearchResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
+import { DEFAULT_LOCALE_TERMS, type LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
 import { DiscoverSection, type DiscoverSectionProps } from '../src/client/DiscoverSection.tsx'
 import type { DetailsState, DiscoverState, ListingState } from '../src/client/market-store.ts'
 import { INITIAL_QUERY, type DiscoverQuery } from '../src/client/presentation.ts'
-import { en, zh, type PluginMarketLocaleKey } from '../src/client/locales.ts'
+import { en as rawEn, zh as rawZh, type PluginMarketLocaleKey } from '../src/client/locales.ts'
+
+/** Fill the deployment terms these assertions read, matching LocaleRuntime's default substitution. */
+const resolveDictionary = (dictionary: Record<PluginMarketLocaleKey, string>): Record<PluginMarketLocaleKey, string> =>
+  Object.fromEntries(Object.entries(dictionary).map(([key, value]) => [key, value
+    .replaceAll('{productName}', DEFAULT_LOCALE_TERMS.productName ?? '')
+    .replaceAll('{productShortName}', DEFAULT_LOCALE_TERMS.productShortName ?? '')])) as Record<PluginMarketLocaleKey, string>
+const en = resolveDictionary(rawEn)
+const zh = resolveDictionary(rawZh)
 
 afterEach(cleanup)
 
 function translator(dictionary: Record<PluginMarketLocaleKey, string>): DiscoverSectionProps['t'] {
   return ((key: PluginMarketLocaleKey, params?: Record<string, string>): string =>
-    Object.entries(params ?? {}).reduce<string>((text, [name, value]) => text.replaceAll(`{${name}}`, value), dictionary[key])) as DiscoverSectionProps['t']
+    Object.entries({ ...DEFAULT_LOCALE_TERMS, ...params }).reduce<string>((text, [name, value]) =>
+      text.replaceAll(`{${name}}`, value), dictionary[key] ?? key)) as DiscoverSectionProps['t']
 }
 
 const A = 'https://a.example/index.json'

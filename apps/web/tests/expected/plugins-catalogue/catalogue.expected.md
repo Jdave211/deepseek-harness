@@ -1,0 +1,89 @@
+- complementary:
+  - heading "Installed" [level=2]
+  - navigation "Installed":
+    - button "AgentMail"
+    - button "Gmail"
+    - button "Google Calendar"
+    - button "Notion"
+- heading "Plugins" [level=1]
+- paragraph: Connect your tools to the harness
+- searchbox "Search plugins"
+- button "Refresh plugins"
+- button "Advanced plugin settings"
+- button "Add"
+- region "Documents & trackers":
+  - heading "Documents & trackers" [level=2]
+  - list:
+    - listitem:
+      - button "Google Workspace"
+      - text: Drive, Docs, Sheets and Google Contacts in one connection.
+      - button "Connect Google Workspace"
+    - listitem:
+      - button "Microsoft 365"
+      - text: Outlook email, Microsoft Calendar, OneDrive and Excel.
+      - button "Connect Microsoft 365"
+    - listitem:
+      - button "Notion"
+      - text: Use Notion pages, databases, and other authorized content in conversations.
+      - button "Open Notion"
+    - listitem:
+      - button "Tencent Docs"
+      - text: Use the Tencent Docs content you can access in conversations.
+      - button "Connect Tencent Docs"
+    - listitem:
+      - button "Linear"
+      - text: Use Linear issues, projects, and comments in conversations.
+      - button "Connect Linear"
+- region "Contacts & outreach":
+  - heading "Contacts & outreach" [level=2]
+  - list:
+    - listitem:
+      - button "Apollo"
+      - text: Find contacts and research companies with your Apollo account.
+      - button "Connect Apollo"
+    - listitem:
+      - button "Hunter"
+      - text: Find and verify professional email addresses with your Hunter account.
+      - button "Connect Hunter"
+    - listitem:
+      - button "LinkedIn"
+      - text: Find professionals, research companies and reach out through your Unipile account.
+      - button "Connect LinkedIn"
+    - listitem:
+      - button "AgentMail"
+      - text: Use your own AgentMail account for job-search mail.
+      - button "Open AgentMail"
+    - listitem:
+      - button "Gmail"
+      - text: Read application receipts and recruiter replies.
+      - button "Open Gmail"
+- region "Research & portfolio":
+  - heading "Research & portfolio" [level=2]
+  - list:
+    - listitem:
+      - button "GitHub"
+      - text: Research repositories, projects and contributions. Read-only access.
+      - button "Connect GitHub"
+    - listitem:
+      - button "Firecrawl"
+      - text: Search jobs, people and companies, and read the web with your Firecrawl account.
+      - button "Connect Firecrawl"
+    - listitem:
+      - button "Perplexity"
+      - text: Search the web and research with sources. Requires an API key.
+      - button "Connect Perplexity"
+- region "Interviews & scheduling":
+  - heading "Interviews & scheduling" [level=2]
+  - list:
+    - listitem:
+      - button "Calendly"
+      - text: Check availability and share scheduling links with your Calendly account.
+      - button "Connect Calendly"
+    - listitem:
+      - button "Google Calendar"
+      - text: Check availability and interview appointments.
+      - button "Open Google Calendar"
+    - listitem:
+      - button "Tencent Meeting"
+      - text: Use Tencent Meeting meetings, recordings, minutes, and meeting reports in conversations.
+      - button "Connect Tencent Meeting"

@@ -1,0 +1,3 @@
+- insert:
+    - id: agentmail
+      name: '@deepseek-ai/dsh-agentmail'

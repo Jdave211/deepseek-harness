@@ -320,6 +320,10 @@ export class UiConversation extends Service {
   /** Plugin-owned handlers for selection and context-menu gestures. */
   readonly interactions: ConversationInteractionRegistry
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
+  /** View-tab selection owned by the shell header, registered when its store binds. */
+  private readonly viewSelections = new WeakMapWithValues<SessionBinding, (view: string) => void>()
+  /** Selections requested before their Session's header store bound. */
+  private readonly pendingViewSelections = new WeakMapWithValues<SessionBinding, string>()
   private readonly images: HistoricalImageCache
 
   /**
@@ -394,6 +398,40 @@ export class UiConversation extends Service {
       throw error
     }
     return binding
+  }
+
+  /**
+   * Register the shell header's View-tab selector for one Session binding and apply a
+   * selection requested before the store bound.
+   * @param owner - current Controller binding.
+   * @param select - header-owned selector that persists and activates the View.
+   */
+  registerViewSelection(owner: SessionBinding, select: (view: string) => void): void {
+    this.viewSelections.set(owner, select)
+    const pending = this.pendingViewSelections.get(owner)
+    if (pending === undefined || this.sessions.binding(owner.sessionId) !== owner) return
+    this.pendingViewSelections.delete(owner)
+    select(pending)
+  }
+
+  /**
+   * Select one registered Conversation View for a Session. A request made before the
+   * Session's header store binds is retained and applied by {@link registerViewSelection}.
+   * @param source - Session binding or identity.
+   * @param view - registered View id.
+   * @returns whether a bound selector accepted the request now.
+   */
+  selectView(source: SessionBinding | SessionId, view: string): boolean {
+    const sessionId = typeof source === 'string' ? source : source.sessionId
+    const owner = typeof source === 'string' ? this.sessions.binding(source) : source
+    if (owner === undefined || this.sessions.binding(sessionId) !== owner) return false
+    const select = this.viewSelections.get(owner)
+    if (select === undefined) {
+      this.pendingViewSelections.set(owner, view)
+      return false
+    }
+    select(view)
+    return true
   }
 
   /**

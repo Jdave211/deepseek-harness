@@ -9,7 +9,7 @@ import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@deepseek-ai/
 import type { GeneralSectionComponentProps } from '../src/client/GeneralSection.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
 import {
-  GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup,
+  GeneralGroup, DisplayGroup, InteractionGroup, DataGroup,
 } from '../src/client/GeneralGroup.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import type { TriggerContentProps } from '../src/client/chrome.tsx'
@@ -136,9 +136,7 @@ describe('General group bodies', () => {
     [GeneralGroup, 'settings.general.item'],
     [DisplayGroup, 'settings.general.group.display.item'],
     [InteractionGroup, 'settings.general.group.interaction.item'],
-    [NotificationsGroup, 'settings.general.group.notifications.item'],
     [DataGroup, 'settings.general.group.data.item'],
-    [UpdatesGroup, 'settings.general.group.updates.item'],
   ] as const)('renders the declared child slot for %s', (Group, slotName) => {
     const renderSlot = vi.fn(() => 'Preference content')
     const view = render(<Group {...kit} renderSlot={renderSlot} />)
@@ -195,7 +193,7 @@ describe('GeneralSection', () => {
 
   it('renders the page title without group headings when the ledger is empty', () => {
     const { renderSlot } = mount([])
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('General')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Preferences')
     expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
     expect(renderSlot).not.toHaveBeenCalled()
   })

@@ -23,6 +23,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { DraftInitializationOptions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { RowToast } from './contract/slots.ts'
+import type { SessionPartition } from '../types.ts'
+import { selectedPartition } from './partitions.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { RecentSessionViews } from './recent-views.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
@@ -195,6 +197,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    * @param notify - show one notice through the Workspace notice channel.
    * @param recentViewLimit - Host-synced count of recently viewed Sessions needing no attention kept
    * besides the main-view Session; absent until a value arrives, and followed while it changes.
+   * @param partitions - Optional deployment choices and this browser's selection; omission keeps Host-default creation.
    */
   constructor(
     ctx: Context,
@@ -204,6 +207,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     private readonly view: Pick<WorkspaceViewStoreActions, 'pinSessionOrder' | 'placeForkOrder'>,
     private readonly notify: (toast: RowToast) => void,
     recentViewLimit: ObservableSnapshot<number | undefined>,
+    private readonly partitions?: {
+      readonly selection: ObservableSnapshot<{ partitionPreset?: string }>
+      readonly options: ObservableSnapshot<readonly SessionPartition[] | undefined>
+    },
   ) {
     super(ctx, 'uiWorkspace')
     this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit)
@@ -222,7 +229,14 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   connectWorkspace(workspaceId: WorkspaceId, options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {
-    return this.connectBlank(workspaceId, options)
+    return this.connectBlank(workspaceId, this.partitionOptions(options))
+  }
+
+  private partitionOptions(options: Pick<StartSessionOptions, 'agentPreset'>): Pick<StartSessionOptions, 'agentPreset'> {
+    if (options.agentPreset !== undefined || this.partitions === undefined) return options
+    const preset = selectedPartition(this.partitions.options.getSnapshot() ?? [], this.partitions.selection.getSnapshot().partitionPreset)
+    if (preset === undefined) return options
+    return { agentPreset: preset }
   }
 
   /**
@@ -315,7 +329,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     beforeOpen?: (sessionId: SessionId) => void,
     options: Pick<StartSessionOptions, 'agentPreset'> = {},
   ): Promise<void> {
-    return this.openWorkspaceSession(workspaceId, beforeOpen, options)
+    return this.openWorkspaceSession(workspaceId, beforeOpen, this.partitionOptions(options))
   }
 
   private async openWorkspaceSession(

@@ -1,0 +1,17 @@
+{
+  "stage": "Allowance configuration example for the Gemini Live and OpenAI Realtime adapters shipped in employment-interview; Settings > Preferences > Live interview stores the active policy, stays disabled while enabled is false or maxSpendUSD is unset, and requires explicit consent",
+  "enabled": false,
+  "providerId": null,
+  "model": null,
+  "credentialRef": null,
+  "transport": "webrtc",
+  "maxSessionSeconds": 900,
+  "maxSpendUSD": null,
+  "usdPerMinute": null,
+  "priceSource": null,
+  "priceVersion": null,
+  "retentionMode": "transcript",
+  "camera": false,
+  "recording": false,
+  "disconnectFallback": "record-and-review"
+}

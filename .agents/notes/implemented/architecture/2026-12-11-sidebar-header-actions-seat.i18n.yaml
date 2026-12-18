@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-11-sidebar-header-actions-seat.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-11-sidebar-header-actions-seat.md
+/agent-note-sidebar-header-actions-seat:
+  en: cb3361bf6cec362b
+  zh: d652afe2bb6c0c2e
+/agent-note-sidebar-header-actions-seat/problem:
+  en: 2846e8623b9f2500
+  zh: cdb3717424570d50
+/agent-note-sidebar-header-actions-seat/decision:
+  en: 2d2df4cbd790db8f
+  zh: a9603270e725c982
+/agent-note-sidebar-header-actions-seat/verification:
+  en: 99fcf9af9fab0b0b
+  zh: 35e14bde5465f188
+/agent-note-sidebar-header-actions-seat/alternatives-considered:
+  en: 1ff663e740535e8f
+  zh: bfdb7d262b6df1ff
+/agent-note-sidebar-header-actions-seat/consequences:
+  en: 30586e1131288824
+  zh: 655660bcac3fdae7

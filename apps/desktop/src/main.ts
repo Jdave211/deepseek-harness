@@ -1,5 +1,5 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
-
+import { readBrowserPasswords, readPasswordCsv } from './browser-password-import.ts'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -16,6 +16,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Notification,
   Menu,
   powerMonitor,
   nativeImage,
@@ -34,7 +35,7 @@ import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError 
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
-import { installMicrophonePermissions } from './microphone-permissions.ts'
+import { installMediaPermissions } from './media-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
@@ -67,7 +68,11 @@ import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { DesktopBrowserGuests } from './browser-guests.ts'
+import { DesktopBookmarkStore } from './bookmark-import.ts'
+import { DesktopEmploymentApply } from './employment-apply.ts'
+import { DesktopEmploymentInterview } from './employment-interview.ts'
 import { installDesktopShortcuts } from './keyboard.ts'
+import { DesktopNotificationPresenter } from './employment-notifications.ts'
 import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
@@ -496,7 +501,19 @@ async function main(): Promise<void> {
   const applicationUrl = `${SCHEME}://app/`
   let hostUrl: string | undefined
   let hostCookie: string | undefined
-  const browserGuests = new DesktopBrowserGuests(() => hostUrl)
+  const browserGuests = new DesktopBrowserGuests(() => hostUrl, process.env.DSH_DESKTOP_ACCOUNT_ONBOARDING === '0')
+  const bookmarkStore = new DesktopBookmarkStore(app.getPath('userData'), async path => (await app.getFileIcon(path, { size: 'small' })).toDataURL())
+  const employmentApply = new DesktopEmploymentApply({
+    guests: (context) => {
+      if (mainWindow === undefined || mainWindow.isDestroyed()) throw new Error('Apply workspace is unavailable')
+      return browserGuests.owned(mainWindow.webContents, context)
+    },
+    open: request => mainWindow?.webContents.send(DESKTOP_IPC.employmentApplyOpen, request),
+    storagePath: join(app.getPath('userData'), 'employment', 'apply-vault.json'),
+    artifactRoot: join(process.env.DSH_HOME ?? app.getPath('userData'), 'employment', 'resumes'),
+    profilePatch: join(process.env.DSH_HOME ?? app.getPath('userData'), 'profiles', 'desktop', 'cordis.patch.yml'),
+  })
+  const employmentInterview = new DesktopEmploymentInterview(join(app.getPath('userData'), 'employment', 'interviews'))
   let injections: readonly unknown[] = []
   let welcomeBackend: DesktopWelcomeBackend | undefined
   let reportedLaunch = false
@@ -552,7 +569,7 @@ async function main(): Promise<void> {
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
-      channels: [textures.channel],
+      channels: [textures.channel, employmentApply.channel()],
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
         onFailure(error)
@@ -595,7 +612,7 @@ async function main(): Promise<void> {
           if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
           if (previousAccountStatus === 'credential-stored' && state.status === 'signed-out') {
             void readWelcomeState().then(async (value) => {
-              if (needsWelcome(value) && !quitting) {
+              if (needsWelcome(value, process.env.DSH_DESKTOP_ACCOUNT_ONBOARDING !== '0') && !quitting) {
                 if (enteredWorkspace) {
                   enteredWorkspace = false
                   refreshApplicationMenu()
@@ -611,7 +628,7 @@ async function main(): Promise<void> {
           // The stream reconnects; a transport failure does not change account state.
         }, () => {
           void readWelcomeState().then(async (value) => {
-            if (!needsWelcome(value) || quitting) return
+            if (!needsWelcome(value, process.env.DSH_DESKTOP_ACCOUNT_ONBOARDING !== '0') || quitting) return
             pendingWelcomeNotice = 'session-expired'
             if (enteredWorkspace) {
               enteredWorkspace = false
@@ -825,8 +842,7 @@ async function main(): Promise<void> {
     // A confirmation on a hidden window would go unseen, so it waits for the next show; the mandatory
     // flow keeps its own taskbar and Dock attention instead.
     if (!isMandatory()) await windowShown()
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A quit can begin while the show is awaited.
-    if (quitting) return state
+    if (isQuitting()) return state
     return updates.install(version, revision)
   }
   const windowShown = (): Promise<void> => new Promise((resolve) => {
@@ -855,7 +871,7 @@ async function main(): Promise<void> {
   })
 
   installDesktopDirectoryPicker(() => mainWindow)
-  installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents)
+  installMediaPermissions(session.defaultSession, () => mainWindow?.webContents)
   const shortcuts = installDesktopShortcuts(() => mainWindow, app.getPath('userData'),
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window))
   app.on('will-quit', () => { shortcuts.dispose() })
@@ -880,9 +896,73 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return browserGuests.acquire(event.sender, workspace)
   })
+  ipcMain.handle(DESKTOP_IPC.employmentApplyUser, (event, request: unknown) => {
+    assertProductSender(event)
+    try { return employmentApply.user(request) }
+    catch (_error) { throw new Error('APPLY_USER_INPUT_OR_OS_ENCRYPTION_FAILED') }
+  })
+  ipcMain.handle(DESKTOP_IPC.employmentInterviewUser, (event, request: unknown) => {
+    assertProductSender(event)
+    try { return employmentInterview.user(request) }
+    catch (_error) { throw new Error('INTERVIEW_OPERATION_FAILED') }
+  })
+  const employmentNotifications = new DesktopNotificationPresenter({
+    create: options => new Notification({ title: options.title, body: options.body }),
+    supported: () => Notification.isSupported(),
+    openChannel: DESKTOP_IPC.employmentNotificationOpen,
+  })
+  ipcMain.handle(DESKTOP_IPC.employmentNotificationShow, (event, request: unknown) => {
+    const window = assertProductSender(event)
+    return employmentNotifications.show(window, request)
+  })
   ipcMain.handle(DESKTOP_IPC.browserRelease, (event, lease: unknown) => {
     assertProductSender(event)
     return browserGuests.release(event.sender, lease)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserBookmarkSources, (event) => {
+    assertProductSender(event)
+    return bookmarkStore.sources()
+  })
+  ipcMain.handle(DESKTOP_IPC.browserBookmarkImport, (event, source: unknown) => {
+    assertProductSender(event)
+    if (typeof source !== 'string') throw new Error('dsh desktop: browser bookmark source must be text')
+    return bookmarkStore.importSource(source)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserBookmarks, (event) => {
+    assertProductSender(event)
+    return bookmarkStore.imported()
+  })
+
+  ipcMain.handle(DESKTOP_IPC.browserPasswordImport, async (event, source: unknown) => {
+    assertProductSender(event)
+    if (typeof source !== 'string') throw new Error('BROWSER_PASSWORD_SOURCE')
+    try { return employmentApply.importBrowserLogins(await readBrowserPasswords(await bookmarkStore.passwordSource(source))) }
+    catch (_importFailed) { throw new Error('BROWSER_PASSWORD_IMPORT_FAILED') }
+  })
+  ipcMain.handle(DESKTOP_IPC.browserPasswordFile, async (event) => {
+    assertProductSender(event)
+    const selection = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'CSV', extensions: ['csv'] }] })
+    if (selection.canceled || selection.filePaths[0] === undefined) return undefined
+    try { return employmentApply.importBrowserLogins(await readPasswordCsv(selection.filePaths[0])) }
+    catch (_importFailed) { throw new Error('BROWSER_PASSWORD_IMPORT_FAILED') }
+  })
+  ipcMain.handle(DESKTOP_IPC.browserLoginFill, async (event, lease: unknown) => {
+    assertProductSender(event)
+    if (typeof lease !== 'string') throw new Error('BROWSER_LOGIN_GUEST')
+    const entry = browserGuests.owned(event.sender).find(item => item.lease === lease)
+    if (entry === undefined || entry.guest.isDestroyed()) throw new Error('BROWSER_LOGIN_GUEST')
+    try {
+      const origin = new URL(entry.guest.getURL()).origin
+      const logins = employmentApply.browserLogins(origin)
+      if (logins.length === 0) return 'empty'
+      const chosen = await new Promise<string | undefined>((resolve) => {
+        const menu = Menu.buildFromTemplate(logins.map(login => ({ label: login.label, click: () => { resolve(login.id) } })))
+        menu.popup({ callback: () => { resolve(undefined) } })
+      })
+      if (chosen === undefined) return 'cancelled'
+      await employmentApply.fillBrowserLogin(entry.guest, chosen, origin)
+      return 'filled'
+    } catch (_fillFailed) { throw new Error('BROWSER_LOGIN_FILL_FAILED') }
   })
 
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
@@ -1244,7 +1324,7 @@ async function main(): Promise<void> {
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
+    applicationName: locale.messages.aboutProduct,
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1562,7 +1642,7 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
+    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey }, process.env.DSH_DESKTOP_ACCOUNT_ONBOARDING !== '0')) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       await showWelcome()

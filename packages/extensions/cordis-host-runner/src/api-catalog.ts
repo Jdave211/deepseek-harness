@@ -415,6 +415,32 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'applyActionJournal',
+    summary: 'The `applyActionJournal` service.',
+    description: 'The `applyActionJournal` service.',
+    methods: [
+      {
+        signature: 'async state(actionId: string): Promise<JournalState>',
+        description: 'Read one action\'s Main journal state.',
+        parameters: [{ name: 'actionId', description: 'Host action identity.' }],
+        returns: 'the durable Main journal state.',
+      },
+    ],
+  },
+  {
+    key: 'applyPolicy',
+    summary: 'Current automation policy, provided by the automation plugin.',
+    description: 'Current automation policy, provided by the automation plugin.',
+    methods: [
+      {
+        signature: 'current(): ApplyAutomationSettings',
+        description: 'Read the live automation policy.',
+        parameters: [],
+        returns: 'the live policy snapshot; volatile settings change without remounting.',
+      },
+    ],
+  },
+  {
     key: 'approval',
     summary: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session.',
     description: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session. It exposes deterministic policy changes to the model through the runtime-context snapshot and switch notices.',
@@ -1051,6 +1077,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'ref', description: 'reference name to remove.' }],
         throws: ['RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.'],
       },
+      {
+        signature: '@Remote signIn(provider: string, method: string): ProviderSignInView',
+        description: 'Start one user-owned OAuth sign-in through the installed provider flow.',
+        parameters: [{ name: 'provider', description: 'catalog provider route.' }, { name: 'method', description: 'requested OAuth method.' }],
+        returns: 'an expiring attempt identity and its current safe progress.',
+      },
+      {
+        signature: '@Remote signInStatus(id: ProviderSignInId): ProviderSignInView',
+        description: 'Read notices and pending questions without returning their answers.',
+        parameters: [{ name: 'id', description: 'opaque attempt identity.' }],
+        returns: 'safe sign-in progress, or rejects an expired attempt.',
+      },
+      {
+        signature: '@Remote signInAnswer(id: ProviderSignInId, prompt: ProviderSignInPromptId, value: string): void',
+        description: 'Answer the exact pending question; the answer is never logged or echoed.',
+        parameters: [{ name: 'id', description: 'opaque attempt identity.' }, { name: 'prompt', description: 'pending question identity.' }, { name: 'value', description: 'the human\'s answer.' }],
+      },
+      {
+        signature: '@Remote signInCancel(id: ProviderSignInId): void',
+        description: 'Withdraw one attempt and discard its pending interaction.',
+        parameters: [{ name: 'id', description: 'opaque attempt identity; expired identities are harmless.' }],
+      },
     ],
   },
   {
@@ -1407,6 +1455,62 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create one child directory for a Remote caller\'s in-app browser.',
         parameters: [{ name: 'path', description: 'absolute existing parent directory.' }, { name: 'name', description: 'single non-blank path segment.' }],
         returns: 'the created directory\'s absolute path.',
+      },
+    ],
+  },
+  {
+    key: 'employmentActions',
+    summary: 'The `employmentActions` service.',
+    description: 'The `employmentActions` service.',
+    methods: [
+      {
+        signature: 'attachJournal(reader: JournalReader): () => void',
+        description: 'Attach the native journal reader used for restart recovery.',
+        parameters: [{ name: 'reader', description: 'reads one action\'s native journal state.' }],
+        returns: 'the disposer detaching this reader.',
+      },
+      {
+        signature: 'async recoverAll(): Promise<RecoveryOutcome[]>',
+        description: 'Recover every unknown or expired-dispatched action against the attached journal.',
+        parameters: [],
+        returns: 'one outcome per recoverable action.',
+      },
+    ],
+  },
+  {
+    key: 'employmentNotifications',
+    summary: 'The `employmentNotifications` Host service.',
+    description: 'The `employmentNotifications` Host service.',
+    methods: [
+      {
+        signature: 'async emit(input: NotificationInput): Promise<NotificationEmitResult>',
+        description: 'Emit one notification for enabled channels.',
+        parameters: [{ name: 'input', description: 'typed event kind, severity, dedupe key and deep link.' }],
+        returns: 'the created or existing notification and channels delivered now.',
+      },
+      {
+        signature: '@Remote(\'publish\') async publish(input: NotificationInput): Promise<NotificationEmitResult>',
+        description: 'Publish one notification from a trusted browser surface.',
+        parameters: [{ name: 'input', description: 'event kind, severity, dedupe key and deep link.' }],
+        returns: 'the created or existing notification and channels delivered now.',
+      },
+      {
+        signature: '@Remote(\'list\') list(): Promise<EmploymentNotification[]>',
+        description: 'Read every unacknowledged notification in creation order.',
+        parameters: [],
+        returns: 'durable unacknowledged notifications.',
+      },
+      {
+        signature: '@Remote(\'acknowledge\') async acknowledge(id: string): Promise<EmploymentNotification | null>',
+        description: 'Acknowledge one notification; repeated calls preserve the first acknowledgement.',
+        parameters: [{ name: 'id', description: 'notification identity.' }],
+        returns: 'the acknowledged notification, or null when absent.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *watch(signal: AbortSignal): AsyncIterable<NotificationSnapshot>',
+        description: 'Follow unacknowledged notifications, yielding a baseline then each change.',
+        parameters: [{ name: 'signal', description: 'Client observation lifetime.' }],
+        returns: 'current notifications and every later change, coalesced before the next read.',
       },
     ],
   },
@@ -3388,6 +3492,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the caller-owned channel, preserving complete accepted events within the request byte ceiling.',
       },
     ],
+  },
+  {
+    key: 'outboundRecovery',
+    summary: 'The `outboundRecovery` Host service.',
+    description: 'The `outboundRecovery` Host service.',
+    methods: [],
   },
   {
     key: 'permissionPresets',
@@ -7314,6 +7424,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActionCardView {\n    readonly proposals: Readonly<Record<string, ActionCardProposal>>;\n    readonly decisions: Readonly<Record<string, ActionCardDecision>>;\n}',
   },
   {
+    name: 'ActionId',
+    declaration: 'export type ActionId = Branded<\'EmploymentActionId\'>;',
+  },
+  {
+    name: 'ActionIntent',
+    declaration: 'export interface ActionIntent {\n    readonly id: ActionId;\n    readonly idempotencyKey: string;\n    readonly kind: ActionKind;\n    readonly state: ActionState;\n    readonly target: ActionTarget;\n    readonly budgetId: string;\n    readonly budgetIds?: readonly string[] | undefined;\n    readonly payloadSha256: string;\n    readonly attachmentSha256s: readonly string[];\n    readonly taskId?: string | undefined;\n    readonly grantRevision?: number | undefined;\n    readonly attemptCount: number;\n    readonly fencingToken: number;\n    readonly leaseOwner?: string | undefined;\n    readonly leaseExpiresAt?: number | undefined;\n    readonly providerId?: string | undefined;\n    readonly receipt?: string | undefined;\n    readonly error?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly revision: number;\n    readonly estimatedCostMicros?: number | undefined;\n}',
+  },
+  {
+    name: 'ActionKind',
+    declaration: 'export type ActionKind = \'apply_submission\' | \'outbound_send\' | \'account_create\' | \'captcha_attempt\';',
+  },
+  {
+    name: 'ActionState',
+    declaration: 'export type ActionState = \'prepared\' | \'reserved\' | \'dispatched\' | \'confirmed\' | \'failed\' | \'unknown\';',
+  },
+  {
+    name: 'ActionTarget',
+    declaration: 'export interface ActionTarget {\n    readonly roleId?: string | undefined;\n    readonly companyId?: string | undefined;\n    readonly origin?: string | undefined;\n    readonly accountId?: string | undefined;\n    readonly recipient?: string | undefined;\n    readonly threadId?: string | undefined;\n}',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
@@ -7440,6 +7570,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApiSessionAgentResult',
     declaration: 'export type ApiSessionAgentResult = {\n    readonly agent: Agent;\n} | {\n    readonly error: ApiSessionAgentError;\n};',
+  },
+  {
+    name: 'ApplyAutomationMode',
+    declaration: 'export type ApplyAutomationMode = \'review\' | \'full-send\';',
+  },
+  {
+    name: 'ApplyAutomationSettings',
+    declaration: 'export interface ApplyAutomationSettings {\n    mode: ApplyAutomationMode;\n    accountCreation: boolean;\n    captcha: boolean;\n    cadenceDays: number;\n    perRun: number;\n    weeklyCap: number;\n    captchaBudget: number;\n    captchaSolver: CaptchaSolverChoice;\n    captchaSpendCapUSD: number;\n    captchaAttemptPriceUSD: number;\n    captchaPriceSource: string;\n    captchaPriceVersion: string;\n}',
   },
   {
     name: 'ApprovalOutcome',
@@ -7676,6 +7814,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ButtonProps',
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
+  },
+  {
+    name: 'CaptchaSolverChoice',
+    declaration: 'export type CaptchaSolverChoice = \'none\' | \'model\' | \'twocaptcha\' | \'local\';',
   },
   {
     name: 'ChangeRequestActivity',
@@ -8399,7 +8541,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Domain',
-    declaration: 'export interface Domain<S extends DomainSpec> {\n    readonly name: string;\n    readonly global: DomainGlobalHandleOf<S>;\n    table<N extends keyof S[\'tables\'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>;\n    close(): Promise<void>;\n}',
+    declaration: 'export interface Domain<S extends DomainSpec> {\n    readonly name: string;\n    readonly global: DomainGlobalHandleOf<S>;\n    table<N extends keyof S[\'tables\'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>;\n    applyMutation(mutation: KvMutation): Promise<boolean>;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'DomainChanged',
@@ -8431,7 +8573,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DomainImpl',
-    declaration: 'export class DomainImpl {\n    readonly name: string;\n    constructor(private readonly ctx: Context, spec: DomainSpec, private readonly unit: KvUnit, records: Map<string, Map<string, unknown>>, globalValue: unknown, private readonly onClosed: () => void);\n    get global(): DomainGlobal<unknown>;\n    table(name: string): KvTable<string, unknown>;\n    close(): Promise<void>;\n}',
+    declaration: 'export class DomainImpl {\n    readonly name: string;\n    constructor(private readonly ctx: Context, spec: DomainSpec, private readonly unit: KvUnit, records: Map<string, Map<string, unknown>>, globalValue: unknown, private readonly onClosed: () => void);\n    get global(): DomainGlobal<unknown>;\n    table(name: string): KvTable<string, unknown>;\n    applyMutation(mutation: KvMutation): Promise<boolean>;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'DomainSpec',
@@ -8472,6 +8614,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EditGoalRequest',
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
+  },
+  {
+    name: 'EmploymentNotification',
+    declaration: 'export interface EmploymentNotification {\n    readonly id: NotificationId;\n    readonly kind: NotificationKind;\n    readonly severity: NotificationSeverity;\n    readonly dedupeKey: string;\n    readonly deepLink: NotificationDeepLink;\n    readonly channels: readonly NotificationChannel[];\n    readonly createdAt: number;\n    readonly acknowledgedAt?: number | undefined;\n}',
   },
   {
     name: 'EncodedFileAttachment',
@@ -9758,6 +9904,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface JobView {\n    readonly id: JobId;\n    readonly kind: string;\n    readonly label: string;\n    readonly owner?: SessionId;\n    readonly outputLimitBytes?: number;\n    readonly status: JobStatus;\n    readonly progress?: string;\n    readonly detail?: string;\n    readonly exitCode?: number;\n    readonly startedAt: number;\n    readonly finishedAt?: number;\n    readonly output: {\n        readonly total: number;\n        readonly earliest: number;\n        readonly spillPaths?: readonly string[];\n    };\n}',
   },
   {
+    name: 'JournalReader',
+    declaration: 'export type JournalReader = (actionId: ActionId) => Promise<JournalState>;',
+  },
+  {
+    name: 'JournalState',
+    declaration: 'export type JournalState = \'missing\' | \'reserved\' | \'dispatched\' | \'unknown\' | \'cancelled\';',
+  },
+  {
     name: 'JsonSchemaNode',
     declaration: 'export interface JsonSchemaNode {\n    type?: JsonSchemaType;\n    oneOf?: JsonSchemaNode[];\n    properties?: Record<string, JsonSchemaNode>;\n    required?: string[];\n    additionalProperties?: boolean;\n    items?: JsonSchemaNode;\n    enum?: JsonSchemaScalar[];\n    const?: JsonSchemaScalar;\n    description?: string;\n    title?: string;\n    default?: JsonValue;\n    examples?: JsonValue;\n}',
   },
@@ -9782,12 +9936,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface KvFacet {\n    open(descriptor: KvUnitDescriptor): Promise<KvUnit>;\n}',
   },
   {
+    name: 'KvMutation',
+    declaration: 'export interface KvMutation {\n    readonly conditions: readonly KvRecordCondition[];\n    readonly writes: readonly KvRecordWrite[];\n}',
+  },
+  {
+    name: 'KvRecordCondition',
+    declaration: 'export interface KvRecordCondition {\n    readonly table: string;\n    readonly key: string;\n    readonly value: unknown;\n}',
+  },
+  {
+    name: 'KvRecordWrite',
+    declaration: 'export interface KvRecordWrite {\n    readonly table: string;\n    readonly key: string;\n    readonly value: unknown;\n}',
+  },
+  {
     name: 'KvTable',
     declaration: 'export interface KvTable<K extends string, V> {\n    get(key: K): V | undefined;\n    entries(): IterableIterator<[\n        K,\n        V\n    ]>;\n    keys(): IterableIterator<K>;\n    readonly size: number;\n    put(key: K, value: V): Promise<void>;\n    delete(key: K): Promise<boolean>;\n    deleteMany(keys: readonly K[]): Promise<number>;\n    update(key: K, fn: (current: V) => V): Promise<V>;\n}',
   },
   {
     name: 'KvUnit',
-    declaration: 'export interface KvUnit {\n    loadAll(): Promise<{\n        tables: Record<string, Record<string, unknown>>;\n        global: unknown;\n    }>;\n    putRecord(table: string, key: string, value: unknown): Promise<void>;\n    deleteRecord(table: string, key: string): Promise<void>;\n    deleteRecords(table: string, keys: readonly string[]): Promise<void>;\n    backupRecord?(table: string, key: string): Promise<string>;\n    setGlobal(value: unknown): Promise<void>;\n    close(): Promise<void>;\n}',
+    declaration: 'export interface KvUnit {\n    applyMutation?(mutation: KvMutation): Promise<boolean>;\n    loadAll(): Promise<{\n        tables: Record<string, Record<string, unknown>>;\n        global: unknown;\n    }>;\n    putRecord(table: string, key: string, value: unknown): Promise<void>;\n    deleteRecord(table: string, key: string): Promise<void>;\n    deleteRecords(table: string, keys: readonly string[]): Promise<void>;\n    backupRecord?(table: string, key: string): Promise<string>;\n    setGlobal(value: unknown): Promise<void>;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'KvUnitDescriptor',
@@ -9863,7 +10029,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmNativeAuth',
-    declaration: 'export interface LlmNativeAuth {\n    env: readonly string[];\n    oauth: boolean;\n}',
+    declaration: 'export interface LlmNativeAuth {\n    env: readonly string[];\n    oauth: boolean;\n    keyless?: boolean;\n}',
   },
   {
     name: 'LlmProviderInfo',
@@ -10075,7 +10241,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'McpOAuthConfig',
-    declaration: 'export interface McpOAuthConfig {\n    credentialKey: string;\n    clientId?: string;\n    scope?: string;\n    requestTimeoutMs: number;\n    authorizationTimeoutMs: number;\n}',
+    declaration: 'export interface McpOAuthConfig {\n    credentialKey: string;\n    clientId?: string;\n    clientSecretRef?: string;\n    scope?: string;\n    clientName: string;\n    requestTimeoutMs: number;\n    authorizationTimeoutMs: number;\n}',
   },
   {
     name: 'McpProbeFailure',
@@ -10292,6 +10458,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NormalRetryPolicyConfig',
     declaration: 'export interface NormalRetryPolicyConfig {\n    mode: \'normal\';\n    maxRetries?: number;\n    retryableCodes?: string[];\n    backoff?: BackoffConfig;\n}',
+  },
+  {
+    name: 'NotificationChannel',
+    declaration: 'export type NotificationChannel = \'in-app\' | \'desktop\';',
+  },
+  {
+    name: 'NotificationDeepLink',
+    declaration: 'export interface NotificationDeepLink {\n    readonly sessionId?: string | undefined;\n    readonly taskId?: string | undefined;\n    readonly recordKind?: NotificationRecordKind | undefined;\n    readonly recordId?: string | undefined;\n}',
+  },
+  {
+    name: 'NotificationEmitResult',
+    declaration: 'export interface NotificationEmitResult {\n    readonly notification: EmploymentNotification | null;\n    readonly duplicate: boolean;\n    readonly deliveredChannels: readonly NotificationChannel[];\n}',
+  },
+  {
+    name: 'NotificationId',
+    declaration: 'export type NotificationId = Branded<\'EmploymentNotificationId\'>;',
+  },
+  {
+    name: 'NotificationInput',
+    declaration: 'export interface NotificationInput {\n    readonly kind: NotificationKind;\n    readonly severity: NotificationSeverity;\n    readonly dedupeKey: string;\n    readonly deepLink: NotificationDeepLink;\n}',
+  },
+  {
+    name: 'NotificationKind',
+    declaration: 'export type NotificationKind = \'scheduled_run_delivered\' | \'scheduled_run_completed\' | \'scheduled_run_failed\' | \'scheduled_run_blocked\' | \'apply_submission_unknown\' | \'outbound_send_unknown\' | \'draft_blocked\' | \'captcha_budget_exhausted\' | \'interview_recording_completed\' | \'interview_transcription_completed\';',
+  },
+  {
+    name: 'NotificationRecordKind',
+    declaration: 'export type NotificationRecordKind = \'application\' | \'submission\' | \'posting\' | \'draft\' | \'outbound_message\' | \'outbound_contact\' | \'schedule_task\' | \'interview_recording\' | \'interview_transcription\';',
+  },
+  {
+    name: 'NotificationSeverity',
+    declaration: 'export type NotificationSeverity = \'info\' | \'warning\' | \'error\';',
+  },
+  {
+    name: 'NotificationSnapshot',
+    declaration: 'export interface NotificationSnapshot {\n    readonly notifications: readonly EmploymentNotification[];\n}',
   },
   {
     name: 'NpmFileSource',
@@ -10822,6 +11024,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ProviderRequestId = Branded<\'ProviderRequestId\'>;',
   },
   {
+    name: 'ProviderSignInId',
+    declaration: 'export type ProviderSignInId = Branded<\'ProviderSignInId\'>;',
+  },
+  {
+    name: 'ProviderSignInPromptId',
+    declaration: 'export type ProviderSignInPromptId = Branded<\'ProviderSignInPromptId\'>;',
+  },
+  {
+    name: 'ProviderSignInView',
+    declaration: 'export interface ProviderSignInView {\n    readonly id: ProviderSignInId;\n    readonly status: \'pending\' | \'authorized\' | \'cancelled\' | \'failed\';\n    readonly notice?: {\n        readonly message: string;\n        readonly url?: string;\n        readonly code?: string;\n    };\n    readonly prompt?: {\n        readonly id: ProviderSignInPromptId;\n        readonly kind: \'text\' | \'secret\' | \'select\';\n        readonly message: string;\n        readonly placeholder?: string;\n        readonly options?: readonly {\n            readonly id: string;\n            readonly label: string;\n            readonly description?: string;\n        }[];\n    };\n}',
+  },
+  {
     name: 'PrunedEntry',
     declaration: 'export interface PrunedEntry {\n    readonly originalSeq: SessionSeq;\n    readonly replacementSeq: SessionSeq;\n    readonly callId: ToolCallId;\n    readonly charsBefore: number;\n    readonly charsAfter: number;\n}',
   },
@@ -10936,6 +11150,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReconnectShareRequest',
     declaration: 'export interface ReconnectShareRequest {\n    readonly shareId: string;\n}',
+  },
+  {
+    name: 'RecoveryOutcome',
+    declaration: 'export interface RecoveryOutcome {\n    readonly actionId: ActionId;\n    readonly journalState?: JournalState | undefined;\n    readonly resolution: \'failed\' | \'unresolved\' | \'skipped\';\n    readonly intent: ActionIntent;\n}',
   },
   {
     name: 'RecurringScheduleRecord',
@@ -13115,11 +13333,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Transcript',
-    declaration: 'export interface Transcript {\n    readonly text: string;\n    readonly audioSeconds: number;\n    readonly inferenceSeconds: number;\n}',
+    declaration: 'export interface Transcript {\n    readonly text: string;\n    readonly audioSeconds: number;\n    readonly inferenceSeconds: number;\n    readonly segments?: readonly TranscriptSegment[];\n}',
   },
   {
     name: 'TranscriptionRequest',
     declaration: 'export interface TranscriptionRequest {\n    readonly audioBase64: string;\n    readonly providerId?: SpeechProviderId;\n    readonly language?: string;\n}',
+  },
+  {
+    name: 'TranscriptSegment',
+    declaration: 'export interface TranscriptSegment {\n    readonly text: string;\n    readonly startSeconds: number;\n    readonly endSeconds: number;\n}',
   },
   {
     name: 'TranslationProvider',

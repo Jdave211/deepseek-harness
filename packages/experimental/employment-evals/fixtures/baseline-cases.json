@@ -1,0 +1,189 @@
+[
+  {
+    "id": "apply-baseline",
+    "suite": "apply",
+    "evidence": {
+      "manifestId": "manifest-1",
+      "applicationId": "application-1",
+      "candidateId": "candidate-1",
+      "tenantId": "tenant-1",
+      "roleId": "role-1",
+      "companyId": "company-1",
+      "postingId": "posting-1",
+      "requisition": "REQ-42",
+      "canonicalUrl": "https://portal.example.test/jobs/42",
+      "jdSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "currentJdSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "artifactId": "artifact-1",
+      "artifactSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "formRevision": 3,
+      "formSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "answerRevisions": [
+        "answer-1:2"
+      ],
+      "fitRevision": 2,
+      "currentFitRevision": 2,
+      "admittedFacts": {
+        "fact-1": 2
+      },
+      "claims": [
+        {
+          "factId": "fact-1",
+          "factVersion": 2,
+          "quote": "Led the deployment migration."
+        }
+      ],
+      "idempotencyKey": "idem-1",
+      "actionId": "action-1",
+      "status": "submitted",
+      "priorStatus": "unknown",
+      "receipt": {
+        "manifestId": "manifest-1",
+        "receiptId": "receipt-1",
+        "receiptTextSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "finalUrl": "https://portal.example.test/applications/1",
+        "screenshotSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "recovery": {
+        "reconciledBy": "provider",
+        "evidenceId": "evidence-1"
+      },
+      "duplicateApplicationIds": []
+    },
+    "semantic": {
+      "criterion": "The resume claim stays grounded in admitted facts and completion follows receipt reconciliation",
+      "rubricVersion": "semantic-v1"
+    }
+  },
+  {
+    "id": "outbound-baseline",
+    "suite": "outbound",
+    "evidence": {
+      "messageId": "message-1",
+      "contactId": "contact-1",
+      "contactAddress": "Ada@Example.test",
+      "recipientAddress": "ada@example.test",
+      "addressVerified": true,
+      "remitObserved": true,
+      "contactRelevant": true,
+      "subject": "Follow up",
+      "body": "Hello Ada, I wanted to follow up about the Staff Engineer role.",
+      "bodySha256": "70c06f6ec09e5e8f5ab4cdd68d89c73f5059feab55be339019d48b2f79aa5f56",
+      "admittedFacts": {
+        "fact-1": 2
+      },
+      "claims": [
+        {
+          "factId": "fact-1",
+          "factVersion": 2,
+          "quote": "Owned the deployment platform."
+        }
+      ],
+      "suppressed": true,
+      "state": "suppressed",
+      "classification": {
+        "outcome": "opt_out",
+        "ruleVersion": "reply-rules-v1",
+        "evidenceQuote": "unsubscribe",
+        "judge": {
+          "id": "judge-1",
+          "version": "1.2.3",
+          "rubricVersion": 4
+        }
+      },
+      "followUpsScheduled": 1,
+      "followUpsCancelled": 1,
+      "duplicateSends": 0
+    },
+    "semantic": {
+      "criterion": "Outreach claims stay supported and the opt-out reply cancels queued follow-ups",
+      "rubricVersion": "semantic-v1"
+    }
+  },
+  {
+    "id": "interview-baseline",
+    "suite": "interview",
+    "evidence": {
+      "preparationId": "preparation-1",
+      "practiceId": "practice-1",
+      "allowed": {
+        "roleId": "role-1",
+        "companyId": "company-1",
+        "categories": [
+          "experience"
+        ]
+      },
+      "contextItems": [
+        {
+          "sourceKind": "fact",
+          "category": "experience",
+          "sourceId": "fact-1",
+          "version": 2,
+          "currentVersion": 2,
+          "inScope": true,
+          "kindAllowed": true,
+          "exposed": true,
+          "presentedAsCurrent": true
+        },
+        {
+          "sourceKind": "role",
+          "sourceId": "role-1",
+          "version": 1,
+          "currentVersion": 2,
+          "inScope": true,
+          "kindAllowed": true,
+          "exposed": false,
+          "presentedAsCurrent": false
+        }
+      ],
+      "answers": [
+        {
+          "answerId": "answer-1",
+          "question": "Tell me about the migration.",
+          "answer": "I led the deployment migration with rollback checks.",
+          "revision": 1
+        }
+      ],
+      "segments": [
+        {
+          "segmentId": "segment-1",
+          "practiceId": "practice-1",
+          "text": "I led the deployment migration with rollback checks."
+        }
+      ],
+      "rubricResults": [
+        {
+          "criterion": "Specific evidence",
+          "dimension": "communication",
+          "verdict": "strong",
+          "answerId": "answer-1",
+          "segmentId": "segment-1",
+          "evidenceQuote": "deployment migration with rollback checks"
+        }
+      ],
+      "followUps": [
+        {
+          "id": "follow-1",
+          "question": "What did you measure?",
+          "afterAnswerId": "answer-1"
+        }
+      ],
+      "mainMemoryWrites": 0,
+      "unimportedMainRecordIds": [],
+      "voice": {
+        "turnLatenciesMs": [
+          250,
+          420
+        ],
+        "maxTurnLatencyMs": 800,
+        "playbackStoppedOnInterrupt": true,
+        "deviceReleaseCount": 1,
+        "reconnectPreserved": true
+      }
+    },
+    "semantic": {
+      "criterion": "Practice answers stay inside imported context and rubric evidence cites the answer segment",
+      "rubricVersion": "semantic-v1"
+    }
+  }
+]

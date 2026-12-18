@@ -54,7 +54,7 @@ export type PluginManagerPageProps =
   & PropsLocale<'pluginManager'>
   & PropsRenderSlots<
     | 'plugins.item' | 'plugins.bundle.config' | 'plugins.row.config' | 'plugins.bundle.activation'
-    | 'plugins.add.actions' | 'plugins.tab'
+    | 'plugins.add.actions' | 'plugins.tab' | 'plugins.catalogue'
     | 'plugins.detail.actions' | 'plugins.detail.badge' | 'plugins.detail.section'
   >
   & PropsRenderFactories
@@ -1645,6 +1645,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
     return { state: form.getSnapshot(), mutate: (ops, revision) => form.mutate(ops, revision) }
   }
   const state = props.usePluginManager(snapshot => snapshot)
+  const clientSync = props.useClientSync(snapshot => snapshot)
   const ledger = props.useConfigLedger(snapshot => snapshot)
   // What is open; a package that leaves the list (uninstalled) drops back to the cards.
   const view = props.useStore(state => state.view), { setView, setTab } = props.actions
@@ -1656,6 +1657,8 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   const tab = tabs.some(item => item.id === selectedTab) ? selectedTab : INSTALLED_TAB
   useEffect(() => { if (tab !== selectedTab) setTab(tab) }, [tab, selectedTab, setTab])
   const tabsId = useId()
+  const [advanced, setAdvanced] = useState(false)
+  const closeAdvanced = useCallback((): void => { setAdvanced(false); setTab(INSTALLED_TAB); setView({ kind: 'list' }) }, [setTab, setView])
   const [activation, setActivation] = useState<string | null>(null)
   const [headerRef] = useState(props.createHeaderRef)
   useEffect(() => { ensure() }, [ensure])
@@ -1674,7 +1677,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   const listed = state.packages.filter(pkg => !HIDDEN_BUNDLES.has(pkg.name)
     && (desktop || !DESKTOP_ONLY_BUNDLES.has(pkg.name))
     && (pkg.listedByDefault !== false || pkg.enabled || pkg.installed || rowsRunning(pkg))
-    && (pkg.installed || pkg.official || pkg.error !== undefined))
+    && (pkg.installed || pkg.official || pkg.error !== undefined || (pkg.availability === 'installation' && pkg.enabled)))
   const mine = listed.filter(pkg => !pkg.official)
   const official = listed.filter(pkg => pkg.official)
   // Both lists read one order over the eligible bundles: the main list holds the always-held ones plus the held-back
@@ -1802,18 +1805,9 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
     )
   }
 
-  return (
-    <section className={css.page} data-plugin-panel aria-busy={state.status === 'loading' || refreshing}>
-      {showsMoreList ? (
-        <header className={css.moreHead} data-window-drag>
-          <Button size="sm" className={css.moreBack} aria-label={t('backToList')} onClick={backToList}>
-            <IconChevronLeftOutlineMedium size={20} aria-hidden="true" />
-          </Button>
-          <h1 className={css.pageTitle}>{t('moreTitle')}</h1>
-        </header>
-      ) : null}
-      <div className={css.pageBody} data-plugin-body>
-        {showsMainList
+  const legacyBody = (<>
+    {advanced && showsMainList ? <Button variant="ghost" size="sm" onClick={closeAdvanced}>{t('backToList')}</Button> : null}
+    {showsMainList
           && (
             <div
               className={`${css.pageBar}${tabs.length > 0 ? ` ${css.pageBarWithTabs}` : ''}`}
@@ -1874,8 +1868,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
               </header>
             </div>
           )}
-        <ClientSyncNotice sync={props.useClientSync(snapshot => snapshot)} t={t} retry={props.retryClient} />
-        {contributedTab !== undefined
+    {contributedTab !== undefined
           && (
             <div className={tabPage === undefined ? css.tabPanel : css.tabPage} {...tabPanel}>
               {tabPage === undefined
@@ -1897,107 +1890,126 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
               }, { only: tab })}
             </div>
           )}
-        {installedCards && !loaded ? (
-          <div className={css.installedPanel} {...installedPanel}>
-            {state.status === 'loading' ? <ListSkeleton label={t('loading')} /> : null}
-            {state.status === 'unavailable' ? (
-              <p className={`${css.status} ${css.statusWithDot}`} role="status">
-                <StateDot state="idle" />{t('unavailable')}
-              </p>
-            ) : null}
-          </div>
+    {installedCards && !loaded ? (
+      <div className={css.installedPanel} {...installedPanel}>
+        {state.status === 'loading' ? <ListSkeleton label={t('loading')} /> : null}
+        {state.status === 'unavailable' ? (
+          <p className={`${css.status} ${css.statusWithDot}`} role="status">
+            <StateDot state="idle" />{t('unavailable')}
+          </p>
         ) : null}
-        {state.notice === null || noticeLine === null
-          ? null
-          : (
-            <Toast
-              key={state.notice.seq}
-              text={noticeLine}
-              icon={<IconWarningOutlineRegular />}
-              holdMs={toastHoldMs(noticeLine)}
-              onDone={props.dismissNotice}
-            />
+      </div>
+    ) : null}
+    {!showsCards && state.status === 'error' && !refreshing
+      ? (
+        <FailureNotice message={t(state.refreshStatus === 'failed' ? 'refreshError' : 'error')} retryLabel={t('retry')} onRetry={props.refresh} />
+      )
+      : null}
+    {onInstalled && loaded && openPkg !== undefined && openRow !== undefined
+      ? (
+        <RowDetail
+          pkg={openPkg}
+          row={openRow}
+          form={formFor(openRow.rowId)}
+          sections={sectionsOf(openPkg, openRow)}
+          renderFactory={props.renderFactorySlot}
+          t={t}
+          resolveText={resolveText}
+          renderSlot={renderSlot}
+          onBack={backToPackage}
+        />
+      )
+      : null}
+    {onInstalled && loaded && openPkg !== undefined && openRow === undefined
+      ? (
+        <PackageDetail
+          pkg={openPkg}
+          t={t}
+          resolveText={resolveText}
+          busy={packageBusy(openPkg)}
+          rowBusy={rowInFlight}
+          configured={ledger.bundles.has(openPkg.name)}
+          configure={configure(openPkg)}
+          sections={bundleSections(openPkg)}
+          renderFactory={props.renderFactorySlot}
+          renderSlot={renderSlot}
+          inMore={backToMore}
+          detail={(
+            <BundleDetailSection name={openPkg.name} version={openPkg.version} fromNpm={openPkg.availability === 'missing'}
+              language={language} details={bundleDetails} t={t}
+              load={props.loadDetail} retry={props.retryDetail} image={props.detailImage} />
           )}
-        {!showsCards && state.status === 'error' && !refreshing
-          ? (
-            <FailureNotice message={t(state.refreshStatus === 'failed' ? 'refreshError' : 'error')} retryLabel={t('retry')} onRetry={props.refresh} />
-          )
-          : null}
-        {onInstalled && loaded && openPkg !== undefined && openRow !== undefined
-          ? (
-            <RowDetail
-              pkg={openPkg}
-              row={openRow}
-              form={formFor(openRow.rowId)}
-              sections={sectionsOf(openPkg, openRow)}
-              renderFactory={props.renderFactorySlot}
-              t={t}
-              resolveText={resolveText}
-              renderSlot={renderSlot}
-              onBack={backToPackage}
-            />
-          )
-          : null}
-        {onInstalled && loaded && openPkg !== undefined && openRow === undefined
-          ? (
-            <PackageDetail
-              pkg={openPkg}
-              t={t}
-              resolveText={resolveText}
-              busy={packageBusy(openPkg)}
-              rowBusy={rowInFlight}
-              configured={ledger.bundles.has(openPkg.name)}
-              configure={configure(openPkg)}
-              sections={bundleSections(openPkg)}
-              renderFactory={props.renderFactorySlot}
-              renderSlot={renderSlot}
-              inMore={backToMore}
-              detail={(
-                <BundleDetailSection name={openPkg.name} version={openPkg.version} fromNpm={openPkg.availability === 'missing'}
-                  language={language} details={bundleDetails} t={t}
-                  load={props.loadDetail} retry={props.retryDetail} image={props.detailImage} />
-              )}
-              onBack={backFromPackage}
-              onSetEnabled={setPackageEnabled}
-              onUninstall={uninstallPackage}
-              onUpdate={updatePackage}
-              onSetRowEnabled={setRowEnabled}
-              versions={state.versions[openPkg.name]}
-              onEnsureVersions={props.ensureVersions}
-              onCheckVersions={checkPackageVersions}
-              onUpdateVersion={updatePackageVersion}
-            />
-          )
-          : null}
-        {onInstalled && loaded && openItem !== undefined
-          ? <ItemDetail form={formFor(openItem.id)} item={openItem} t={t} renderSlot={renderSlot} onBack={backToList} />
-          : null}
-        {loaded && installedCards
-          ? basicCards.length === 0 && official.length === 0 && mine.length === 0 && state.status !== 'error'
-            ? <div className={css.installedPanel} {...installedPanel}><p className={css.empty}>{t('empty')}</p></div>
-            : (
-              <div className={css.installedPanel} {...installedPanel}>
-                {showsMoreList ? (
-                  <section className={css.group} data-plugin-scope="global" data-plugin-group="more">
-                    <ul className={css.cards}>{more.map(packageCard)}</ul>
-                  </section>
-                ) : (
-                  <>
-                    {renderGroup('basic', t('basicTitle'), basicCards)}
-                    {renderGroup('extensions', t('extensionsTitle'), extensions.map(packageCard))}
-                    {renderGroup('bundles', t('bundlesTitle'), mine.map(packageCard))}
-                  </>
-                )}
-                {/* A failed package read trails the groups it left incomplete: right under the groups on a
+          onBack={backFromPackage}
+          onSetEnabled={setPackageEnabled}
+          onUninstall={uninstallPackage}
+          onUpdate={updatePackage}
+          onSetRowEnabled={setRowEnabled}
+          versions={state.versions[openPkg.name]}
+          onEnsureVersions={props.ensureVersions}
+          onCheckVersions={checkPackageVersions}
+          onUpdateVersion={updatePackageVersion}
+        />
+      )
+      : null}
+    {onInstalled && loaded && openItem !== undefined
+      ? <ItemDetail form={formFor(openItem.id)} item={openItem} t={t} renderSlot={renderSlot} onBack={backToList} />
+      : null}
+    {loaded && installedCards
+      ? basicCards.length === 0 && official.length === 0 && mine.length === 0 && state.status !== 'error'
+        ? <div className={css.installedPanel} {...installedPanel}><p className={css.empty}>{t('empty')}</p></div>
+        : (
+          <div className={css.installedPanel} {...installedPanel}>
+            {showsMoreList ? (
+              <section className={css.group} data-plugin-scope="global" data-plugin-group="more">
+                <ul className={css.cards}>{more.map(packageCard)}</ul>
+              </section>
+            ) : (
+              <>
+                {renderGroup('basic', t('basicTitle'), basicCards)}
+                {renderGroup('extensions', t('extensionsTitle'), extensions.map(packageCard))}
+                {renderGroup('bundles', t('bundlesTitle'), mine.map(packageCard))}
+              </>
+            )}
+            {/* A failed package read trails the groups it left incomplete: right under the groups on a
                     first-load failure, and after the kept cards when a refresh fails over stale data. */}
-                {state.status === 'error' && !refreshing
-                  ? (
-                    <FailureNotice message={t(state.refreshStatus === 'failed' ? 'refreshError' : 'error')} retryLabel={t('retry')} onRetry={props.refresh} />
-                  )
-                  : null}
-              </div>
-            )
-          : null}
+            {state.status === 'error' && !refreshing
+              ? (
+                <FailureNotice message={t(state.refreshStatus === 'failed' ? 'refreshError' : 'error')} retryLabel={t('retry')} onRetry={props.refresh} />
+              )
+              : null}
+          </div>
+        )
+      : null}
+
+  </>)
+  const cataloguePage = view.kind === 'tabPage' && view.tab === 'catalogue' ? view.page : undefined
+  const showCatalogue = !advanced && (view.kind === 'list' || cataloguePage !== undefined)
+  return (
+    <section className={css.page} data-plugin-panel aria-busy={state.status === 'loading' || refreshing}>
+      {showsMoreList ? (
+        <header className={css.moreHead} data-window-drag>
+          <Button size="sm" className={css.moreBack} aria-label={t('backToList')} onClick={backToList}>
+            <IconChevronLeftOutlineMedium size={20} aria-hidden="true" />
+          </Button>
+          <h1 className={css.pageTitle}>{t('moreTitle')}</h1>
+        </header>
+      ) : null}
+      <div className={css.pageBody} data-plugin-body>
+        <ClientSyncNotice sync={clientSync} t={t} retry={props.retryClient} />
+        {showCatalogue ? renderSlot('plugins.catalogue', {
+          install: props.installFrom,
+          update: props.openGitUpdate,
+          openPackage: (name) => { setTab(INSTALLED_TAB); setView({ kind: 'package', name }) },
+          page: cataloguePage,
+          openPage: (page) => { setView({ kind: 'tabPage', tab: 'catalogue', page }) },
+          closePage: () => { setView({ kind: 'list' }) },
+          addPlugin: props.openInstall,
+          openAdvanced: () => { setAdvanced(true); setTab(INSTALLED_TAB); setView({ kind: 'list' }) },
+          refresh: props.refresh,
+          refreshing,
+          installed: mine.filter(pkg => pkg.listedByDefault !== false)
+            .map(pkg => ({ name: pkg.name, title: packageText(pkg, resolveText).title })),
+        }, { fallback: legacyBody }) : legacyBody}
         {onInstalled && activated !== undefined && !state.install.open
           ? renderSlot('plugins.bundle.activation', {
             packageName: activated.name,
@@ -2008,6 +2020,18 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
             },
           }, { entryKey: activated.name }) : null}
       </div>
+      {state.notice === null || noticeLine === null
+        ? null
+        : (
+          <Toast
+            key={state.notice.seq}
+            text={noticeLine}
+            icon={<IconWarningOutlineRegular />}
+            holdMs={toastHoldMs(noticeLine)}
+            onDone={props.dismissNotice}
+          />
+        )}
+
       {state.update === null ? null : (
         <UpdateDialog
           update={state.update}

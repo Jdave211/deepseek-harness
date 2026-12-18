@@ -468,6 +468,10 @@ interface ToolOutputMap {
       publishedAt?: string;
     }[];
     truncated: boolean;
+    incomplete?: {
+      query: string;
+      reason: string;
+    }[];
   };
   workflow: {
     kind: "background";
@@ -1019,6 +1023,10 @@ interface ToolOutputMap {
       publishedAt?: string;
     }[];
     truncated: boolean;
+    incomplete?: {
+      query: string;
+      reason: string;
+    }[];
   };
   workflow: {
     kind: "background";

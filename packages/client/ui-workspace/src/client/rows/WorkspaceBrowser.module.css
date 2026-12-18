@@ -90,6 +90,10 @@
   padding-right: 1px;
 }
 
+.sectionHeaderPortaled {
+  justify-content: flex-start;
+}
+
 .sectionLabel {
   position: relative;
   left: -1px;
@@ -646,4 +650,28 @@
   .headerActions {
     transition: none;
   }
+}
+
+.pipelineSeat { padding: 0 8px 8px; }
+
+.sessionPartitions {
+  flex: none;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0 0 8px;
+}
+
+.sessionPartitions [role='tab'] {
+  min-width: 0;
+  padding-inline: 4px;
+  overflow: hidden;
+}
+
+/* The active label is the only text in the group; in a narrow sidebar it
+   ellipsizes instead of running under the pill's rounded edge. */
+.sessionPartitions [role='tab'] > span:last-child {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

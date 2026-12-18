@@ -238,12 +238,14 @@ ${HTTP_HOST}`)
     `)
     const received: unknown[] = []
     const stopping: boolean[] = []
+    const cancelled: boolean[] = []
     const channel: DesktopHostChannel = {
       attach(child, link) {
         return (message) => {
           if ((message as { type?: unknown }).type !== 'echo') return false
           received.push(message)
           stopping.push(link.stopping())
+          cancelled.push(link.signal.aborted)
           if (child.connected) child.send({ type: 'echo', value: 2 })
           return true
         }
@@ -255,6 +257,7 @@ ${HTTP_HOST}`)
     await host.stop(true)
     expect(received).toEqual([{ type: 'echo', value: 1 }, { type: 'echo', value: 'late' }])
     expect(stopping).toEqual([false, true])
+    expect(cancelled).toEqual([false, true])
 
     const failing: DesktopHostChannel = { attach: (_child, link) => () => { link.fail(new Error('channel refused the Host')); return true } }
     const refused = new DesktopHostProcess(process.execPath, projectWithHost("process.send({ type: 'ready', url: 'http://127.0.0.1:3080/' })"),

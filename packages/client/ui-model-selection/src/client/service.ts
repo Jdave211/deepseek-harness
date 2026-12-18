@@ -18,6 +18,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
+import { createModelVisibilitySource } from '@deepseek-ai/dsh-util-model-visibility'
 import { ModelCatalogDirectory } from './catalog.ts'
 import { ModelDirectory } from './directory.ts'
 
@@ -39,6 +40,7 @@ export class ModelDirectoryResolver extends Service {
 
   private readonly live: LiveState = { directories: new WeakMapWithValues() }
   private readonly catalog: ModelCatalogDirectory
+  private readonly visibility = createModelVisibilitySource()
 
   /**
    * @param ctx - owning root context (the service registers itself as `models`).
@@ -46,6 +48,7 @@ export class ModelDirectoryResolver extends Service {
   constructor(ctx: Context) {
     super(ctx, 'modelDirectories')
     this.catalog = new ModelCatalogDirectory(ctx)
+    ctx.effect(() => () => { this.visibility.dispose() }, 'ui-model-selection: model visibility')
     void this.catalog.load().catch(() => { /* selectors expose the shared error */ })
     ctx.on('connection/reset', () => {
       this.catalog.resetGeneration()
@@ -85,6 +88,7 @@ export class ModelDirectoryResolver extends Service {
       sessionId,
       () => sessions.subagentAddress(sessionId),
       this.catalog,
+      this.visibility,
       binding.session.projections.faceOf('modelSelection'),
       () => binding.session.getSnapshot().blank,
       (name, attributes) => this.ctx.get('productAnalytics')?.track(name, attributes),

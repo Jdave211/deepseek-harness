@@ -16,7 +16,8 @@
  */
 
 import { StorageError } from '@deepseek-ai/dsh-storage'
-import type { KvFacet, KvUnit, KvUnitDescriptor, StorageBackend } from '@deepseek-ai/dsh-storage'
+import type { KvFacet, KvMutation, KvUnit, KvUnitDescriptor, StorageBackend } from '@deepseek-ai/dsh-storage'
+import { isDeepStrictEqual } from 'node:util'
 
 /** One unit's medium: tables of records plus the global slot (`null` = never written). */
 export interface MemoryMedium {
@@ -111,6 +112,34 @@ class MemoryKvUnit implements KvUnit {
     this.pool.consumeInjectedFailure()
     this.medium.global = value
     this.pool.versions.set(this.descriptor.name, this.descriptor.version)
+  }
+
+  async applyMutation(mutation: KvMutation): Promise<boolean> {
+    this.assertOpen()
+    for (const condition of mutation.conditions) {
+      const records = this.medium.tables.get(condition.table)
+      const present = records?.has(condition.key) ?? false
+      if (condition.value === null) {
+        if (present) return false
+      } else if (!present || !isDeepStrictEqual(records?.get(condition.key), condition.value)) {
+        return false
+      }
+    }
+    if (mutation.writes.length === 0) return true
+    // One injected failure rejects before any write, matching a backend whose
+    // atomic step failed and left the readable state untouched.
+    this.pool.consumeInjectedFailure()
+    for (const write of mutation.writes) {
+      let records = this.medium.tables.get(write.table)
+      if (records === undefined) {
+        records = new Map()
+        this.medium.tables.set(write.table, records)
+      }
+      if (write.value === null) records.delete(write.key)
+      else records.set(write.key, write.value)
+    }
+    this.pool.versions.set(this.descriptor.name, this.descriptor.version)
+    return true
   }
 
   async close(): Promise<void> {

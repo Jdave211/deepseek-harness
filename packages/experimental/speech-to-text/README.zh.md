@@ -31,6 +31,8 @@ kind: "package-reference"
 
 Provider 通过 `SpeechPreparationState` 发布就绪状态；带 `sign-in-required` 的 `unavailable` 表示在用户登录 DeepSeek 或配置 DeepSeek API Key 之前拒绝录音。可预期的识别失败抛出 `SpeechTranscriptionError`，消费者按其中的 `SpeechFailureCode` 本地化提示；错误消息只作为 Host 诊断信息。
 
+`Transcript` 携带识别文本；当 Provider 对语音分段时，还会携带 `segments`，其中记录每个片段的起止秒数。只返回文本的 Provider 会省略 `segments`；需要偏移量时，消费者必须处理该缺失，而不能自行编造边界。
+
 -----
 
 <a id="understand-the-implementation"></a>

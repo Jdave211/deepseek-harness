@@ -28,6 +28,8 @@ Desktop product events use the optional [product analytics service](../product-a
 <a id="conversation-assembly"></a>
 ## Conversation assembly
 
+Before a Session is bound, the optional `useHomePreset` root hook supplies the selected preset to `conversation.hero.home`. A bound Session keeps its recorded preset; changing a sidebar partition does not relabel it. Compositions without the hook retain the ordinary home fallback.
+
 `UiConversation.events` is the single registry for event Definitions, and `UiConversation.views` is the single registry for target snapshot builders. Both registries reject duplicate keys, preserve registration order, return idempotent disposers, and rebuild existing bindings when their contribution roster changes. `UiConversation.binding(bindingOrSessionId)` returns one identity-stable Conversation binding for the current Session Controller binding. It does not open another event source. A View Definition may list the focus kinds it `accepts`; a focus is a `ConversationFocus` value tagged by `kind`, such as `{ kind: 'tool-call', callId }` or `{ kind: 'request', turn, step }`. Conversation supplies each Inspect callback only while a target accepting that kind has a visible View entry; Chat consumes these callbacks without selecting a target.
 
 `ConversationBinding.openTurn` is an identity-stable, read-only source of the latest turn number when its start is loaded and it remains open, or `undefined` otherwise. While the `conversation` retain facet is held, observed turn changes publish synchronously even when no View is active. Fixed stop input reads this source alongside Session running and pending-interaction state. Unloading the Session binding detaches its event-source subscription.
@@ -73,6 +75,8 @@ The existing semantic `DraftSnapshot` retains quote text and clipboard-coordinat
 
 <a id="shell-and-standard-props"></a>
 ## Shell and standard props
+
+The session-maybe `conversation.hero.home` chain Slot supplies the blank home's complete hero content: the headline and the Workspace/preset controls. Its owner props carry the blank Session's recorded `agentPreset` (or undefined before one arrives), so a deployment can elect one partition-specific surface without branching inside the shared hero. The resident composer stays outside the Slot. With no match, the shipped headline and controls render unchanged.
 
 The root-scoped `conversation.hero.frame` hoc Slot wraps the scroll body in every phase, so its layers never remount the composer when the home ends. Its owner props carry `hero`, true only for the blank home of a standalone Conversation. Layers keep the scroll body a direct flex item of the body, for example with `display: contents`. On the home, the Conversation root, which paints the background, isolates stacking: a layer decoration at negative `z-index` paints above that background and below all Conversation content, including composer takeovers. Other phases leave the root out of the stacking order, so unportaled Conversation popovers can still rise above AppFrame chrome that floats over the column. Layers own their own input handling. With no occupant, the body is unchanged.
 

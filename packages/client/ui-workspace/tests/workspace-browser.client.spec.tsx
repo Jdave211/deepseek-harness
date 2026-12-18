@@ -124,6 +124,8 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     settleWorkspaceAction: () => { request.set(null) },
     useContextMenuOpener: selector => selector(null),
     useShortcuts: select => select([]),
+    useSessionPartitions: select => select([]),
+    useShowBlankSession: select => select(undefined),
     useWorkspaceShortcuts: bindSnapshotSelector(controls.state),
     requestSearch: controls.search,
     requestAddWorkspace: controls.add,
@@ -287,6 +289,22 @@ describe('WorkspaceBrowser', () => {
     expect(names()).toEqual(['b', 'a', 'c'])
     pick('手动排序')
     expect(names()).toEqual(['b', 'a', 'c'])
+  })
+
+  it('drops the blank Session row when the deployment hides it', () => {
+    localStorage.clear()
+    const preferences = createWorkspaceViewStore().create()
+    preferences.actions.setGroupBy('workspace')
+    preferences.actions.setGroupExpanded('alpha', true)
+    mount({
+      useSessions: hook(sessionState([
+        summary('blank', 1, { blank: true }), summary('existing', 2),
+      ], { main: sid('blank') })),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['blank', 'existing'])])),
+      useShowBlankSession: select => select(false),
+    })
+    const rows = () => screen.getAllByRole('treeitem').filter(row => row.getAttribute('aria-expanded') === null)
+    expect(rows().map(row => row.textContent)).toEqual([expect.stringContaining('existing')])
   })
 
   it.each(['workspace', 'flat'] as const)('keeps the provisional blank first and time ties stable in %s recency', (groupBy) => {
@@ -2881,5 +2899,66 @@ describe('Workspace tree grouping', () => {
     dragEnd(alpha)
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledOnce()
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledWith(wid('alpha'), wid('gamma'))
+  })
+})
+
+
+describe('preset partitions', () => {
+  const partitions = [
+    { preset: 'apply', label: 'Apply' },
+    { preset: 'outbound', label: 'Outbound' },
+    { preset: 'interviewing', label: 'Interviewing' },
+  ]
+  it('filters real Session rows by their persisted preset and keeps selection after remount', () => {
+    const sessions = sessionState([
+      summary('Application session', 3, { projectionValues: { agentPreset: 'apply' } }),
+      summary('Outreach session', 2, { projectionValues: { agentPreset: 'outbound' } }),
+      summary('Interview session', 1, { projectionValues: { agentPreset: 'interviewing' } }),
+    ])
+    const props = { useSessionPartitions: hook(partitions), useSessions: hook(sessions) }
+    const browser = mount(props)
+    expect(screen.getByText('Application session')).toBeTruthy()
+    expect(screen.queryByText('Outreach session')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Outbound' }))
+    // Switching the partition opens that partition's Session instead of
+    // leaving the previous partition's conversation on screen.
+    expect(vi.mocked(browser.props.startSession)).toHaveBeenCalled()
+    expect(screen.getByText('Outreach session')).toBeTruthy()
+    expect(screen.queryByText('Application session')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Outbound' }), { key: 'ArrowRight' })
+    expect(screen.getByRole('tab', { name: 'Interviewing' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('Interview session')).toBeTruthy()
+    browser.view.unmount()
+    mount(props)
+    expect(screen.getByRole('tab', { name: 'Interviewing' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('Interview session')).toBeTruthy()
+  })
+
+  it('seats the pipeline contribution above the Sessions header', () => {
+    mount({ useSessionPartitions: hook([]), useSessions: hook(sessionState([])) })
+    const seat = document.querySelector('[data-sidebar-pipeline-seat]')
+    const header = document.querySelector('[data-sidebar-workspace-header]')
+    expect(seat).not.toBeNull()
+    expect(header).not.toBeNull()
+    expect(seat!.compareDocumentPosition(header!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('draws unselected partitions as icons and keeps the selected partition named', () => {
+    const iconPartitions = [
+      { preset: 'apply', label: 'Apply', icon: 'document' as const },
+      { preset: 'outbound', label: 'Outbound', icon: 'paper-plane' as const },
+      { preset: 'interviewing', label: 'Interviewing', icon: 'microphone' as const },
+    ]
+    mount({ useSessionPartitions: hook(iconPartitions), useSessions: hook(sessionState([])) })
+    const apply = screen.getByRole('tab', { name: 'Apply' })
+    const outbound = screen.getByRole('tab', { name: 'Outbound' })
+    expect(apply.textContent).toBe('Apply')
+    expect(apply.querySelector('svg')).toBeNull()
+    expect(outbound.textContent).toBe('')
+    expect(outbound.querySelector('svg')).not.toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Interviewing' }))
+    expect(screen.getByRole('tab', { name: 'Interviewing' }).textContent).toBe('Interviewing')
+    expect(screen.getByRole('tab', { name: 'Apply' }).textContent).toBe('')
+    expect(screen.getByRole('tab', { name: 'Apply' }).querySelector('svg')).not.toBeNull()
   })
 })

@@ -63,7 +63,7 @@ kind: "package-reference"
 web_search({ queries: ['deepseek harness documentation'] })
 ```
 
-多查询调用中的任何查询失败时，`web_search` 会中止其余搜索，等待所有已启动搜索结算，丢弃成功结果，并针对首次失败返回 `Error: <message>`。
+多查询调用中的某个查询失败时，`web_search` 会保留成功的兄弟查询结果，并在 `incomplete` 列表中给出每个失败查询及受限的原因；渲染文本会追加 `Coverage is incomplete for: <查询> (<原因>).`，使缺失来源不会被呈现为完整覆盖。调用中的所有查询都失败或单查询调用失败时，`web_search` 针对首次失败返回 `Error: <message>`。
 
 ### 使用 web_fetch
 
@@ -114,7 +114,7 @@ schema 校验会在执行前拒绝缺失或非数组的 `queries` 字段、非�
 
 ### 搜索流程
 
-`web_search` 校验参数（非空数组、数量上限、非空白字符串），把完全相同的重复查询折叠为首现位置，然后通过 `ctx.web` 并发执行 1 至 `searchMaxQueries` 个不同搜索。每个搜索请求都在 `llmProvider` 中携带发起调用的 Session 最近一次模型请求（即调用该工具的请求）的提供方路由，因此 `ctx.web` 选中的就是该 Agent 针对该路由的就绪检查所询问的提供方。失败通过融合信号中止批次；调用会等待每个已启动搜索结算后才返回首次失败。成功结果按排名轮询合并、按 URL 去重、在 `searchMaxResults` 处截断，并格式化为面向模型的文本。
+`web_search` 校验参数（非空数组、数量上限、非空白字符串），把完全相同的重复查询折叠为首现位置，然后通过 `ctx.web` 并发执行 1 至 `searchMaxQueries` 个不同搜索。每个搜索请求都在 `llmProvider` 中携带发起调用的 Session 最近一次模型请求（即调用该工具的请求）的提供方路由，因此 `ctx.web` 选中的就是该 Agent 针对该路由的就绪检查所询问的提供方。单个查询失败不会中止其兄弟查询：所有查询都会结算，成功结果按排名轮询合并、按 URL 去重、在 `searchMaxResults` 处截断，并把失败查询写入 `incomplete`；全部查询失败时才抛出首次失败。合并后的正文与来源随后格式化为面向模型的文本。
 
 ### 就绪流程
 

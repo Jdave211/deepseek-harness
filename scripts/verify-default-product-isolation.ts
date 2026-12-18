@@ -27,6 +27,23 @@ const PROFILE_SOURCE = 'packages/util/official-bundles/src/bundles.ts'
 const PRESET_PATTERN = 'packages/bundle/web-app/presets/*.patch.yml'
 const RUNTIME_SECTIONS = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const
 
+/**
+ * Private Employment deployment edges installed by the source desktop profile.
+ * These are built from this checkout only and never shipped in the default product closure.
+ */
+const PRIVATE_DEPLOYMENT_DEPENDENCIES: Readonly<Record<string, ReadonlySet<string>>> = {
+  '@deepseek-ai/dsh': new Set([
+    '@deepseek-ai/dsh-employment',
+    '@deepseek-ai/dsh-employment-apply',
+    '@deepseek-ai/dsh-employment-apply-protected',
+    '@deepseek-ai/dsh-employment-resume',
+  ]),
+  '@deepseek-ai/dsh-desktop': new Set([
+    '@deepseek-ai/dsh-employment-apply',
+    '@deepseek-ai/dsh-employment-interview',
+  ]),
+}
+
 interface Manifest {
   name: string
   icon?: unknown
@@ -146,6 +163,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     else if (packageName.startsWith('@deepseek-ai/')) failures.push(`${origin}: unknown workspace package ${name}`)
   }
   const dependency = (name: string, range: string, owner: Package, origin: string): void => {
+    if (PRIVATE_DEPLOYMENT_DEPENDENCIES[owner.manifest.name]?.has(name) === true) return
     reference(name, origin, owner)
     if (/^(?:file:|link:|workspace:\.)/.test(range)) {
       reference(range.replace(/^workspace:/, ''), origin, owner)

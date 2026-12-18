@@ -69,6 +69,18 @@ export function apply(ctx: ClientContext): void {
   }
   ctx.effect(() => ctx.slots.subscribe('sidebar.panellist', syncPanels), 'ui-sidebar: panel entries')
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
+  // Deployments opt into the persistent icon rail by marking the document;
+  // the shell publishes that fact to its components through the hooks seat.
+  const persistentRail = createSnapshotStore(false)
+  ctx.effect(() => {
+    const sync = (): void => {
+      persistentRail.set(document.documentElement.hasAttribute('data-persistent-rail'))
+    }
+    const observer = new MutationObserver(sync)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-persistent-rail'] })
+    sync()
+    return () => { observer.disconnect() }
+  }, 'ui-sidebar: persistent rail')
   const panelPins = createPanelPins()
   const entryActions = {
     getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions').length > 0,
@@ -83,7 +95,7 @@ export function apply(ctx: ClientContext): void {
     selectPanel: (id) => { ctx.layout.selectPanel(id) },
     setPinned: panelPins.setPinned,
     trackEntryClick: (attributes) => { ctx.get('productAnalytics')?.track('sidebar_menu_click', attributes) },
-    hooks: { panels, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions },
+    hooks: { panels, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions, persistentRail },
   })
   ctx.slots.inject('sidebar', function* () {
     yield ctx.slots.registerFactory({

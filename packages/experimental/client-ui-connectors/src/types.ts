@@ -78,8 +78,19 @@ export type CustomServersList =
     readonly servers: readonly CustomServerView[]
   }
 
+/** Helpers whose account authorization runs through a fixed management action. */
+export type LocalIntegration = 'google-workspace' | 'microsoft-365'
+
+/** Only browser-safe account state crosses the integration sign-in Remote. */
+export type IntegrationSignInResult =
+  | { readonly phase: 'connected' | 'not-connected' }
+  | { readonly phase: 'waiting'; readonly url: string; readonly code?: string }
+
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
+    /** Helper setup, account validation or authorization did not complete; upstream text is omitted. */
+    'integration-sign-in/failed': { readonly provider: LocalIntegration; readonly reason: 'busy' | 'email' | 'not-ready' | 'failed' }
+
     /**
      * The server rows changed after the caller read them; the caller waits for the next list before the next change.
      * `server` names the server as the change did: the draft's name for a save, the row id for a removal or a switch.

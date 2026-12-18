@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/employment-notifications/README.md
+/:
+  en: eb5123f30e7e762e
+  zh: c0ed604af29d077c
+/deepseek-ai-dsh-employment-notifications:
+  en: 8210a187b98bf088
+  zh: 26d3e914c3be6e3e
+/deepseek-ai-dsh-employment-notifications/summary:
+  en: c18d5f3e7220e831
+  zh: 8d7593a63a764070
+/deepseek-ai-dsh-employment-notifications/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 7e1f5a05f6f2121b
+/deepseek-ai-dsh-employment-notifications/use-this-package:
+  en: 402c2aa93f44c1d1
+  zh: 0a7006d3ce491025
+/deepseek-ai-dsh-employment-notifications/understand-the-implementation:
+  en: 46b1d9e36ba915c2
+  zh: d83b00a0a5d1d539
+/deepseek-ai-dsh-employment-notifications/further-exploration:
+  en: b1479464c4dcadca
+  zh: 55b5622d1764c577
+/deepseek-ai-dsh-employment-notifications/model-experience:
+  en: b198912446f12712
+  zh: 8c59048abfabd816
+/deepseek-ai-dsh-employment-notifications/model-experience/kv-cache-effect:
+  en: 4f0eadf94828e66e
+  zh: 173d6d7020e6aae1
+/deepseek-ai-dsh-employment-notifications/known-limitations-and-deferred-work:
+  en: a60ee893df43a923
+  zh: b25c9807dcff2b30
+/deepseek-ai-dsh-employment-notifications/known-limitations-and-deferred-work/dev-note:
+  en: a4430dba3903b064
+  zh: 2b472c6e882ec47e

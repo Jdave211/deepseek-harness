@@ -1,8 +1,12 @@
 import type { DesktopFileActions } from '@deepseek-ai/dsh-client-ui-file-actions/types'
+import type { ApplyDesktopBridge } from '@deepseek-ai/dsh-employment-apply/types'
+import type { InterviewDesktopBridge } from '@deepseek-ai/dsh-employment-interview/types'
 /** Typed preload operations exposed only by the Electron shell. */
 
 export type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
-import type { DesktopChannelBridge, DesktopChannelState } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type {
+  DesktopBookmarkImportBridge, DesktopChannelBridge, DesktopChannelState,
+} from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
@@ -11,6 +15,9 @@ import type { SharedTextureClientExport } from '@deepseek-ai/dsh-shared-texture/
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
+  employmentApplyUser: 'employment:apply-user',
+  employmentApplyOpen: 'employment:apply-open',
+  employmentInterviewUser: 'employment:interview-user',
   fileSave: 'dsh-desktop:file-save',
   clipboardImageRead: 'dsh-desktop:clipboard-image-read',
   shortcutsInput: 'dsh-desktop:shortcuts-input',
@@ -23,10 +30,18 @@ export const DESKTOP_IPC = {
   enterWorkspace: 'dsh-desktop:enter-workspace',
   onboardingActive: 'dsh-desktop:onboarding-active',
   onboardingApiKey: 'dsh-desktop:onboarding-api-key',
+  employmentNotificationShow: 'dsh-desktop:employment-notification-show',
+  employmentNotificationOpen: 'dsh-desktop:employment-notification-open',
   bootFailed: 'dsh-desktop:boot-failed',
   browserAcquire: 'dsh-desktop:browser-acquire',
   browserRelease: 'dsh-desktop:browser-release',
   browserOpenRequested: 'dsh-desktop:browser-open-requested',
+  browserBookmarkSources: 'dsh-desktop:browser-bookmark-sources',
+  browserBookmarkImport: 'dsh-desktop:browser-bookmark-import',
+  browserBookmarks: 'dsh-desktop:browser-bookmarks',
+  browserPasswordImport: 'dsh-desktop:browser-password-import',
+  browserPasswordFile: 'dsh-desktop:browser-password-file',
+  browserLoginFill: 'dsh-desktop:browser-login-fill',
   directoryPick: 'dsh-desktop:directory-pick',
   fileDragPrepare: 'dsh-desktop:file-drag-prepare',
   fileDragCancel: 'dsh-desktop:file-drag-cancel',
@@ -95,10 +110,23 @@ export interface DesktopUpdatePresentation {
 }
 
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
+/** Main-guarded Employment desktop notification operations. */
+export interface DesktopNotificationBridge {
+  /** Show native notification only while the window is unfocused; false when skipped. */
+  show(request: unknown): Promise<boolean>
+  /** Subscribe to click-to-open navigation from Main; returns unsubscribe. */
+  onClick(listener: (event: { readonly id: string; readonly deepLink: import('@deepseek-ai/dsh-employment-notifications/types').NotificationDeepLink }) => void): () => void
+}
+
 export interface DshDesktopProductApi {
+  readonly apply: ApplyDesktopBridge
+  readonly interview: InterviewDesktopBridge
+  readonly notifications: DesktopNotificationBridge
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
   readonly browser: DesktopBrowserBridge
+  /** Installed-browser bookmark import; the shell cannot write to another browser. */
+  readonly bookmarks: DesktopBookmarkImportBridge
   readonly fileDrag: DesktopFileDrag
   readonly keyboard: DesktopKeyboardApi
   readonly shortcuts: DesktopShortcutsApi

@@ -4,7 +4,8 @@
  *
  * @module @deepseek-ai/dsh-api-settings-controller/src/credentials.ts
  */
-
+import { ProviderSignIns } from './provider-sign-in.ts'
+import type { ProviderSignInView, ProviderSignInId, ProviderSignInPromptId } from './types.ts'
 import { Context } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
@@ -66,9 +67,11 @@ declare module '@deepseek-ai/cordis' {
  * no method here returns one.
  */
 export class CredentialsController extends TypertRemoteService {
+  private readonly signIns: ProviderSignIns
   /** @param ctx - Host context where a credential provider may be mounted. */
   constructor(ctx: Context) {
     super(ctx, 'credentialsController', { namespace: 'credentials' })
+    this.signIns = new ProviderSignIns(ctx)
   }
 
   /**
@@ -117,6 +120,39 @@ export class CredentialsController extends TypertRemoteService {
     const credentials = this.provider()
     await this.write(request.ref, () => credentials.unset(branded))
   }
+
+  /**
+   * Start one user-owned OAuth sign-in through the installed provider flow.
+   * @param provider - catalog provider route.
+   * @param method - requested OAuth method.
+   * @returns an expiring attempt identity and its current safe progress.
+   */
+  @Remote
+  signIn(provider: string, method: string): ProviderSignInView { return this.signIns.begin(provider, method) }
+
+  /**
+   * Read notices and pending questions without returning their answers.
+   * @param id - opaque attempt identity.
+   * @returns safe sign-in progress, or rejects an expired attempt.
+   */
+  @Remote
+  signInStatus(id: ProviderSignInId): ProviderSignInView { return this.signIns.read(id) }
+
+  /**
+   * Answer the exact pending question; the answer is never logged or echoed.
+   * @param id - opaque attempt identity.
+   * @param prompt - pending question identity.
+   * @param value - the human's answer.
+   */
+  @Remote
+  signInAnswer(id: ProviderSignInId, prompt: ProviderSignInPromptId, value: string): void { this.signIns.answer(id, prompt, value) }
+
+  /**
+   * Withdraw one attempt and discard its pending interaction.
+   * @param id - opaque attempt identity; expired identities are harmless.
+   */
+  @Remote
+  signInCancel(id: ProviderSignInId): void { this.signIns.cancel(id) }
 
   /** Resolve the optional provider or report how to supply it. */
   private provider(): CredentialProvider {

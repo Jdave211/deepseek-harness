@@ -9,6 +9,17 @@
 
 ```mermaid
 flowchart LR
+  pkg_employment_actions["employment-actions"]
+  svc_employmentActions["ctx.employmentActions<br/>Employment action state"]
+  pkg_employment_apply["employment-apply"]
+  svc_applyActionJournal["ctx.applyActionJournal<br/>Apply action journal"]
+  pkg_employment_outbound["employment-outbound"]
+  svc_outboundRecovery["ctx.outboundRecovery<br/>Outbound recovery wakeups"]
+  pkg_employment_notifications["employment-notifications"]
+  svc_employmentNotifications["ctx.employmentNotifications<br/>Employment notifications"]
+  pkg_employment_automation["employment-automation"]
+  pkg_employment_interview["employment-interview"]
+  svc_applyPolicy["ctx.applyPolicy<br/>Apply automation policy"]
   pkg_remote_config["remote-config"]
   svc_remoteConfig["ctx.remoteConfig<br/>Remote configuration"]
   pkg_client_remote_connection["client-remote-connection"]
@@ -350,6 +361,7 @@ flowchart LR
   pkg_tool_jobs["tool-jobs"]
   pkg_web["web"]
   svc_web["ctx.web<br/>Web access provider registry"]
+  pkg_web_search_brave["web-search-brave"]
   pkg_web_fetch_http["web-fetch-http"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
@@ -441,6 +453,11 @@ flowchart LR
   pkg_deepseek_auth --> svc_deepseekAuth
   pkg_deepseek_chat_import --> svc_deepseekChatImport
   pkg_deepseek_llm_api_extensions --> svc_deepseekLlmApiExtensions
+  pkg_employment_actions --> svc_employmentActions
+  pkg_employment_apply --> svc_applyActionJournal
+  pkg_employment_automation --> svc_applyPolicy
+  pkg_employment_notifications --> svc_employmentNotifications
+  pkg_employment_outbound --> svc_outboundRecovery
   pkg_environment --> svc_environments
   pkg_environment_local --> svc_environments
   pkg_environment_ssh --> svc_environments
@@ -577,6 +594,7 @@ flowchart LR
   pkg_web_app --> svc_webApp
   pkg_web_deepseek_api --> svc_web
   pkg_web_fetch_http --> svc_web
+  pkg_web_search_brave --> svc_web
   pkg_web_search_deepseek --> svc_web
   pkg_webhook --> svc_webhookRuntime
   pkg_workflow --> svc_workflowEngine
@@ -594,6 +612,8 @@ flowchart LR
   svc_agents --> pkg_acp
   svc_agents --> pkg_agent_loop
   svc_agents --> pkg_subagent
+  svc_applyActionJournal --> pkg_employment_actions
+  svc_applyPolicy --> pkg_employment_apply
   svc_approval --> pkg_acp
   svc_approval --> pkg_tool_bash
   svc_approval --> pkg_tools
@@ -629,6 +649,10 @@ flowchart LR
   svc_deepseekLlmApiExtensions --> pkg_llm_deepseek
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
+  svc_employmentNotifications --> pkg_employment_apply
+  svc_employmentNotifications --> pkg_employment_automation
+  svc_employmentNotifications --> pkg_employment_interview
+  svc_employmentNotifications --> pkg_employment_outbound
   svc_environmentOption --> pkg_tool_environment
   svc_fileUploads --> pkg_api_session_controller
   svc_forge --> pkg_experimental_client_ui_forge
@@ -657,6 +681,7 @@ flowchart LR
   svc_officeKit --> pkg_tool_document
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
+  svc_outboundRecovery --> pkg_employment_actions
   svc_pluginManager --> pkg_plugin_manager
   svc_pluginMarket --> pkg_client_ui_plugin_market
   svc_pluginMarket --> pkg_plugin_market
@@ -784,6 +809,11 @@ flowchart LR
 
 | ctx 键 | 角色 | 所属包 | 实现 | 直接消费方 | 配套插件 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
+| `ctx.employmentActions` | `service` | [`employment-actions`](../packages/experimental/employment-actions) | - | - | - | 负责 Employment 动作的原子预留、预算、尝试、租约、outbox 记录与对账。 |
+| `ctx.applyActionJournal` | `service` | [`employment-apply`](../packages/experimental/employment-apply) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | 读取 Electron Main 派发日志，使重启恢复能够通过 Schedule 唤醒任务对账未知或过期的派发。 |
+| `ctx.outboundRecovery` | `service` | [`employment-outbound`](../packages/experimental/employment-outbound) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | 在启动时运行外联恢复，并在存在存疑发送或消息差异时持有一个持久的一次性 Schedule 唤醒任务。 |
+| `ctx.employmentNotifications` | `service` | [`employment-notifications`](../packages/experimental/employment-notifications) | - | [`employment-apply`](../packages/experimental/employment-apply), [`employment-outbound`](../packages/experimental/employment-outbound), [`employment-automation`](../packages/experimental/employment-automation), [`employment-interview`](../packages/experimental/employment-interview) | - | 负责持久的用户关注通知、确定性去重、确认状态、已启用投递渠道以及 Remote 监听流。 |
+| `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | 发布实时自主级别与运行上限设置，Apply 工具将其转为原子派发预算；调度运行由 automation 插件持有。 |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | 在 Desktop 上默认获取并持久保存已校验的配置；消费者负责由此产生的产品行为。 |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | 管理二维码邀请、获批的配对申请、Remote 浏览器凭据和匿名登录文档；Client 提供审批控件及独立的 Token 链接入口。 |
 | `ctx.actionCards` | `service` | [`action-cards`](../packages/interaction/action-cards) | - | [`creation-recommendations`](../packages/extensions/creation-recommendations), [`client-ui-action-cards`](../packages/client/ui-action-cards) | - | 负责卡片状态、用户操作和状态通知；各卡片种类注册自己的动作和处理器。 |
@@ -908,7 +938,7 @@ flowchart LR
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | 加载 defineMod 插件添加的模组，从 harness 扩展点触发其钩子链，并通过其 Remote 绘制提示框上方的横幅。 |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | 负责 Worker 托管的 CDP target，以及独立于传输的 Host 和 Client observation 与 Cordis tree query API。 |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | 生产方（后台 bash/pwsh 与 PTY 发送）登记正在运行的工作；声明 record 的 job 还为非消费观察者流式提供原始输出；tool-jobs 是面向模型的控制器，用于读取、列出和终止这些工作；jobs-local 是进程本地注册表。 |
-| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
+| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-search-brave`](../packages/web/web-search-brave), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | 后端保存过大的工具文本，并返回面向模型的定位信息和取回提示；spill-policy 是 tools/post-execute 消费方，负责决定何时 spill。 |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | 带判别标记的交互能力：原生后端在 Host 显示设备上打开一个操作系统选择器，浏览后端为应用内浏览器提供列表与创建原语；双端后端通过其浏览器侧填充 ui-workspace 目录流程的 slot（不通过协议发布）。 |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | 普通的 node:http 载体：具名路由注册表、索引转换 tap，以及静态 dist 回退；Web 传输插件注册自己的路由。 |

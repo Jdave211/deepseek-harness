@@ -518,6 +518,11 @@
       config:
         apiKeyEnv: DEEPSEEK_API_KEY
 
+    - id: web-search-brave
+      name: '@deepseek-ai/dsh-web-search-brave'
+      config:
+        apiKeyEnv: BRAVE_SEARCH_API_KEY
+
     - id: web-deepseek-api
       name: '@deepseek-ai/dsh-web-deepseek-api'
 

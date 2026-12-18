@@ -1,0 +1,53 @@
+- dialog "Settings":
+  - text: Settings
+  - button "Back to app"
+  - navigation "Settings pages":
+    - searchbox "Search settings pages"
+    - button "Preferences"
+    - button "Appearance"
+    - button "Notifications"
+    - button "Providers"
+    - button "Models"
+    - button "Projects"
+    - button "Presets"
+    - button "Browser"
+    - button "About"
+  - button "Open configuration file"
+  - button "Close"
+  - heading "Providers" [level=2]
+  - paragraph: Connect and manage model providers.
+  - region "Connected providers":
+    - heading "Connected providers" [level=3]
+    - paragraph: No providers are connected yet.
+  - region "Popular providers":
+    - heading "Popular providers" [level=3]
+    - list:
+      - listitem:
+        - text: Anthropic Direct access to Claude models via API key
+        - button "Connect Anthropic (anthropic)": Connect
+      - listitem:
+        - text: Claude Agent Use your Claude Pro or Max plan
+        - button "Connect Claude Agent (claude-agent)": Connect
+      - listitem:
+        - text: OpenAI Direct access to OpenAI models via API key
+        - button "Connect OpenAI (openai)": Connect
+      - listitem:
+        - text: GPT Agent Use your ChatGPT plan or Codex account
+        - button "Connect GPT Agent (openai-codex)": Connect
+      - listitem:
+        - text: Grok Grok models from xAI
+        - button "Connect Grok (xai)": Connect
+      - listitem:
+        - text: GitHub Copilot AI models through GitHub Copilot
+        - button "Connect GitHub Copilot (github-copilot)": Connect
+      - listitem:
+        - text: Google Gemini models for fast, structured responses
+        - button "Connect Google (google)": Connect
+      - listitem:
+        - text: OpenRouter Access supported models from one provider
+        - button "Connect OpenRouter (openrouter)": Connect
+      - listitem:
+        - text: Ollama Run models locally with Ollama
+        - button "Connect Ollama (ollama)": Connect
+    - button "Show more providers"
+  - button "Add model provider"

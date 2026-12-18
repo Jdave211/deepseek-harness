@@ -353,6 +353,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       'conversation.composer': { kind: 'chain', scope: 'session' },
       'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
+      'conversation.hero.home': { kind: 'chain', scope: 'session-maybe' },
       'conversation.hero.frame': { kind: 'hoc', scope: 'root' },
       'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
@@ -462,15 +463,20 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       'conversation.session.header.views.actions': { kind: 'list', scope: 'root' },
     },
     store: conversationStore,
-    inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => ({
-      hooks: { conversationViews, entryPins: viewPins.unpinned, entryActions: viewActions },
-      setPinned: viewPins.setPinned,
-      open: (id) => { workspaceNavigation.openSession(id) },
-      selectView: (view) => {
+    inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => {
+      const selectView = (view: string): void => {
         activateView(sessionId, view)
         actions.setView(view)
-      },
-    }),
+      }
+      const binding = ctx.sessions.binding(sessionId)
+      if (binding !== undefined) ctx.uiConversation.registerViewSelection(binding, selectView)
+      return {
+        hooks: { conversationViews, entryPins: viewPins.unpinned, entryActions: viewActions },
+        setPinned: viewPins.setPinned,
+        open: (id) => { workspaceNavigation.openSession(id) },
+        selectView,
+      }
+    },
   }, ConversationSessionHeader)
 
   const fileIntake = createComposerFileIntake()

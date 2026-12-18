@@ -2412,3 +2412,7 @@ button.versionSummary:focus-visible {
   align-self: safe start;
   justify-self: safe start;
 }
+
+.pageBody > [data-plugin-catalogue] {
+  max-width: 1200px;
+}

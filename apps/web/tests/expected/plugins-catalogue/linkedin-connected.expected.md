@@ -1,0 +1,20 @@
+- article:
+  - heading "LinkedIn" [level=1]
+  - paragraph: Find professionals, research companies and reach out through your Unipile account.
+  - heading "Connect Unipile" [level=2]
+  - paragraph: Use a Unipile account with User MCP access enabled. In the Unipile dashboard, grant yourself access to only the LinkedIn accounts you want to use, then connect and authorize below. No API key is needed.
+  - heading "Account" [level=4]
+  - text: Connected
+  - button "Authorize again"
+  - button "Sign out"
+  - paragraph: Ask the agent to use the tools of linkedin in a conversation.
+  - paragraph: Authorization must be completed in a browser on the computer running DSH.
+  - button "Connection settings"
+  - button "Test connection"
+  - status: Connected, 1 tools
+  - heading "Link your LinkedIn account" [level=2]
+  - paragraph: After signing in, open My MCP accounts in Unipile to link LinkedIn. Signing in to Unipile alone does not link LinkedIn. Back here, ask the assistant to list connected LinkedIn accounts. Test connection checks tool availability only.
+  - link "Open Unipile dashboard":
+    - /url: https://dashboardv2.unipile.com
+  - link "Unipile connection guide":
+    - /url: https://developer.unipile.com/v2.0/docs/user-mcp

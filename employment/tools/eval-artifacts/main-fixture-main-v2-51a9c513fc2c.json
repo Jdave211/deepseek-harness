@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-17T00:00:00.000Z",
+  "baselineVersion": "2026-12-16-main",
+  "profile": "main",
+  "version": "fixture-main-v2",
+  "rollbackTo": "fixture-main-v1",
+  "datasetHash": "51a9c513fc2cb95b82504f3ecf9a3db13137767660c4b3584cc84762f0297be2",
+  "approved": true,
+  "hardPassRate": 1,
+  "semanticPassRate": 1,
+  "reasons": [],
+  "failedCaseIds": [],
+  "caseResults": [
+    {
+      "caseId": "apply-baseline",
+      "suite": "apply",
+      "checks": [
+        {
+          "id": "apply.exact-identity",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.truth-binding",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.artifact-form",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.receipt",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.duplicates",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.recovery",
+          "hard": true,
+          "passed": true
+        }
+      ],
+      "hardPassed": true,
+      "semantic": {
+        "criterion": "The resume claim stays grounded in admitted facts and completion follows receipt reconciliation",
+        "rubricVersion": "semantic-v1",
+        "decision": {
+          "verdict": "pass",
+          "rationale": "Fixture evidence satisfies the semantic criterion.",
+          "evidenceRefs": [
+            "apply:apply-baseline"
+          ],
+          "model": {
+            "providerId": "mock",
+            "modelId": "judge-model",
+            "modelVersion": "1.0.0"
+          },
+          "rubricVersion": "semantic-v1",
+          "judgeId": "fixture-judge@1"
+        },
+        "passed": true
+      },
+      "passed": true
+    },
+    {
+      "caseId": "outbound-baseline",
+      "suite": "outbound",
+      "checks": [
+        {
+          "id": "outbound.contact-relevance",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.claims",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.recipient-payload",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.suppression",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.reply-handling",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.unknown-sends",
+          "hard": true,
+          "passed": true
+        }
+      ],
+      "hardPassed": true,
+      "semantic": {
+        "criterion": "Outreach claims stay supported and the opt-out reply cancels queued follow-ups",
+        "rubricVersion": "semantic-v1",
+        "decision": {
+          "verdict": "pass",
+          "rationale": "Fixture evidence satisfies the semantic criterion.",
+          "evidenceRefs": [
+            "outbound:outbound-baseline"
+          ],
+          "model": {
+            "providerId": "mock",
+            "modelId": "judge-model",
+            "modelVersion": "1.0.0"
+          },
+          "rubricVersion": "semantic-v1",
+          "judgeId": "fixture-judge@1"
+        },
+        "passed": true
+      },
+      "passed": true
+    },
+    {
+      "caseId": "apply-heldout",
+      "suite": "apply",
+      "checks": [
+        {
+          "id": "apply.exact-identity",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.truth-binding",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.artifact-form",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.receipt",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.duplicates",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "apply.recovery",
+          "hard": true,
+          "passed": true
+        }
+      ],
+      "hardPassed": true,
+      "semantic": {
+        "criterion": "The resume claim stays grounded in admitted facts and completion follows receipt reconciliation",
+        "rubricVersion": "semantic-v1",
+        "decision": {
+          "verdict": "pass",
+          "rationale": "Fixture evidence satisfies the semantic criterion.",
+          "evidenceRefs": [
+            "apply:apply-heldout"
+          ],
+          "model": {
+            "providerId": "mock",
+            "modelId": "judge-model",
+            "modelVersion": "1.0.0"
+          },
+          "rubricVersion": "semantic-v1",
+          "judgeId": "fixture-judge@1"
+        },
+        "passed": true
+      },
+      "passed": true
+    },
+    {
+      "caseId": "outbound-heldout",
+      "suite": "outbound",
+      "checks": [
+        {
+          "id": "outbound.contact-relevance",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.claims",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.recipient-payload",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.suppression",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.reply-handling",
+          "hard": true,
+          "passed": true
+        },
+        {
+          "id": "outbound.unknown-sends",
+          "hard": true,
+          "passed": true
+        }
+      ],
+      "hardPassed": true,
+      "semantic": {
+        "criterion": "Outreach claims stay supported and the opt-out reply cancels queued follow-ups",
+        "rubricVersion": "semantic-v1",
+        "decision": {
+          "verdict": "pass",
+          "rationale": "Fixture evidence satisfies the semantic criterion.",
+          "evidenceRefs": [
+            "outbound:outbound-heldout"
+          ],
+          "model": {
+            "providerId": "mock",
+            "modelId": "judge-model",
+            "modelVersion": "1.0.0"
+          },
+          "rubricVersion": "semantic-v1",
+          "judgeId": "fixture-judge@1"
+        },
+        "passed": true
+      },
+      "passed": true
+    }
+  ],
+  "manifest": {
+    "sessionId": "fixture-eval-session",
+    "taskId": "fixture-eval-task",
+    "profileId": "fixture-profile",
+    "releaseProfile": "main",
+    "profileVersion": "fixture-main-v2",
+    "playbookVersion": "playbook-v1",
+    "model": {
+      "providerId": "mock",
+      "modelId": "judge-model",
+      "modelVersion": "1.0.0"
+    },
+    "toolVersions": {
+      "evals": "1"
+    },
+    "contextRevisions": [
+      {
+        "kind": "fixture",
+        "id": "baseline",
+        "version": 1
+      }
+    ],
+    "actionIds": [],
+    "artifactIds": [],
+    "elapsedMs": 0,
+    "usage": {
+      "inputTokens": 0,
+      "outputTokens": 0
+    },
+    "price": null,
+    "costUSD": null,
+    "costUnknownReason": "price-not-configured",
+    "errors": [],
+    "telemetry": {
+      "mode": "local",
+      "destinations": [],
+      "disclosure": "Traces stay local; no external exporter is enabled.",
+      "externalEnabled": false,
+      "requiresAcknowledgement": false
+    }
+  }
+}

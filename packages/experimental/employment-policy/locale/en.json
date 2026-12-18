@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Preset capability policy",
+    "description": "Capability manifests and read-only connector admission for the Apply, Outbound and Interviewing presets."
+  }
+}

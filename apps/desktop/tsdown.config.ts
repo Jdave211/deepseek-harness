@@ -34,7 +34,8 @@ const clientVersionDefine = { 'process.env.DSH_CLIENT_VERSION': JSON.stringify(c
 
 export default defineConfig([
   {
-    entry: ['lib/types/operation-report-worker.js'],
+    entry: ['lib/types/operation-report-worker.js', 'lib/types/employment-captcha-worker.js'],
+    deps: { alwaysBundle: ['@2captcha/captcha-solver', 'zod', 'encoding'] },
     plugins: [packagedImportsPlugin({ packages: new Set(), nodeBuiltins: true })],
     outDir: 'lib', format: ['esm'], platform: 'node', target: 'es2024',
     fixedExtension: false, dts: false, clean: false, codeSplitting: false,
@@ -63,7 +64,7 @@ export default defineConfig([
         plugins: [{
           name: 'desktop-shell-assets',
           async generateBundle() {
-            for (const name of ['design-platform.css', 'brand-font.css', 'montserrat-regular.woff2', 'montserrat-light.woff2', 'montserrat-medium.woff2', 'Montserrat-OFL.txt']) {
+            for (const name of ['design-platform.css', 'brand-font.css', 'montserrat-regular.woff2', 'montserrat-light.woff2', 'montserrat-medium.woff2', 'inter-latin.woff2', 'Montserrat-OFL.txt', 'Inter-OFL.txt']) {
               this.emitFile({
                 type: 'asset',
                 fileName: name,

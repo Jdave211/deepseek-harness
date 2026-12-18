@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/employment-evals/README.md
+/:
+  en: a5edcc0e5dc9a887
+  zh: 5a467519c4b6d1b8
+/deepseek-ai-dsh-employment-evals:
+  en: d137ddc02906eb1a
+  zh: 32094655323156df
+/deepseek-ai-dsh-employment-evals/summary:
+  en: d899014adf7e9400
+  zh: 0f0848a7247108e0
+/deepseek-ai-dsh-employment-evals/table-of-contents:
+  en: 709684fdb2a91c0f
+  zh: 2d50704c3f893bf7
+/deepseek-ai-dsh-employment-evals/use-this-package:
+  en: 80bc69ffa5b6be69
+  zh: edd6bc6aafd21cce
+/deepseek-ai-dsh-employment-evals/understand-the-implementation:
+  en: 4428956c163f6b8b
+  zh: 1bae2f14565a4fe5
+/deepseek-ai-dsh-employment-evals/further-exploration:
+  en: 9c31123ad5109bc4
+  zh: ff5843e04290b1a9
+/deepseek-ai-dsh-employment-evals/known-limitations-and-deferred-work:
+  en: a226ec3096e458b8
+  zh: ad4e7c2d86e8ab25
+/deepseek-ai-dsh-employment-evals/known-limitations-and-deferred-work/dev-note:
+  en: 4cc391b852f4242d
+  zh: 1deeebc0531bdc41

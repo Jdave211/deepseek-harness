@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Lebenslauf-PDF-Werkzeuge",
+    "description": "Prüft importierte Quell-PDFs, priorisiert vorhandene Aussagen je Stelle, rendert Vorschauen und verifiziert die exakt hochgeladenen Bytes."
+  }
+}

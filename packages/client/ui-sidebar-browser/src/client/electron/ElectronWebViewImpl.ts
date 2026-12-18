@@ -1,6 +1,6 @@
 /** Electron navigation and guest lifetime, independent from DOM placement. */
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { DesktopBrowserBridge, DesktopBrowserLeaseId } from '../../types.ts'
+import type { DesktopBrowserAcquireRequest, DesktopBrowserBridge, DesktopBrowserLeaseId } from '../../types.ts'
 import type { ElectronWebviewPresentation, WebviewElement } from './ElectronWebviewPresentation.ts'
 import { emptyBrowserFrame, type BrowserFrame, type BrowserFrameState, type BrowserLoadError } from '../browser/BrowserFrame.ts'
 import type { BrowserPageOptions } from '../browser/BrowserPage.ts'
@@ -41,7 +41,7 @@ export class ElectronWebViewImpl implements BrowserFrame {
     private readonly workspace: (signal: AbortSignal) => Promise<string>,
     private readonly presentation: ElectronWebviewPresentation) {
     this.checkpoint = currentBrowserTarget(options.initial)
-    this.store = createSnapshotStore(emptyBrowserFrame())
+    this.store = createSnapshotStore({ ...emptyBrowserFrame(), savedLoginAvailable: bridge.fillSavedLogin !== undefined })
   }
 
   /** @returns immutable carrier-neutral navigation state. */
@@ -83,6 +83,12 @@ export class ElectronWebViewImpl implements BrowserFrame {
     this.persist(target)
     if (this.ready) this.loadPending()
     else this.initialize()
+  }
+
+  /** @returns outcome after an explicit user request to fill a saved login in this guest. */
+  async fillSavedLogin(): Promise<'filled' | 'empty' | 'cancelled'> {
+    if (this.lease === undefined || !this.ready || this.bridge.fillSavedLogin === undefined) return 'empty'
+    return this.bridge.fillSavedLogin(this.lease)
   }
 
   /** Move backward through Chromium history. */
@@ -142,11 +148,13 @@ export class ElectronWebViewImpl implements BrowserFrame {
   }
 
   private async createGuest(attachmentSignal: AbortSignal): Promise<void> {
+    const attachmentAborted = (): boolean => attachmentSignal.aborted
     this.workspaceKey ??= await this.workspace(attachmentSignal)
-    if (attachmentSignal.aborted) return
-    const reservation = await this.bridge.acquire(this.workspaceKey)
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- The signal can abort while acquire is pending.
-    if (attachmentSignal.aborted) { await this.release(reservation.lease); return }
+    if (attachmentAborted()) return
+    const owner = this.options.owner
+    const request: DesktopBrowserAcquireRequest = { workspace: this.workspaceKey, ...owner }
+    const reservation = await this.bridge.acquire(owner === undefined ? this.workspaceKey : request)
+    if (attachmentAborted()) { await this.release(reservation.lease); return }
     this.lease = reservation.lease
     this.guestLifetime = new AbortController()
     const signal = AbortSignal.any([attachmentSignal, this.guestLifetime.signal])

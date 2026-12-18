@@ -25,6 +25,8 @@ export interface SettingsSectionRow {
   id: string
   order: number
   label: string
+  /** Optional navigation group; the shell separates groups with a visible gap. */
+  group?: string
 }
 
 /** One ordered onboarding step projected from a slot registration. */

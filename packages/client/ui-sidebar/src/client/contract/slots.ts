@@ -258,6 +258,8 @@ export type SidebarRootInjected = {
     entryPins: ObservableSnapshot<readonly string[]>
     /** Whether `sidebar.panellist.actions` has registrations. */
     entryActions: ObservableSnapshot<boolean>
+    /** Whether this deployment renders the persistent icon rail. */
+    persistentRail: ObservableSnapshot<boolean>
   }
 }
 

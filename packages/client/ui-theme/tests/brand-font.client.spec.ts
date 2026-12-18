@@ -20,6 +20,11 @@ describe('offline brand font', () => {
     expect(css).not.toMatch(/url\(https?:/)
     const license = readFileSync(new URL('../src/styles/Montserrat-OFL.txt', import.meta.url), 'utf8')
     expect(license).toContain('SIL OPEN FONT LICENSE Version 1.1')
+    expect(css).toContain("font-family: 'Inter'")
+    const inter = readFileSync(new URL('../src/styles/inter-latin.woff2', import.meta.url))
+    expect(inter.readUInt32BE(0)).toBe(0x774f4632)
+    const interLicense = readFileSync(new URL('../src/styles/Inter-OFL.txt', import.meta.url), 'utf8')
+    expect(interLicense).toContain('SIL OPEN FONT LICENSE Version 1.1')
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       files: string[]
       exports: Record<string, unknown>

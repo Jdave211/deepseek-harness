@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "邮件",
+    "description": "用于出站发送和受限只读入站回复轮询的 AgentMail 与 Gmail 适配器。"
+  }
+}

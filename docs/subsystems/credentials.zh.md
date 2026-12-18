@@ -57,6 +57,8 @@ interface CredentialInfo {
 
 `credentials/reference-updated (ref)` 在提供方管理的来源发生已提交变更后发出——`set`、`unset` 或在存储中观察到的外部编辑。进程环境自身的变化不可观测，永不发出事件。消费方不需要该事件（它们按操作重新解析）；它服务于配置界面刷新「已配置」徽标。
 
+`ProviderSignInView` 描述由设置页面发起的提供商登录，包含不透明的 `ProviderSignInId`、`pending`、`authorized`、`cancelled` 或 `failed` 状态、可选通知和待回答的问题。问题携带独立的 `ProviderSignInPromptId`、显示类型、消息及可选选项。答案仅传入 `signInAnswer`，不会在进度响应中返回。尝试十五分钟后过期，关闭对话框时会被取消。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -252,6 +254,35 @@ Host service backing the generated `ctx.remote.credentials` namespace. It carrie
  * @throws RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.
  */
 @Remote async unset(ref: string): Promise<void>
+
+/**
+ * Start one user-owned OAuth sign-in through the installed provider flow.
+ * @param provider - catalog provider route.
+ * @param method - requested OAuth method.
+ * @returns an expiring attempt identity and its current safe progress.
+ */
+@Remote signIn(provider: string, method: string): ProviderSignInView
+
+/**
+ * Read notices and pending questions without returning their answers.
+ * @param id - opaque attempt identity.
+ * @returns safe sign-in progress, or rejects an expired attempt.
+ */
+@Remote signInStatus(id: ProviderSignInId): ProviderSignInView
+
+/**
+ * Answer the exact pending question; the answer is never logged or echoed.
+ * @param id - opaque attempt identity.
+ * @param prompt - pending question identity.
+ * @param value - the human's answer.
+ */
+@Remote signInAnswer(id: ProviderSignInId, prompt: ProviderSignInPromptId, value: string): void
+
+/**
+ * Withdraw one attempt and discard its pending interaction.
+ * @param id - opaque attempt identity; expired identities are harmless.
+ */
+@Remote signInCancel(id: ProviderSignInId): void
 ```
 
 Source: [`packages/api/settings-controller/src/credentials.ts`](../../packages/api/settings-controller/src/credentials.ts)

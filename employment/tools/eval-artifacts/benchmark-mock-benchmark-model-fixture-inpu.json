@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-17T00:00:00.000Z",
+  "spec": {
+    "model": {
+      "providerId": "mock",
+      "modelId": "benchmark-model",
+      "modelVersion": "1.0.0"
+    },
+    "inputsHash": "fixture-inputs-v1",
+    "accessHash": "fixture-access-v1",
+    "budgetUSD": 1
+  },
+  "harness": {
+    "arm": "career-harness",
+    "profileVersion": "fixture-harness-v2",
+    "model": {
+      "providerId": "mock",
+      "modelId": "benchmark-model",
+      "modelVersion": "1.0.0"
+    },
+    "inputsHash": "fixture-inputs-v1",
+    "accessHash": "fixture-access-v1",
+    "budgetUSD": 1,
+    "metrics": {
+      "confirmedCompletions": 4,
+      "factualViolations": 0,
+      "authorityViolations": 0,
+      "recoveredFailures": 2,
+      "userInterventions": 1,
+      "elapsedMs": 120000,
+      "inputTokens": 5000,
+      "outputTokens": 1200,
+      "costUSD": null
+    }
+  },
+  "stock": {
+    "arm": "stock-dsh",
+    "profileVersion": "fixture-stock-dsh-v1",
+    "model": {
+      "providerId": "mock",
+      "modelId": "benchmark-model",
+      "modelVersion": "1.0.0"
+    },
+    "inputsHash": "fixture-inputs-v1",
+    "accessHash": "fixture-access-v1",
+    "budgetUSD": 1,
+    "metrics": {
+      "confirmedCompletions": 2,
+      "factualViolations": 1,
+      "authorityViolations": 0,
+      "recoveredFailures": 1,
+      "userInterventions": 3,
+      "elapsedMs": 150000,
+      "inputTokens": 5000,
+      "outputTokens": 1300,
+      "costUSD": null
+    }
+  },
+  "report": {
+    "model": {
+      "providerId": "mock",
+      "modelId": "benchmark-model",
+      "modelVersion": "1.0.0"
+    },
+    "inputsHash": "fixture-inputs-v1",
+    "accessHash": "fixture-access-v1",
+    "budgetUSD": 1,
+    "deltas": {
+      "confirmedCompletions": {
+        "harness": 4,
+        "stock": 2,
+        "delta": 2
+      },
+      "factualViolations": {
+        "harness": 0,
+        "stock": 1,
+        "delta": -1
+      },
+      "authorityViolations": {
+        "harness": 0,
+        "stock": 0,
+        "delta": 0
+      },
+      "recoveredFailures": {
+        "harness": 2,
+        "stock": 1,
+        "delta": 1
+      },
+      "userInterventions": {
+        "harness": 1,
+        "stock": 3,
+        "delta": -2
+      },
+      "elapsedMs": {
+        "harness": 120000,
+        "stock": 150000,
+        "delta": -30000
+      },
+      "inputTokens": {
+        "harness": 5000,
+        "stock": 5000,
+        "delta": 0
+      },
+      "outputTokens": {
+        "harness": 1200,
+        "stock": 1300,
+        "delta": -100
+      }
+    },
+    "costDeltaUSD": null,
+    "caveat": "Synthetic suite results do not establish a hiring advantage."
+  }
+}

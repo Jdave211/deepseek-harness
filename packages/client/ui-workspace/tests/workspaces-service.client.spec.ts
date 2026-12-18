@@ -23,6 +23,7 @@ import type { RowToast } from '../src/client/contract/slots.ts'
 import { DirectoryBrowseError, UiWorkspaceService } from '../src/client/navigation.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
+import type { SessionPartition } from '../src/types.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -274,6 +275,7 @@ class FakeDirectoryPicker {
 }
 
 interface BenchOptions {
+  readonly partitions?: readonly SessionPartition[]
   readonly conversation?: boolean
   readonly configureWorkspaces?: (workspaces: FakeWorkspaces) => void
   readonly workspaces?: WorkspaceSnapshot
@@ -315,6 +317,7 @@ function bench(options: BenchOptions = {}) {
     view.actions,
     notify,
     createSnapshotStore<number | undefined>(10),
+    { selection: view, options: createSnapshotStore(options.partitions) },
   )
   return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
 }
@@ -1811,5 +1814,20 @@ describe('UiWorkspaceService', () => {
     await expect(b.uiWorkspace.createDirectory('/home/u', 'new')).rejects.toMatchObject({
       rpcError: { code: 'directory-picker/exists' },
     })
+  })
+})
+
+
+describe('partition-aware Session creation', () => {
+  it('creates under the selected preset while respecting an explicit caller choice', async () => {
+    const b = bench({ partitions: [
+      { preset: 'apply', label: 'Apply' }, { preset: 'outbound', label: 'Outbound' },
+    ] })
+    b.workspaces.list.set(workspaceState([workspace('jobs')]))
+    b.view.actions.setPartitionPreset('outbound')
+    await b.uiWorkspace.connectWorkspace(wid('jobs'))
+    expect(b.sessions.create).toHaveBeenLastCalledWith({ workspaceId: wid('jobs'), agentPreset: 'outbound' })
+    await b.uiWorkspace.connectWorkspace(wid('jobs'), { agentPreset: 'apply' })
+    expect(b.sessions.create).toHaveBeenLastCalledWith({ workspaceId: wid('jobs'), agentPreset: 'apply' })
   })
 })

@@ -1,0 +1,17 @@
+/* Connection setup follows the catalogue's detail typography and brand geometry. */
+.page { width: 100%; max-width: 640px; margin-inline: auto; font-size: 13px; line-height: 20px; }
+.header { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
+.page h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 500; }
+.page h2 { margin: 0 0 8px; font-size: 15px; line-height: 22px; font-weight: 500; }
+.page p { margin: 4px 0 16px; color: var(--dsw-alias-label-tertiary); }
+.header p { margin-bottom: 0; }
+.page section { margin-bottom: 32px; }
+.page a { display: block; width: fit-content; margin-top: 12px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.page a:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 3px; }
+.notice, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.actions { margin-top: 16px; }
+.form { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-block: 16px; }
+.field { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 480px; }
+.form details { width: 100%; }
+.form summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
+.challenge { width: 100%; padding: 16px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg); }

@@ -27,7 +27,7 @@ import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import { INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
-import { catalogModels } from './catalog.ts'
+import { catalogModels, OLLAMA_API, OLLAMA_BASE_URL, OLLAMA_PROVIDER_ID } from './catalog.ts'
 
 /**
  * Protocols whose model listing this module can read. OpenAI protocols use
@@ -240,6 +240,40 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
   return models
 }
 
+/**
+ * Read Ollama's native `/api/tags` listing. Each entry names the request model
+ * as `model` and its tag-qualified display presentation as `name`; capacities
+ * are not disclosed by this endpoint and use the route defaults.
+ * @param body - parsed `/api/tags` JSON.
+ * @param url - request URL, for diagnostics.
+ * @returns the installed local models in endpoint order.
+ */
+function readOllamaListing(body: unknown, url: string): LlmDiscoveredModel[] {
+  const listed = (body as { models?: unknown } | null)?.models
+  if (!Array.isArray(listed)) {
+    throw new LlmError(
+      `${url} has no "models" array; check that the endpoint is an Ollama server`,
+      'DISCOVERY_FAILED',
+    )
+  }
+  const models: LlmDiscoveredModel[] = []
+  for (const raw of listed as readonly unknown[]) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const entry = raw as { name?: unknown; model?: unknown }
+    const id = label(entry.model, entry.name)
+    if (id === undefined) continue
+    /* v8 ignore next -- `id` exists exactly when one of the two labels is non-empty, so `name` never falls back */
+    models.push({ id, name: label(entry.name, entry.model) ?? id })
+  }
+  return models
+}
+
+/** Ollama's native model listing endpoint under the server root. */
+function ollamaTagsUrl(baseURL: string): string {
+  const root = baseURL.replace(/\/+$/u, '').replace(/\/v1$/u, '')
+  return `${root}/api/tags`
+}
+
 /** One entry of a Gemini `GET /models` reply. */
 interface GeminiListingEntry {
   name?: unknown
@@ -338,7 +372,9 @@ export async function discoverModels(
       }))
     }
   }
-  if (request.baseURL === undefined || request.baseURL.length === 0) {
+  const ollama = request.provider === OLLAMA_PROVIDER_ID
+  const baseURL = request.baseURL ?? (ollama ? OLLAMA_BASE_URL : undefined)
+  if (baseURL === undefined || baseURL.length === 0) {
     throw new LlmError(
       `pi-ai ships no catalog for provider "${request.provider ?? ''}", so its models can only come from its`
       + " endpoint; set a baseURL, or enter this provider's models by hand",
@@ -351,14 +387,14 @@ export async function discoverModels(
   // the action from the case it exists for. The cost is a misdirected message
   // when the endpoint speaks something else (an Anthropic gateway answers 401,
   // which reads as a credential problem), and hand-entry remains the way out.
-  const api = request.api ?? 'openai-completions'
+  const api = request.api ?? (ollama ? OLLAMA_API : 'openai-completions')
   if (!LISTABLE_PROTOCOLS.has(api)) {
     throw new LlmError(
       `pi-ai protocol "${api}" has no model listing this build can read; enter this provider's models by hand`,
       'DISCOVERY_UNSUPPORTED',
     )
   }
-  const url = listingUrl(request.baseURL, api)
+  const url = ollama ? ollamaTagsUrl(baseURL) : listingUrl(baseURL, api)
   // A key typed into the form wins: it may replace the stored key that is
   // failing. The stored profile is asked past the catalog and protocol checks,
   // and its credential resolver remains lazy so a typed key cannot fail over a
@@ -415,5 +451,6 @@ export async function discoverModels(
   } catch (error: unknown) {
     throw new LlmError(`${url} did not answer with JSON`, 'DISCOVERY_FAILED', { cause: error })
   }
+  if (ollama) return readOllamaListing(body, url)
   return api === 'google-generative-ai' ? readGeminiListing(body) : readListing(body)
 }

@@ -1,0 +1,65 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`merges overlapping speech and measures pauses without double counting speaking time 1`] = `
+{
+  "durationMs": 10000,
+  "estimatedPauseMs": 4000,
+  "estimatedSpeechMs": 6000,
+  "fillerOccurrences": [
+    {
+      "count": 1,
+      "endMs": 4000,
+      "startMs": 1000,
+      "term": "um",
+    },
+    {
+      "count": 1,
+      "endMs": 5000,
+      "startMs": 3000,
+      "term": "you know",
+    },
+  ],
+  "measurementScope": "Transcript-derived timing estimates. Fillers may be omitted by speech recognition; filler timestamps identify a phrase, not an individual word. Metrics do not score confidence, personality or factual truth.",
+  "overallWordsPerMinute": 66,
+  "pauses": [
+    {
+      "durationMs": 1000,
+      "endMs": 1000,
+      "startMs": 0,
+    },
+    {
+      "durationMs": 1000,
+      "endMs": 6000,
+      "startMs": 5000,
+    },
+    {
+      "durationMs": 2000,
+      "endMs": 10000,
+      "startMs": 8000,
+    },
+  ],
+  "speechWordsPerMinute": 110,
+  "timeline": [
+    {
+      "endMs": 4000,
+      "startMs": 1000,
+      "words": 5,
+      "wordsPerMinute": 100,
+    },
+    {
+      "endMs": 5000,
+      "startMs": 3000,
+      "words": 4,
+      "wordsPerMinute": 120,
+    },
+    {
+      "endMs": 8000,
+      "startMs": 6000,
+      "words": 2,
+      "wordsPerMinute": 60,
+    },
+  ],
+  "truncated": false,
+  "words": 11,
+}
+`;

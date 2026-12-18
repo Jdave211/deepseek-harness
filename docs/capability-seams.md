@@ -7,6 +7,17 @@ A service can be a core spine service, a swappable capability seam, a bundle/com
 
 ```mermaid
 flowchart LR
+  pkg_employment_actions["employment-actions"]
+  svc_employmentActions["ctx.employmentActions<br/>Employment action state"]
+  pkg_employment_apply["employment-apply"]
+  svc_applyActionJournal["ctx.applyActionJournal<br/>Apply action journal"]
+  pkg_employment_outbound["employment-outbound"]
+  svc_outboundRecovery["ctx.outboundRecovery<br/>Outbound recovery wakeups"]
+  pkg_employment_notifications["employment-notifications"]
+  svc_employmentNotifications["ctx.employmentNotifications<br/>Employment notifications"]
+  pkg_employment_automation["employment-automation"]
+  pkg_employment_interview["employment-interview"]
+  svc_applyPolicy["ctx.applyPolicy<br/>Apply automation policy"]
   pkg_remote_config["remote-config"]
   svc_remoteConfig["ctx.remoteConfig<br/>Remote configuration"]
   pkg_client_remote_connection["client-remote-connection"]
@@ -348,6 +359,7 @@ flowchart LR
   pkg_tool_jobs["tool-jobs"]
   pkg_web["web"]
   svc_web["ctx.web<br/>Web access provider registry"]
+  pkg_web_search_brave["web-search-brave"]
   pkg_web_fetch_http["web-fetch-http"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
@@ -439,6 +451,11 @@ flowchart LR
   pkg_deepseek_auth --> svc_deepseekAuth
   pkg_deepseek_chat_import --> svc_deepseekChatImport
   pkg_deepseek_llm_api_extensions --> svc_deepseekLlmApiExtensions
+  pkg_employment_actions --> svc_employmentActions
+  pkg_employment_apply --> svc_applyActionJournal
+  pkg_employment_automation --> svc_applyPolicy
+  pkg_employment_notifications --> svc_employmentNotifications
+  pkg_employment_outbound --> svc_outboundRecovery
   pkg_environment --> svc_environments
   pkg_environment_local --> svc_environments
   pkg_environment_ssh --> svc_environments
@@ -575,6 +592,7 @@ flowchart LR
   pkg_web_app --> svc_webApp
   pkg_web_deepseek_api --> svc_web
   pkg_web_fetch_http --> svc_web
+  pkg_web_search_brave --> svc_web
   pkg_web_search_deepseek --> svc_web
   pkg_webhook --> svc_webhookRuntime
   pkg_workflow --> svc_workflowEngine
@@ -592,6 +610,8 @@ flowchart LR
   svc_agents --> pkg_acp
   svc_agents --> pkg_agent_loop
   svc_agents --> pkg_subagent
+  svc_applyActionJournal --> pkg_employment_actions
+  svc_applyPolicy --> pkg_employment_apply
   svc_approval --> pkg_acp
   svc_approval --> pkg_tool_bash
   svc_approval --> pkg_tools
@@ -627,6 +647,10 @@ flowchart LR
   svc_deepseekLlmApiExtensions --> pkg_llm_deepseek
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
+  svc_employmentNotifications --> pkg_employment_apply
+  svc_employmentNotifications --> pkg_employment_automation
+  svc_employmentNotifications --> pkg_employment_interview
+  svc_employmentNotifications --> pkg_employment_outbound
   svc_environmentOption --> pkg_tool_environment
   svc_fileUploads --> pkg_api_session_controller
   svc_forge --> pkg_experimental_client_ui_forge
@@ -655,6 +679,7 @@ flowchart LR
   svc_officeKit --> pkg_tool_document
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
+  svc_outboundRecovery --> pkg_employment_actions
   svc_pluginManager --> pkg_plugin_manager
   svc_pluginMarket --> pkg_client_ui_plugin_market
   svc_pluginMarket --> pkg_plugin_market
@@ -782,6 +807,11 @@ flowchart LR
 
 | ctx key | Role | Owner | Implementations | Direct consumers | Companion plugins | Note |
 | --- | --- | --- | --- | --- | --- | --- |
+| `ctx.employmentActions` | `service` | [`employment-actions`](../packages/experimental/employment-actions) | - | - | - | Owns atomic reservations, budgets, attempts, leases, outbox records and reconciliation for Employment actions. |
+| `ctx.applyActionJournal` | `service` | [`employment-apply`](../packages/experimental/employment-apply) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | Reads the Electron Main dispatch journal for durable actions so restart recovery can reconcile unknown or expired dispatches through Schedule wakeups. |
+| `ctx.outboundRecovery` | `service` | [`employment-outbound`](../packages/experimental/employment-outbound) | - | [`employment-actions`](../packages/experimental/employment-actions) | - | Runs outbound recovery at startup and owns a durable one-shot Schedule wakeup while in-doubt sends or divergent messages remain. |
+| `ctx.employmentNotifications` | `service` | [`employment-notifications`](../packages/experimental/employment-notifications) | - | [`employment-apply`](../packages/experimental/employment-apply), [`employment-outbound`](../packages/experimental/employment-outbound), [`employment-automation`](../packages/experimental/employment-automation), [`employment-interview`](../packages/experimental/employment-interview) | - | Owns durable user-attention notifications, deterministic deduplication, acknowledgement, enabled delivery channels and the Remote watch stream. |
+| `ctx.applyPolicy` | `service` | [`employment-automation`](../packages/experimental/employment-automation) | - | [`employment-apply`](../packages/experimental/employment-apply) | - | Publishes the live autonomy and run-limit settings that Apply tools turn into atomic dispatch budgets; the automation plugin owns the scheduled run. |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | Retrieves and persists validated configuration by default on Desktop; consumers own the resulting product behavior. |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | Owns QR invitations, approved pairing requests, Remote browser credentials and the anonymous login document; its Client provides approval controls and an independent Token-link shortcut. |
 | `ctx.actionCards` | `service` | [`action-cards`](../packages/interaction/action-cards) | - | [`creation-recommendations`](../packages/extensions/creation-recommendations), [`client-ui-action-cards`](../packages/client/ui-action-cards) | - | Owns card state, user actions and status notices; card kinds register their actions and handlers. |
@@ -906,7 +936,7 @@ flowchart LR
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | Loads mods that defineMod plugins add, raises their hook chains from harness extension points, and draws the band above the prompt over its Remote. |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | Owns the Worker-hosted CDP target and the transport-independent Host and Client observation and Cordis-tree query API. |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | Producers (background bash/pwsh and PTY sends) register running work; record-declaring jobs additionally stream raw output for non-consuming observers; tool-jobs is the model-facing controller that reads, lists, and kills it; jobs-local is the process-local registry. |
-| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
+| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-search-brave`](../packages/web/web-search-brave), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | The backend saves oversized tool text and returns a model-facing locator plus retrieval hint; spill-policy is the tools/post-execute consumer that decides when to spill. |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | Discriminated interaction capability: the native backend opens one OS chooser on the host display, the browse backend serves listing/creation primitives for the in-app browser; dual-face backends fill ui-workspace directory-flow slots from their browser halves (no wire advertisement). |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | Plain node:http carrier: named-route registry, index transform taps, and the static dist fallback; web-transport plugins register their own routes. |

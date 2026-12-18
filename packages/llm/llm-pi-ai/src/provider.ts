@@ -24,7 +24,7 @@ import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messag
 import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generative-ai.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
-import { catalogProvider, PiAiCatalogError } from './catalog.ts'
+import { catalogProvider, OLLAMA_API, OLLAMA_BASE_URL, OLLAMA_PROVIDER_ID, PiAiCatalogError } from './catalog.ts'
 import { createProvider } from './models.ts'
 
 /**
@@ -167,6 +167,22 @@ function reuseCatalogProvider(base: Provider, spec: ProviderSpec): Provider {
  */
 export function buildProvider(spec: ProviderSpec): Provider {
   const catalog = catalogProvider(spec.provider)
+  if (catalog !== undefined && spec.provider === OLLAMA_PROVIDER_ID) {
+    // The synthesized catalog entry names the route but carries no protocol
+    // implementation; a local server is served by the protocol table instead.
+    const api = spec.api ?? OLLAMA_API
+    const factory = PROTOCOLS[api]
+    /* v8 ignore next -- OLLAMA_API is a key in PROTOCOLS */
+    if (factory === undefined) throw new PiAiCatalogError(`llm-pi-ai: provider "ollama" protocol "${api}" is unavailable`)
+    return createProvider({
+      id: spec.provider,
+      name: spec.displayName,
+      baseUrl: spec.baseURL ?? OLLAMA_BASE_URL,
+      auth: routeAuth(spec, catalog),
+      models: spec.models,
+      api: factory(),
+    })
+  }
   // A catalog route keeping its catalog protocol reuses the catalog provider;
   // an explicit protocol means the deployment is repointing the route at a
   // different wire format, which only the protocol table can serve.

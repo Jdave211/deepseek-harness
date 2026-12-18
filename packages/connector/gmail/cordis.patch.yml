@@ -1,0 +1,3 @@
+- insert:
+    - id: gmail
+      name: '@deepseek-ai/dsh-gmail'

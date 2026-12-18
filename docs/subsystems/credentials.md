@@ -57,6 +57,8 @@ interface CredentialInfo {
 
 `credentials/reference-updated (ref)` fires after a committed change to a provider-managed source — a `set`, an `unset`, or an external edit observed in storage. Ambient process-environment changes are not observable and never emit. Consumers do not need the event (they re-resolve per operation); it exists for configuration surfaces refreshing a "configured" badge.
 
+`ProviderSignInView` reports one settings-owned provider sign-in with an opaque `ProviderSignInId`, a `pending`, `authorized`, `cancelled` or `failed` status, an optional notice, and an optional pending question. A question carries its own `ProviderSignInPromptId`, presentation kind, message and optional choices. Answers travel only into `signInAnswer`; progress responses never return them. Attempts expire after fifteen minutes and are cancelled when their dialog closes.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -252,6 +254,35 @@ Host service backing the generated `ctx.remote.credentials` namespace. It carrie
  * @throws RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.
  */
 @Remote async unset(ref: string): Promise<void>
+
+/**
+ * Start one user-owned OAuth sign-in through the installed provider flow.
+ * @param provider - catalog provider route.
+ * @param method - requested OAuth method.
+ * @returns an expiring attempt identity and its current safe progress.
+ */
+@Remote signIn(provider: string, method: string): ProviderSignInView
+
+/**
+ * Read notices and pending questions without returning their answers.
+ * @param id - opaque attempt identity.
+ * @returns safe sign-in progress, or rejects an expired attempt.
+ */
+@Remote signInStatus(id: ProviderSignInId): ProviderSignInView
+
+/**
+ * Answer the exact pending question; the answer is never logged or echoed.
+ * @param id - opaque attempt identity.
+ * @param prompt - pending question identity.
+ * @param value - the human's answer.
+ */
+@Remote signInAnswer(id: ProviderSignInId, prompt: ProviderSignInPromptId, value: string): void
+
+/**
+ * Withdraw one attempt and discard its pending interaction.
+ * @param id - opaque attempt identity; expired identities are harmless.
+ */
+@Remote signInCancel(id: ProviderSignInId): void
 ```
 
 Source: [`packages/api/settings-controller/src/credentials.ts`](../../packages/api/settings-controller/src/credentials.ts)

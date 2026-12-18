@@ -1,0 +1,190 @@
+{
+  "baseline": "audited checkout, 2026-12-12",
+  "date": "2026-12-12",
+  "diagram": "/Users/davejaga/Desktop/projects/theharnesscompany/output/diagrams/careerops-final-design.excalidraw",
+  "diagram_sha256": "6bd5619737e89ee8846c7c9b535a3d0160ad42319129106c1128c9dce39e34dc",
+  "product_name": "Career Harness",
+  "groups": [
+    {
+      "component": "composition",
+      "diagram_nodes": [
+        "main",
+        "mode",
+        "main-loop",
+        "agent"
+      ],
+      "current_or_proposed_owners": [
+        "packages/bundle/employment/cordis.patch.yml",
+        "packages/experimental/employment-policy/src/index.ts",
+        "packages/experimental/employment-apply-protected/src/index.ts"
+      ],
+      "phases": [
+        0,
+        6
+      ],
+      "status": "implemented",
+      "evidence": "packages/bundle/employment/tests/composition.spec.ts, preset-composition.spec.ts (all three presets), application-boot.spec.ts"
+    },
+    {
+      "component": "memory",
+      "diagram_nodes": [
+        "playbooks",
+        "facts",
+        "events",
+        "context",
+        "review"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-memory/src/core.ts",
+        "packages/experimental/employment-memory/src/selector.ts",
+        "packages/experimental/employment-memory/src/store/index.ts",
+        "packages/experimental/employment-apply/src/domain.ts"
+      ],
+      "phases": [
+        1,
+        2,
+        6
+      ],
+      "status": "implemented",
+      "evidence": "packages/experimental/employment-memory/tests/memory.spec.ts, tests/tools.spec.ts"
+    },
+    {
+      "component": "authority_and_outcomes",
+      "diagram_nodes": [
+        "policy",
+        "verify",
+        "result"
+      ],
+      "current_or_proposed_owners": [
+        "apps/desktop/src/employment-vault.ts",
+        "apps/desktop/src/employment-apply.ts",
+        "packages/experimental/employment-actions (proposed)"
+      ],
+      "phases": [
+        0,
+        2,
+        3,
+        6
+      ],
+      "status": "implemented_local",
+      "evidence": "packages/experimental/employment-policy tests, employment-actions atomic budgets/journal/recovery wakeup tests, employment-apply submission/receipt/verification tests, employment-outbound provider-double tests, and apps/desktop tests for vault, Main broker ownership, phase-2 gate and browser interruption checkpoints"
+    },
+    {
+      "component": "apply_and_outbound",
+      "diagram_nodes": [
+        "tools",
+        "task",
+        "history",
+        "rules"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-apply",
+        "packages/experimental/employment-resume",
+        "packages/experimental/employment-outbound",
+        "packages/connector"
+      ],
+      "phases": [
+        3,
+        4,
+        6
+      ],
+      "status": "local_paths_implemented_live_validation_pending",
+      "evidence": "Apply verified submission/receipt completion and Outbound send/reconciliation/recovery are fixture-covered; Phase 6.6 adds deterministic reply rules with optional rubric-versioned judge, Schedule follow-ups with cancellation, cross-campaign suppression and bounded read-only inbound polling against doubles. Production AgentMail/Gmail send and inbound adapters remain external; see employment/tools/LIVE-VALIDATION.md"
+    },
+    {
+      "component": "interview_context",
+      "diagram_nodes": [
+        "interview",
+        "selector",
+        "provided",
+        "import",
+        "interview-context",
+        "interview-policy"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-interview/src/index.ts",
+        "packages/experimental/employment-interview/src/store",
+        "packages/experimental/employment-memory/src/selector.ts"
+      ],
+      "phases": [
+        0,
+        1,
+        5,
+        6
+      ],
+      "status": "implemented_local",
+      "evidence": "packages/experimental/employment-interview/tests/practice.spec.ts, tests/context.client.spec.tsx, snapshots/session/employment-interview"
+    },
+    {
+      "component": "interview_practice",
+      "diagram_nodes": [
+        "interview-loop",
+        "interview-tools",
+        "interviewer",
+        "feedback",
+        "local"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-interview",
+        "apps/desktop/src/employment-interview.ts"
+      ],
+      "phases": [
+        5,
+        6,
+        7
+      ],
+      "status": "local_practice_and_realtime_adapters_implemented_live_validation_pending",
+      "evidence": "Practice and rubric persistence, local recording/transcription/media analysis, the keyless Interview fixture, provider-agnostic realtime lifecycle and built-in Gemini Live/OpenAI Realtime adapters (short-lived credential issuance, Host caps, interruption/reconnect/device release, durable transcript segments and rubric segment/dimension evidence) are covered through HTTP/WebSocket and boundary doubles; adapters mount only with explicit consent, spend cap and price basis. Live credentials, audio transport and billing remain external as recorded in employment/tools/LIVE-VALIDATION.md"
+    },
+    {
+      "component": "evaluation",
+      "diagram_nodes": [
+        "ops",
+        "traces",
+        "evals",
+        "pass",
+        "improve",
+        "release"
+      ],
+      "current_or_proposed_owners": [
+        "packages/test-support/session-snapshot",
+        "packages/experimental/employment-evals"
+      ],
+      "phases": [
+        0,
+        8
+      ],
+      "status": "local_evaluation_release_infrastructure_implemented",
+      "evidence": "Phase 8 package employment-evals implements run manifests, null-cost/telemetry disclosure, DSH session JSONL/snapshot trace loading, Apply/Outbound/Interview hard checks, versioned semantic judge validation, failed-case replay, held-out release gates, independent release ledger and stock-DSH comparison; baseline fixtures and 18 boundary-double tests cover the package. Four keyless preset fixtures replay at HEAD; live judge credentials and paired real benchmarks remain external (employment/tools/LIVE-VALIDATION.md)."
+    },
+    {
+      "component": "actions",
+      "diagram_nodes": [
+        "policy",
+        "verify",
+        "events",
+        "review"
+      ],
+      "current_or_proposed_owners": [
+        "packages/experimental/employment-actions/src/core.ts",
+        "packages/storage/storage-domain/src/domain.ts",
+        "packages/storage/storage-sqlite/src/unit.ts",
+        "packages/storage/storage-json/src/single-unit.ts"
+      ],
+      "phases": [
+        2,
+        6
+      ],
+      "status": "core_implemented",
+      "evidence": "packages/experimental/employment-actions/tests/actions.spec.ts, packages/storage/storage-domain/tests/mutation.spec.ts"
+    }
+  ],
+  "baseline_checks": {
+    "test_files": 30,
+    "tests_passed": 285,
+    "snapshot_replays": 4,
+    "live_providers_tested": false,
+    "build_run": false
+  },
+  "refreshed": "2026-12-16"
+}

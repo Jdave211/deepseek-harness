@@ -9,11 +9,12 @@ import { bindSnapshotSelector, RemoteError } from '@deepseek-ai/dsh-client-test-
 import type {
   CredentialInfo, RemoteResult, SettingsNamespaceView,
 } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ProviderSignInId, ProviderSignInPromptId, ProviderSignInView } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import {
-  ModelsSection, needsSetup, providerCopy, providerTargetLabel, removeProviderProfile,
-} from '../src/client/ModelsSection.tsx'
-import type { ModelsSectionInjected, ModelsSectionProps } from '../src/client/ModelsSection.tsx'
+  ProvidersSection, needsSetup, providerCopy, providerTargetLabel, removeProviderProfile,
+} from '../src/client/ProvidersSection.tsx'
+import type { ProvidersSectionInjected, ProvidersSectionProps } from '../src/client/ProvidersSection.tsx'
 import { ApiKeyInput } from '../src/client/ApiKeyInput.tsx'
 import { ProviderEditor, pathOps } from '../src/client/ProviderEditor.tsx'
 import type { ProviderEditorProps } from '../src/client/ProviderEditor.tsx'
@@ -31,7 +32,7 @@ import { settingsSchema } from './settings-schema.client.ts'
 
 afterEach(cleanup)
 
-const t: ModelsSectionInjected['t'] = key => en[key]
+const t: ProvidersSectionInjected['t'] = key => en[key]
 const OPENAI_TARGET = { provider: 'openai', displayName: 'openai' }
 const openaiCopy = (template: string): string => providerCopy(template, OPENAI_TARGET)
 const DEEPSEEK_TARGET = { provider: 'deepseek-official', displayName: 'DeepSeek' }
@@ -217,6 +218,11 @@ function scriptedFace(overrides: {
   mutate?: ReturnType<typeof vi.fn>
   set?: ReturnType<typeof vi.fn>
   unset?: ReturnType<typeof vi.fn>
+  extraProviders?: readonly {
+    provider: string
+    displayName: string
+    nativeAuth?: { env: readonly string[]; oauth: boolean; keyless?: boolean }
+  }[]
 } = {}) {
   const providerNamespace = wireNamespaces().find(view => view.ns === 'llm-pi-ai')!
   const update = overrides.update ?? vi.fn(() => Promise.resolve(remoteOk(providerNamespace)))
@@ -243,6 +249,9 @@ function scriptedFace(overrides: {
         { provider: 'zombie', displayName: 'zombie', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'zombie'], active: false },
         { provider: 'broken', displayName: 'broken', settingsNs: 'llm-pi-ai', settingsPath: ['nope', 'x'], active: false },
         { provider: 'plain', displayName: 'plain', settingsNs: 'llm-plain', settingsPath: ['profiles', 'plain'], active: false },
+        ...(overrides.extraProviders ?? []).map(provider => ({
+          ...provider, settingsNs: 'llm-pi-ai', settingsPath: ['providers', provider.provider], active: false,
+        })),
       ].map(({ active: _active, ...entry }) => entry)))),
       discoverModels: vi.fn(() => Promise.resolve(remoteOk([]))),
     },
@@ -252,6 +261,14 @@ function scriptedFace(overrides: {
       mutate,
     },
     credentials: {
+      signIn: vi.fn((): Promise<RemoteResult<ProviderSignInView>> => Promise.resolve(remoteOk({
+        id: 'fixture-sign-in' as ProviderSignInId, status: 'pending', notice: { message: 'Sign in to your plan' },
+      }))),
+      signInStatus: vi.fn((): Promise<RemoteResult<ProviderSignInView>> => Promise.resolve(remoteOk({
+        id: 'fixture-sign-in' as ProviderSignInId, status: 'pending',
+      }))),
+      signInAnswer: vi.fn(async (): Promise<RemoteResult<void>> => remoteOk(undefined)),
+      signInCancel: vi.fn(async (): Promise<RemoteResult<void>> => remoteOk(undefined)),
       // Typed as the Remote answer rather than the success branch alone: a
       // case that scripts a refusal replaces this mock.
       describe: vi.fn((refs: string[]): Promise<RemoteResult<Record<string, CredentialInfo>>> =>
@@ -281,7 +298,18 @@ function ctxWith(face: object): PageContext {
   const existing = contexts.get(face)
   if (existing !== undefined) return existing
   const ctx = Object.assign(new Context(), { remote: { ...face,
-    models: { initializeDefaultModel: async () => ({ ok: true, value: undefined }) },
+    models: {
+      initializeDefaultModel: async () => ({ ok: true, value: undefined }),
+      catalog: async () => ({
+        ok: true,
+        value: {
+          default: { provider: 'openai', model: 'gpt-5' },
+          routableProviders: [],
+          groups: [],
+          failures: [],
+        },
+      }),
+    },
   } })
   contexts.set(face, ctx)
   return ctx
@@ -362,15 +390,15 @@ async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
   const controller = new ModelsSettingsStore(ctx, settingsSchema, mirror)
   await controller.load()
   const renderSlot = stubRenderSlot()
-  const injected: ModelsSectionProps = {
+  const injected: ProvidersSectionProps = {
     controller,
     useSnapshot: bindSnapshotSelector(controller.store),
     operations: operationsWith(face),
     schema: settingsSchema,
     t,
-    renderSlot: renderSlot as unknown as ModelsSectionProps['renderSlot'],
+    renderSlot: renderSlot as unknown as ProvidersSectionProps['renderSlot'],
   }
-  const view = render(<ModelsSection {...injected} />)
+  const view = render(<ProvidersSection {...injected} />)
   return { view, ctx, face, update, mutate, set, unset, controller, mirror, renderSlot }
 }
 
@@ -435,7 +463,7 @@ async function withProviderRows(scripted = scriptedFace(), team = 'hub-team') {
 const TEAM_TARGET = { provider: 'team-gateway', displayName: 'Team Gateway' }
 const BUNDLE_TARGET = { provider: 'bundle-gateway', displayName: 'Bundle Gateway' }
 
-describe('ModelsSection', () => {
+describe('ProvidersSection', () => {
   it('lays out a pi-ai provider row as a pi-ai route with the config it runs with, and offers no removal', async () => {
     const { controller, mutate } = await mountFace(await withProviderRows())
     const rows = new Map(controller.store.getSnapshot().rows.map(row => [row.entry.provider, row]))
@@ -538,7 +566,7 @@ describe('ModelsSection', () => {
     try {
       await act(async () => { refreshing = controller.load(); await started.promise })
       expect(controller.store.getSnapshot().namespaces.get('llm-deepseek')?.revision).toBe(0)
-      render(<ModelsSection
+      render(<ProvidersSection
         controller={controller}
         useSnapshot={bindSnapshotSelector(controller.store)}
         operations={operationsWith(face)}
@@ -687,7 +715,7 @@ describe('ModelsSection', () => {
       act(() => { refreshing = controller.load() })
       expect(add.disabled).toBe(true)
       expect(remove.disabled).toBe(true)
-      expect(screen.getByText('openai')).toBeTruthy()
+      expect(screen.getByText('OpenAI')).toBeTruthy()
       fireEvent.click(add)
       fireEvent.click(remove)
       expect(screen.queryByLabelText(en.provider)).toBeNull()
@@ -789,8 +817,8 @@ describe('ModelsSection', () => {
   })
 
   it('renders nothing before the slot injects its dependencies', () => {
-    const uninjected = {} as ModelsSectionProps
-    render(<ModelsSection {...uninjected} />)
+    const uninjected = {} as ProvidersSectionProps
+    render(<ProvidersSection {...uninjected} />)
     expect(document.body.textContent).toBe('')
   })
 
@@ -882,7 +910,7 @@ describe('ModelsSection', () => {
     // no stored apiKey → setup card.
     expect(screen.getByText('DeepSeek')).toBeTruthy()
     expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
-    expect(screen.getByText('openai')).toBeTruthy()
+    expect(screen.getByText('OpenAI')).toBeTruthy()
     expect(screen.queryByText('Active')).toBeNull()
     expect(screen.queryByText('Inactive')).toBeNull()
     expect(screen.getByText(en.add)).toBeTruthy()
@@ -896,7 +924,7 @@ describe('ModelsSection', () => {
     const configured = screen.getByRole('img', { name: en.credentialConfigured })
     expect(configured.getAttribute('title')).toBe(en.credentialConfigured)
     expect(configured.className).toContain('credentialDotConfigured')
-    expect(configured.closest('li')?.textContent).toContain('openai')
+    expect(configured.closest('li')?.textContent).toContain('OpenAI')
     // A missing key is worded beside its dot; the dot alone carries no name.
     const missing = screen.getByText(en.credentialMissing)
     expect(missing.closest('li')?.textContent).toContain('DeepSeek')
@@ -914,7 +942,7 @@ describe('ModelsSection', () => {
     )))
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
     await controller.load()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -925,9 +953,9 @@ describe('ModelsSection', () => {
 
     const missing = screen.getByText(en.credentialMissing)
     expect(missing.querySelector('[aria-hidden="true"]')?.className).toContain('credentialDotMissing')
-    expect(missing.closest('li')?.textContent).toContain('openai')
+    expect(missing.closest('li')?.textContent).toContain('OpenAI')
     expect(screen.queryByRole('img', { name: en.credentialConfigured })).toBeNull()
-    const unmarked = screen.getByText('zombie').closest('li')
+    const unmarked = screen.getByText('Zombie').closest('li')
     expect(unmarked?.querySelector('[role="img"]')).toBeNull()
     expect(unmarked?.textContent).not.toContain(en.credentialMissing)
   })
@@ -940,7 +968,7 @@ describe('ModelsSection', () => {
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
     await controller.load()
     cleanup()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -1882,7 +1910,7 @@ describe('ModelsSection', () => {
     face.credentials.describe = vi.fn(() => Promise.resolve(remoteFail('no credential provider')))
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
     await controller.load()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -2004,7 +2032,7 @@ describe('ModelsSection', () => {
     const controller = new ModelsSettingsStore(
       ctxWith(face.face), settingsSchema, new SettingsDescribeMirror(ctxWith(face.face)))
     await controller.load()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face.face)}
@@ -2027,7 +2055,7 @@ describe('ModelsSection', () => {
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
     await controller.load()
     cleanup()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -2068,7 +2096,7 @@ describe('ModelsSection', () => {
     const row = screen.getByRole('button', { name: openaiCopy(en.editProvider) }).closest('li')!
     fireEvent.click(within(row).getByRole('button', { name: openaiCopy(en.editProvider) }))
     expect(within(row).getByRole('button', { name: en.keyReplace })).toBeTruthy()
-    expect(within(row).getAllByText('openai')).toHaveLength(1)
+    expect(within(row).getAllByText('OpenAI')).toHaveLength(1)
     expect(within(row).queryByRole('button', { name: openaiCopy(en.editProvider) })).toBeNull()
     expect(within(row).getByRole('button', { name: openaiCopy(en.removeProvider) })).toBeTruthy()
   })
@@ -2132,7 +2160,7 @@ describe('ModelsSection', () => {
   it('seats the provider-card extension above the editor in the setup card and the add card', async () => {
     const { view, controller, face } = await mountFirstRun()
     view.unmount()
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -2450,7 +2478,7 @@ describe('ModelsSection', () => {
   it('loads on first render of an idle controller', async () => {
     const { face } = scriptedFace()
     const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
-    render(<ModelsSection
+    render(<ProvidersSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(face)}
@@ -3178,6 +3206,52 @@ it('renders the localized account row as signed in without an edit action', asyn
   expect(within(item).queryByText(en.edit)).toBeNull()
 })
 
+it('lists dormant providers under Popular providers and connects one through the catalog card', async () => {
+  await mountSection({ extraProviders: [{ provider: 'openrouter', displayName: 'openrouter' }] })
+  expect(screen.getByRole('heading', { name: en.connectedProviders })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: en.popularProviders })).toBeTruthy()
+  const connect = providerCopy(en.connectProvider, { provider: 'openrouter', displayName: 'OpenRouter' })
+  fireEvent.click(screen.getByRole('button', { name: connect }))
+  const provider = screen.getByRole('combobox', { name: en.provider })
+  expect((provider as HTMLSelectElement).value).toBe('openrouter')
+  // The custom-provider entry stays available beside the per-provider Connect actions.
+  expect(screen.queryByText(en.add)).toBeNull()
+})
+
+it('connects the built-in Ollama route without a credential', async () => {
+  await mountSection({ extraProviders: [{ provider: 'ollama', displayName: 'ollama', nativeAuth: { env: [], oauth: false, keyless: true } }] })
+  expect(screen.getByText(en['provider.description.ollama'])).toBeTruthy()
+  const connect = providerCopy(en.connectProvider, { provider: 'ollama', displayName: 'Ollama' })
+  fireEvent.click(screen.getByRole('button', { name: connect }))
+  const provider = screen.getByRole('combobox', { name: en.provider })
+  expect((provider as HTMLSelectElement).value).toBe('ollama')
+  expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+})
+
+it('opens account sign-in for every OAuth-capable provider and offers API-key fallback', async () => {
+  const { face } = await mountSection()
+  const connect = providerCopy(en.connectProvider, { provider: 'anthropic', displayName: 'Anthropic' })
+  fireEvent.click(screen.getByRole('button', { name: connect }))
+  await waitFor(() => { expect(face.credentials.signIn).toHaveBeenCalledWith('anthropic', 'oauth') })
+  fireEvent.click(screen.getByRole('button', { name: en['provider.signIn.useApiKey'] }))
+  const provider = screen.getByRole('combobox', { name: en.provider })
+  expect((provider as HTMLSelectElement).value).toBe('anthropic')
+})
+
+it('reveals the remaining dormant providers through Show more providers', async () => {
+  const extraProviders = Array.from({ length: 7 }, (_, index) => ({
+    provider: `extra-${String(index)}`,
+    displayName: `Extra ${String(index)}`,
+  }))
+  await mountSection({ extraProviders })
+  expect(screen.queryByText('Extra 6')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.showMoreProviders }))
+  expect(screen.getByText('Extra 6')).toBeTruthy()
+  expect(screen.getByRole('button', { name: en.showFewerProviders })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en.showFewerProviders }))
+  expect(screen.queryByText('Extra 6')).toBeNull()
+})
+
 it.each([es, fr, de, ru, pt])('keeps capacity examples in translated validation messages parseable', (dictionary) => {
   for (const [key, examples] of [
     ['modelContextInvalid', ['131072', '256K', '1M']],
@@ -3189,4 +3263,61 @@ it.each([es, fr, de, ru, pt])('keeps capacity examples in translated validation 
       expect(parseCapacity(token!)).toBeGreaterThan(0)
     }
   }
+})
+
+it('connects GPT Agent through the Codex account flow instead of asking for an OpenAI API key', async () => {
+  const { face, view } = await mountSection({ extraProviders: [{ provider: 'openai-codex', displayName: 'GPT Agent', nativeAuth: { env: [], oauth: true } }] })
+  fireEvent.click(screen.getByRole('button', { name: 'Connect GPT Agent (openai-codex)' }))
+  await waitFor(() => { expect(face.credentials.signIn).toHaveBeenCalledWith('openai-codex', 'oauth') })
+  expect(await screen.findByText('Sign in to your plan')).toBeTruthy()
+  expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+  view.unmount()
+  expect(face.credentials.signInCancel).toHaveBeenCalledWith('fixture-sign-in')
+})
+
+it('offers no API-key fallback for an account-only route', async () => {
+  await mountSection({ extraProviders: [{ provider: 'openai-codex', displayName: 'GPT Agent', nativeAuth: { env: [], oauth: true } }] })
+  fireEvent.click(screen.getByRole('button', { name: 'Connect GPT Agent (openai-codex)' }))
+  await screen.findByText('Sign in to your plan')
+  expect(screen.queryByRole('button', { name: en['provider.signIn.useApiKey'] })).toBeNull()
+})
+
+it('closes the account dialog without connecting', async () => {
+  await mountSection()
+  fireEvent.click(screen.getByRole('button', { name: providerCopy(en.connectProvider, { provider: 'anthropic', displayName: 'Anthropic' }) }))
+  await screen.findByText('Sign in to your plan')
+  fireEvent.click(screen.getByRole('button', { name: en.cancel }))
+  await waitFor(() => { expect(screen.queryByText(en['provider.signIn.title'])).toBeNull() })
+})
+
+it('closes the dialog and refreshes the directory after the account authorizes', async () => {
+  const { face, controller } = await mountSection()
+  face.credentials.signIn.mockResolvedValueOnce(remoteOk({
+    id: 'fixture-attempt' as ProviderSignInId, status: 'authorized',
+  }))
+  const load = vi.spyOn(controller, 'load')
+  fireEvent.click(screen.getByRole('button', { name: providerCopy(en.connectProvider, { provider: 'anthropic', displayName: 'Anthropic' }) }))
+  await waitFor(() => { expect(load).toHaveBeenCalled() })
+  expect(screen.queryByText(en['provider.signIn.title'])).toBeNull()
+})
+
+it('binds every account sign-in step to its Remote and surfaces a refusal', async () => {
+  const { face } = scriptedFace()
+  const operations = operationsWith(face).providerSignIn!
+  const view: ProviderSignInView = { id: 'fixture-attempt' as ProviderSignInId, status: 'pending' }
+  face.credentials.signIn.mockResolvedValueOnce(remoteOk(view))
+  expect(await operations.begin('anthropic')).toEqual(view)
+  face.credentials.signInStatus.mockResolvedValueOnce(remoteOk(view))
+  expect(await operations.read(view.id)).toEqual(view)
+  await operations.answer(view.id, 'fixture-question' as ProviderSignInPromptId, 'synthetic')
+  expect(face.credentials.signInAnswer).toHaveBeenCalledWith(view.id, 'fixture-question', 'synthetic')
+  await operations.cancel(view.id)
+  expect(face.credentials.signInCancel).toHaveBeenCalledWith(view.id)
+  face.credentials.signIn.mockResolvedValueOnce(remoteFail('account refused'))
+  await expect(operations.begin('anthropic')).rejects.toThrow('account refused')
+  face.credentials.signInStatus.mockResolvedValueOnce(remoteFail('status refused'))
+  await expect(operations.read(view.id)).rejects.toThrow('status refused')
+  face.credentials.signInAnswer.mockResolvedValueOnce(remoteFail('answer refused'))
+  await expect(operations.answer(view.id, 'fixture-question' as ProviderSignInPromptId, 'synthetic'))
+    .rejects.toThrow('answer refused')
 })

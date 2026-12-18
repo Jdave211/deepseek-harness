@@ -732,6 +732,106 @@ type ObjectJsonSchema = JsonSchemaNode & { type: 'object' }
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxapplyactionjournal--applyactionjournal"></a>
+
+### `ctx.applyActionJournal` — `ApplyActionJournal`
+
+The `applyActionJournal` service.
+
+```ts cordis-catalog
+/**
+ * Read one action's Main journal state.
+ * @param actionId - Host action identity.
+ * @returns the durable Main journal state.
+ */
+async state(actionId: string): Promise<JournalState>
+```
+
+Source: [`packages/experimental/employment-apply/src/journal.ts`](../../packages/experimental/employment-apply/src/journal.ts)
+
+<a id="ctxapplypolicy--applypolicy"></a>
+
+### `ctx.applyPolicy` — `ApplyPolicy`
+
+Current automation policy, provided by the automation plugin.
+
+```ts cordis-catalog
+/**
+ * Read the live automation policy.
+ * @returns the live policy snapshot; volatile settings change without remounting.
+ */
+current(): ApplyAutomationSettings
+```
+
+Source: [`packages/experimental/employment-automation/src/policy.ts`](../../packages/experimental/employment-automation/src/policy.ts)
+
+<a id="ctxemploymentactions--employmentactions"></a>
+
+### `ctx.employmentActions` — `EmploymentActions`
+
+The `employmentActions` service.
+
+```ts cordis-catalog
+/**
+ * Attach the native journal reader used for restart recovery.
+ * @param reader - reads one action's native journal state.
+ * @returns the disposer detaching this reader.
+ */
+attachJournal(reader: JournalReader): () => void
+
+/**
+ * Recover every unknown or expired-dispatched action against the attached journal.
+ * @returns one outcome per recoverable action.
+ */
+async recoverAll(): Promise<RecoveryOutcome[]>
+```
+
+Source: [`packages/experimental/employment-actions/src/index.ts`](../../packages/experimental/employment-actions/src/index.ts)
+
+<a id="ctxemploymentnotifications--employmentnotifications"></a>
+
+### `ctx.employmentNotifications` — `EmploymentNotifications`
+
+The `employmentNotifications` Host service.
+
+```ts cordis-catalog
+/**
+ * Emit one notification for enabled channels.
+ * @param input - typed event kind, severity, dedupe key and deep link.
+ * @returns the created or existing notification and channels delivered now.
+ */
+async emit(input: NotificationInput): Promise<NotificationEmitResult>
+
+/**
+ * Publish one notification from a trusted browser surface.
+ * @param input - event kind, severity, dedupe key and deep link.
+ * @returns the created or existing notification and channels delivered now.
+ */
+@Remote('publish') async publish(input: NotificationInput): Promise<NotificationEmitResult>
+
+/**
+ * Read every unacknowledged notification in creation order.
+ * @returns durable unacknowledged notifications.
+ */
+@Remote('list') list(): Promise<EmploymentNotification[]>
+
+/**
+ * Acknowledge one notification; repeated calls preserve the first acknowledgement.
+ * @param id - notification identity.
+ * @returns the acknowledged notification, or null when absent.
+ */
+@Remote('acknowledge') async acknowledge(id: string): Promise<EmploymentNotification | null>
+
+/**
+ * Follow unacknowledged notifications, yielding a baseline then each change.
+ * @param signal - Client observation lifetime.
+ * @returns current notifications and every later change, coalesced before the next read.
+ */
+@Remote({ mode: 'stream' }) async *watch(signal: AbortSignal): AsyncIterable<NotificationSnapshot>
+```
+
+Source: [`packages/experimental/employment-notifications/src/index.ts`](../../packages/experimental/employment-notifications/src/index.ts)
+
 <a id="ctxenvironmentoption--environmentoptionservice"></a>
 
 ### `ctx.environmentOption` — `EnvironmentOptionService`
@@ -791,6 +891,14 @@ Serves the New Session execution-environment option. The environments and the Se
 Types: [Session](session.zh.md)
 
 Source: [`packages/experimental/client-ui-environment/src/index.ts`](../../packages/experimental/client-ui-environment/src/index.ts)
+
+<a id="ctxoutboundrecovery--outboundrecovery"></a>
+
+### `ctx.outboundRecovery` — `OutboundRecovery`
+
+The `outboundRecovery` Host service.
+
+Source: [`packages/experimental/employment-outbound/src/recovery.ts`](../../packages/experimental/employment-outbound/src/recovery.ts)
 
 <a id="ctxtoolenvironments--toolenvironmentservice"></a>
 

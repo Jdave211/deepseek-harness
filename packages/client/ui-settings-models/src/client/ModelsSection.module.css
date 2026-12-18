@@ -6,7 +6,7 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
   max-width: 720px;
   color: var(--dsw-alias-label-primary);
 }
@@ -43,21 +43,29 @@
 .rows {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
 }
 
-/* Provider cards share the settings material; editors use the inset module fill. */
+.rows:empty {
+  display: none;
+}
+
+/* Connected providers share one group; expanded editors retain their own fill. */
 .rowCard {
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-settings-card-fill);
-  border-radius: var(--dsw-radius-xl);
-  padding: 12px 14px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 14px 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.rowCard:last-child {
+  border-bottom: none;
 }
 
 /* A row whose editor is open is the editing surface: the module fill of the
@@ -66,6 +74,8 @@
 .rowCardOpen {
   border-color: transparent;
   background: var(--dsw-alias-bg-module-platform);
+  border-radius: var(--dsw-radius-xl);
+  margin-inline: -16px;
   padding: 14px 16px;
 }
 
@@ -1285,3 +1295,146 @@ select.input {
     font-size: 16px;
   }
 }
+
+/* Provider-page groups: connected rows, then dormant providers with Connect. */
+.providerGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.groupEmpty {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.popularRows {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.popularRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 0;
+  box-sizing: border-box;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.popularRow:last-child {
+  border-bottom: none;
+}
+
+.popularName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.popularRow .connectButton {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-sm);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* Models page: one collapsible catalog card per connected provider. */
+.modelSearchRow {
+  display: flex;
+}
+
+.modelGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.modelGroupHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.modelGroupHead .foldMeta {
+  margin-left: auto;
+}
+
+.modelRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.modelRows[hidden] {
+  display: none;
+}
+
+.modelRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.modelRow:first-child {
+  border-top: none;
+}
+
+.modelRowCopy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.modelRowName {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.modelRowDescription {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.popularCopy { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.popularDescription { color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; }
+.signInContent { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.signInContent input, .signInContent select { padding: 8px; color: inherit; background: var(--dsw-alias-settings-card-fill); border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBrowserAddress } from '../src/client/browser/url.ts'
+import { parseBrowserAddress, parseBrowserEntry } from '../src/client/browser/url.ts'
 
 const APP = 'https://dsh.example'
 
@@ -48,5 +48,30 @@ describe('Browser address policy', () => {
     expect(parseBrowserAddress('https://example.test', 'not an origin')).toMatchObject({ ok: true })
     expect(parseBrowserAddress('https://example.test')).toMatchObject({ ok: true })
     expect(parseBrowserAddress('https://example.test', 'null')).toMatchObject({ ok: true })
+  })
+})
+
+describe('Browser omnibox entry', () => {
+  it('opens host-like input and searches everything else', () => {
+    expect(parseBrowserEntry('example.com/path', APP)).toEqual({
+      ok: true, target: { kind: 'https', url: 'https://example.com/path', title: 'example.com' },
+    })
+    expect(parseBrowserEntry('localhost:5173', APP)).toMatchObject({ ok: true, target: { kind: 'https' } })
+    expect(parseBrowserEntry('127.0.0.1:8799/x', APP)).toMatchObject({ ok: true, target: { kind: 'https' } })
+    const search = parseBrowserEntry('stripe product engineer', APP)
+    expect(search).toMatchObject({ ok: true, target: { kind: 'https' } })
+    if (!search.ok) throw new Error('search refused')
+    const url = new URL(search.target.url)
+    expect(url.origin).toBe('https://www.google.com')
+    expect(url.pathname).toBe('/search')
+    expect(url.searchParams.get('q')).toBe('stripe product engineer')
+    expect(search.target.title).toBe('stripe product engineer')
+  })
+
+  it('keeps strict refusals for privileged addresses', () => {
+    expect(parseBrowserEntry('', APP)).toEqual({ ok: false, reason: 'empty' })
+    expect(parseBrowserEntry('javascript:alert(1)', APP)).toEqual({ ok: false, reason: 'protocol' })
+    expect(parseBrowserEntry('https://user:secret@example.com', APP)).toEqual({ ok: false, reason: 'credentials' })
+    expect(parseBrowserEntry('https://dsh.example/app', APP)).toEqual({ ok: false, reason: 'application-origin' })
   })
 })

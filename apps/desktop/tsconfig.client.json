@@ -24,6 +24,12 @@
     },
     {
       "path": "../../packages/client/ui-file-actions"
+    },
+    {
+      "path": "../../packages/experimental/employment-automation/tsconfig.client.json"
+    },
+    {
+      "path": "../../packages/experimental/employment-interview/tsconfig.client.json"
     }
   ]
 }

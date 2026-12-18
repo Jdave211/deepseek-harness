@@ -30,6 +30,43 @@ runKvBackendContract('json', async () => {
 describe('json backend specifics', () => {
   const descriptor = { name: 'shape', version: 1, tables: ['t'], hasGlobal: true }
 
+  it('applies a conditional mutation atomically and rejects a stale condition', async () => {
+    const root = await freshRoot()
+    const backend = new JsonStorageBackend(root)
+    const unit = await backend.kv.open(descriptor)
+    await unit.putRecord('t', 'budget', { used: 0 })
+    const applied = await unit.applyMutation?.({
+      conditions: [{ table: 't', key: 'budget', value: { used: 0 } }],
+      writes: [
+        { table: 't', key: 'budget', value: { used: 1 } },
+        { table: 't', key: 'reservation', value: { id: 'first' } },
+      ],
+    })
+    expect(applied).toBe(true)
+    expect((await unit.loadAll()).tables['t']).toEqual({
+      budget: { used: 1 },
+      reservation: { id: 'first' },
+    })
+    const stale = await unit.applyMutation?.({
+      conditions: [{ table: 't', key: 'budget', value: { used: 0 } }],
+      writes: [{ table: 't', key: 'reservation', value: { id: 'second' } }],
+    })
+    expect(stale).toBe(false)
+    expect((await unit.loadAll()).tables['t']).toEqual({
+      budget: { used: 1 },
+      reservation: { id: 'first' },
+    })
+    await backend.close()
+  })
+
+  it('does not implement conditional mutation for the per-record layout', async () => {
+    const root = await freshRoot()
+    const backend = new JsonStorageBackend(root)
+    const unit = await backend.kv.open({ name: 'shape', version: 1, tables: ['t'], hasGlobal: false, layout: 'per-record' })
+    expect(Object.hasOwn(unit, 'applyMutation')).toBe(false)
+    await backend.close()
+  })
+
   it('publishes a human-readable pretty-printed file', async () => {
     const root = await freshRoot()
     const backend = new JsonStorageBackend(root)

@@ -39,6 +39,8 @@ describe('THIRD_PARTY_NOTICES.md', () => {
     expect(generated).toContain(`| [\`numpy\`](https://github.com/numpy/numpy) | ${primaryRuntimeLock.pythonPackages.numpy} | BSD-3-Clause |`)
     expect(generated).toContain('## LibreOffice conversion kit')
     expect(generated).toContain('Recipients must have access to those corresponding sources and notices.')
+    expect(generated).toContain('## MuPDF document editing engine')
+    expect(generated).toContain('provide access to the corresponding source')
     expect(generated.split('## Development-only npm dependencies')[0]).toContain('| [`chrome-devtools-frontend`]')
     expect(generated.split('## Development-only npm dependencies')[0]).toContain('| [`@botiverse/oar`]')
     expect(generated).toContain('third-party license and notice files supplied by the npm source')
@@ -116,6 +118,19 @@ describe('tierExternalDeps', () => {
       expect(() => { assertRuntimeLicenses([dependency]) }).toThrow(`${dependency.name} (${dependency.license})`)
     }
     expect(isPermissive('MPL-2.0')).toBe(false)
+  })
+
+  it('limits the MuPDF AGPL exception to its reviewed package identity and terms', () => {
+    expect(() => { assertRuntimeLicenses([{ name: 'mupdf', license: 'AGPL-3.0-or-later' }]) }).not.toThrow()
+    for (const dependency of [
+      { name: 'unrelated-library', license: 'AGPL-3.0-or-later' },
+      { name: '@deepseek-ai/dsh-mupdf', license: 'AGPL-3.0-or-later' },
+      { name: 'mupdf', license: 'AGPL-3.0-only' },
+      { name: 'mupdf', license: 'GPL-3.0-only' },
+      { name: 'mupdf', license: 'UNKNOWN' },
+    ]) {
+      expect(() => { assertRuntimeLicenses([dependency]) }).toThrow(`${dependency.name} (${dependency.license})`)
+    }
   })
 
   it('keeps license rejection active when a browser library is declared for development', () => {

@@ -1,0 +1,3 @@
+# The tool plugin mounts inside the Apply preset, which owns this capability.
+# This bundle still installs the package so its Plugins setup client loads.
+- insert: []

@@ -6,6 +6,8 @@
  * seat with `makeTranslate(zh, commonZh)` instead of re-implementing the
  * chain per suite.
  */
+/** Mirrors LocaleRuntime's deployment defaults for suites that render without a configured product name. */
+const DEFAULT_LOCALE_TERMS: Readonly<Record<string, string>> = { productName: 'DeepSeek Harness', productShortName: 'DSH' }
 
 /**
  * Build a translate stub resolving through `dicts` in order (namespace
@@ -25,8 +27,9 @@ export function makeTranslate(
         break
       }
     }
-    if (!params) return template
-    return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-      name in params ? String(params[name]) : match)
+    return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+      if (params !== undefined && name in params) return String(params[name])
+      return DEFAULT_LOCALE_TERMS[name] ?? match
+    })
   }
 }

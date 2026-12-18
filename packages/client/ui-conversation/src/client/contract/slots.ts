@@ -197,6 +197,10 @@ export type UseConversation = SnapshotSelectorHook<ConversationSnapshot>
 export type UseConversationViews = SnapshotSelectorHook<readonly ViewTab[]>
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface GlobalStandardProps {
+    /** Selected preset for a home that has no bound Session; optional without a selection provider. */
+    useHomePreset?: SnapshotSelectorHook<string | undefined>
+  }
   interface SlotFactoryMap {
     /** Parse one original text and render its business nodes through the owned keyed Slot. */
     'conversation.user.text': {
@@ -292,6 +296,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * portal to the document body because the docked composer contains them.
      */
     'conversation.composer': { kind: 'chain'; scope: 'session'; owner: ComposerChainProps }
+    /**
+     * Complete blank-home hero content, including the headline and the Workspace/preset controls.
+     * A chain entry whose owner `preset` matches replaces it with a deployment-owned surface; the
+     * resident composer stays outside this slot.
+     */
+    'conversation.hero.home': { kind: 'chain'; scope: 'session-maybe'; owner: HeroHomeOwnerProps }
     /** Workspace picker shown by the blank-session Hero. */
     'conversation.hero.workspace': { kind: 'single'; scope: 'root'; owner: EmptyWorkspaceOwnerProps }
     /** Layers wrapping the Conversation scroll body; `hero` reports a blank, standalone home. */
@@ -386,6 +396,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         'conversation.composer': { kind: 'chain'; scope: 'session' }
         'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe' }
         'conversation.input.dock': { kind: 'list'; scope: 'session' }
+        'conversation.hero.home': { kind: 'chain'; scope: 'session-maybe' }
         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
@@ -720,6 +731,12 @@ export interface ComposerChainProps {
 export interface HeroFrameOwnerProps {
   /** Whether the body shows the blank home of a standalone, non-embedded Conversation. */
   hero: boolean
+}
+
+/** Blank-home state exposed to hero replacements. */
+export interface HeroHomeOwnerProps {
+  /** Agent preset recorded by the blank Session, or the selected home preset before a Session exists. */
+  readonly preset: string | undefined
 }
 
 /** Brand-mark presentation selected by the blank home. */

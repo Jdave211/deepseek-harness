@@ -88,6 +88,10 @@ function actionInjectedOf(c: TestClient): SettingsDocumentActionInjected {
 
 function expectSeated(c: TestClient): void {
   for (const [name, component] of SEATS) {
+    if (name === 'settings.section') {
+      expect(ownEntries(c, name).map(entry => entry.component)).toContain(component)
+      continue
+    }
     expect(ownEntries(c, name).map(entry => entry.component)).toEqual([component])
   }
 }
@@ -99,17 +103,17 @@ function setPageUrl(url: string): void {
 
 describe('ui-settings-general apply', () => {
   it('declares the services it uses', () => {
-    expect(inject).toEqual(['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess'])
+    expect(inject).toEqual(['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess', 'workspaces'])
   })
 
-  it('fills the five seats of the shell it declares, with the locale-following General label', async ({ mock, start }) => {
+  it('fills the shell seats it declares, with the locale-following Preferences label', async ({ mock, start }) => {
     const { c } = await client(mock, start)
     expect(c.ctx.locale.getSnapshot().active).toBe('zh')
     expectSeated(c)
     const entry = generalEntry(c)
-    expect(entry.options).toMatchObject({ id: 'general', order: 0 })
+    expect(entry.options).toMatchObject({ id: 'general', order: 0, group: 'preferences' })
     // The nav label is a locale-following thunk; owners resolve at read time.
-    expect(generalLabel(c)).toBe('通用设置')
+    expect(generalLabel(c)).toBe('偏好设置')
     expect(c.ctx.slots.spec('settings.general.item')).toEqual({ kind: 'list', scope: 'root' })
     // The shared developer-tool control belongs to General; onboarding remains feature-owned.
     expect(c.ctx.slots.spec('settings.general.group')).toEqual({ kind: 'list', scope: 'root' })
@@ -132,6 +136,24 @@ describe('ui-settings-general apply', () => {
       expect(c.ctx.slots.entries(name).find(row => row.component === component)!.locale).toBe(NS)
     }
   }, COLD_BOOT_TIMEOUT_MS)
+
+  it('projects Workspaces for the Projects page and opens Remote connection from Browser', async ({ mock, start }) => {
+    const { c } = await client(mock, start)
+    const entries = c.ctx.slots.entries('settings.section')
+    const projects = entries.find(entry => entry.options.id === 'projects')!
+    const projectsInject = projects.inject as never as () => import('../src/client/ProjectsSection.tsx').ProjectsSectionInjected
+    const injected = projectsInject()
+    const source = injected.hooks.projects
+    expect(Array.isArray(source.getSnapshot())).toBe(true)
+    // A second read without a Workspace snapshot change reuses the cached rows.
+    expect(source.getSnapshot()).toBe(source.getSnapshot())
+    const listener = vi.fn()
+    source.subscribe(listener)()
+    const browser = entries.find(entry => entry.options.id === 'browser')!
+    const browserInject = browser.inject as never as () => import('../src/client/BrowserSection.tsx').BrowserSectionInjected
+    const browserInjected = browserInject()
+    browserInjected.openRemoteConnection()
+  })
 
   it('reports a Coding Tools toggle only when a known value changes to the requested one', async ({ mock, start }) => {
     const { c } = await client(mock, start)
@@ -274,14 +296,14 @@ describe('ui-settings-general apply', () => {
     // subscription), not re-registration.
     SEATS.forEach(([name], i) => {
       expect(c.ctx.slots.getVersion(name)).toBe(zhVersions[i]!)
-      expect(ownEntries(c, name)).toHaveLength(1)
+      expect(ownEntries(c, name)).toHaveLength(name === 'settings.section' ? 6 : 1)
     })
-    expect(generalLabel(c)).toBe('General')
+    expect(generalLabel(c)).toBe('Preferences')
     await vi.waitFor(() => {
       expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces).toEqual([english])
     })
     c.ctx.locale.setLocale('zh')
-    expect(generalLabel(c)).toBe('通用设置')
+    expect(generalLabel(c)).toBe('偏好设置')
     await vi.waitFor(() => {
       expect(settings.mutate.mock.calls).toEqual([
         [LOCALE_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'en' }], 0],
@@ -344,7 +366,7 @@ describe('ui-settings-general apply', () => {
     })
     await vi.waitFor(() => {
       expect(c.ctx.locale.getSnapshot().active).toBe('en')
-      expect(generalLabel(c)).toBe('General')
+      expect(generalLabel(c)).toBe('Preferences')
     })
     settings.describe.mockResolvedValue(ok({
       writable: true, hasDocument: false, namespaces: [localeView('zh', 2)],
@@ -353,7 +375,7 @@ describe('ui-settings-general apply', () => {
     await c.mock.streams.opened('$events', 2)
     await vi.waitFor(() => {
       expect(c.ctx.locale.getSnapshot().active).toBe('zh')
-      expect(generalLabel(c)).toBe('通用设置')
+      expect(generalLabel(c)).toBe('偏好设置')
     })
     expect(settings.mutate).not.toHaveBeenCalled()
   })
@@ -378,9 +400,9 @@ describe('ui-settings-general apply', () => {
     const chinese = localeView('zh', 2)
     settings.mutate.mockResolvedValueOnce(ok(english)).mockResolvedValueOnce(ok(chinese))
     c.ctx.locale.setLocale('en')
-    expect(generalLabel(c)).toBe('General')
+    expect(generalLabel(c)).toBe('Preferences')
     c.ctx.locale.setLocale('zh')
-    expect(generalLabel(c)).toBe('通用设置')
+    expect(generalLabel(c)).toBe('偏好设置')
     await vi.waitFor(() => {
       expect(settings.mutate.mock.calls).toEqual([
         [LOCALE_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'en' }], 0],

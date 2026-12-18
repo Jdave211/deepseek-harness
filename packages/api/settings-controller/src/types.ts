@@ -6,7 +6,7 @@
  *
  * @module @deepseek-ai/dsh-api-settings-controller/types
  */
-
+import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmModelBadge } from '@deepseek-ai/dsh-llm/types'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -90,4 +90,25 @@ export interface ModelCatalog {
   readonly routableProviders: readonly string[]
   readonly groups: readonly ModelProviderGroup[]
   readonly failures: readonly ModelCatalogFailure[]
+}
+
+/** Opaque identity of one expiring provider sign-in. */
+export type ProviderSignInId = Branded<'ProviderSignInId'>
+
+/** Opaque identity of one pending provider question. */
+export type ProviderSignInPromptId = Branded<'ProviderSignInPromptId'>
+
+/** Safe provider sign-in progress for the initiating settings surface. */
+export interface ProviderSignInView {
+  /** Opaque, expiring attempt identity. */
+  readonly id: ProviderSignInId
+  readonly status: 'pending' | 'authorized' | 'cancelled' | 'failed'
+  readonly notice?: { readonly message: string; readonly url?: string; readonly code?: string }
+  readonly prompt?: {
+    readonly id: ProviderSignInPromptId
+    readonly kind: 'text' | 'secret' | 'select'
+    readonly message: string
+    readonly placeholder?: string
+    readonly options?: readonly { readonly id: string; readonly label: string; readonly description?: string }[]
+  }
 }

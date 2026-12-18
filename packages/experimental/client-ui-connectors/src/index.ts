@@ -17,6 +17,7 @@ import { Config as ServerRowConfig } from '@deepseek-ai/dsh-mcp-manager/server'
 import type { ChangeResult, PluginEntryId, PluginManager } from '@deepseek-ai/dsh-plugin-manager'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
+import { IntegrationSignIn } from './integration-sign-in.ts'
 import { serverCopy } from './server-copy.ts'
 import { entryFromDraft, entryRefs, holdsExpression, ownedRefs, validateDraft } from './server-form.ts'
 import type { CustomServersList, CustomServerStatus, CustomServerView, ServerDraft } from './types.ts'
@@ -127,6 +128,7 @@ export class Connectors extends TypertRemoteService {
   constructor(ctx: Context) {
     super(ctx, 'connectors')
     this.host = ctx
+    ctx.inject(['tools'], scope => scope.plugin(IntegrationSignIn))
     ctx.on('app-boot/config-reload', () => { this.changed() })
     ctx.on('plugin-manager/changed', () => { this.changed() })
     ctx.effect(() => () => { this.lifetime.abort() }, 'connectors: server streams')

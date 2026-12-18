@@ -73,7 +73,7 @@ export async function apply(ctx: Context): Promise<void> {
     }), 'remote-connection: login address')
     scope.on('connection/reset', () => { void controller.reconnect() })
     scope.slots.inject('settings.section', () => scope.slots.register({
-      name: 'settings.section', id: 'remote-connection', order: 25,
+      name: 'settings.section', id: 'remote-connection', order: 31, group: 'browser',
       label: () => t('title'),
       inject: () => ({ onLeave: () => { link.resetCopyWarning() } }),
       children: {

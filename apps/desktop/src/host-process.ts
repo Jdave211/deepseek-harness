@@ -24,9 +24,14 @@ export interface DesktopHostChannel {
   /**
    * @param child - The spawned Host process; the channel sends on it only while it is connected.
    * @param host - `fail` reports an unexpected Host failure; `stopping` is true once Main requested teardown.
+   *   `signal` cancels feature work on teardown or failure.
    * @returns Receiver offered every Host message first; true claims the message, false leaves it to the shell events.
    */
-  attach(child: DesktopHostChild, host: { fail(error: Error): void; stopping(): boolean }): (message: unknown) => boolean
+  attach(child: DesktopHostChild, host: {
+    fail(error: Error): void
+    stopping(): boolean
+    readonly signal: AbortSignal
+  }): (message: unknown) => boolean
 }
 
 interface ReadyEvent {
@@ -226,6 +231,7 @@ export class DesktopHostProcess {
   private exitPromise: Promise<void> | undefined
   private stderr = ''
   private failureReported = false
+  private readonly lifetime = new AbortController()
   private stopping = false
   private shutdownCompleted = false
   private nextControlId = 1
@@ -277,6 +283,7 @@ export class DesktopHostProcess {
     const receivers = channels.map(channel => channel.attach(child, {
       fail: (error) => { this.fail(error) },
       stopping: () => this.stopping,
+      signal: this.lifetime.signal,
     }))
     child.on('message', (message: unknown) => {
       if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'plugin-operation') {
@@ -417,6 +424,7 @@ export class DesktopHostProcess {
     const child = this.child
     if (child === undefined) return
     this.stopping = true
+    this.lifetime.abort()
     this.options.onPlatformSession?.(null)
     if (child.connected) child.send({ type: 'shutdown' }, (error) => { if (error !== null) this.fail(error) })
     const exited = this.exitPromise ?? Promise.resolve()
@@ -436,6 +444,7 @@ export class DesktopHostProcess {
   }
 
   private fail(error: Error): void {
+    this.lifetime.abort()
     if (this.runId !== undefined) Object.assign(error, { hostRunId: this.runId })
     this.options.onPlatformSession?.(null)
     this.readyReject(error)

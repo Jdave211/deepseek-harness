@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AgentMail",
+    "description": "从 AgentMail 收件箱读取和发送邮件。"
+  }
+}

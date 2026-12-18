@@ -1,13 +1,15 @@
 /** Common browser chrome; a presentation adapter attaches the page inside its content container. */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { SyntheticEvent, ReactNode } from 'react'
 import {
   Button,
+  IconShieldOutlineRegular,
   IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular,
   IconLinkOutlineRegular,
   IconRefreshOutlineRegular, Tooltip,
   IconRightUpOutlineRegular,
+  IconGlobeOutlineRegular,
   SHIELD_OUTLINE_PATH,
   ICON_REGULAR_STROKE,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -16,9 +18,31 @@ import type { BrowserInjected } from '../browser/BrowserController.ts'
 import { emptyBrowserFrame } from '../browser/BrowserFrame.ts'
 import { currentBrowserTarget } from '../browser/BrowserPersistence.ts'
 import type { BrowserStore } from '../browser/store.ts'
+import { recentVisits, subscribeRecent, type RecentVisit } from '../browser/recent.ts'
 import css from './Browser.module.css'
 
 const EMPTY_FRAME = emptyBrowserFrame()
+
+/** @param visit - retained page. @returns its host and path for the subtitle line. */
+function visitLabel(visit: RecentVisit): string {
+  try {
+    const url = new URL(visit.url)
+    return `${url.host}${url.pathname === '/' ? '' : url.pathname}${url.search}`
+  } catch (_invalidUrl) {
+    return visit.host
+  }
+}
+
+/**
+ * Favicon with a globe fallback for hosts without one.
+ * @param props.host - page host used by the favicon service.
+ */
+function RecentFavicon({ host }: { readonly host: string }): ReactNode {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <span className={css.recentIcon} aria-hidden><IconGlobeOutlineRegular size={16} /></span>
+  return <img className={css.recentIcon} src={`https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(host)}`}
+    alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => { setFailed(true) }} />
+}
 
 function SandboxPolicyIcon({ sandboxed }: { readonly sandboxed: boolean }): ReactNode {
   return (
@@ -51,18 +75,22 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const saved = useStore(state => state.byTab[tab.id])
   const initial = useRef(saved)
   const initialUrl = useRef(tab.navigation.params?.url)
+  const owner = useRef(tab.navigation.params?.owner)
   const viewportId = useId()
   const [mountEpoch, setMountEpoch] = useState(0)
+  const [loginStatus, setLoginStatus] = useState<'idle' | 'busy' | 'filled' | 'empty' | 'failed'>('idle')
   const state = useBrowserState(tab.id)
   const frame = state?.frame ?? EMPTY_FRAME
+  useEffect(() => { setLoginStatus('idle') }, [frame.target?.url])
   const restoreTarget = state === undefined ? currentBrowserTarget(initial.current) : state.restoreTarget
   const target = frame.target ?? restoreTarget
   const [draft, setDraft] = useBrowserDraft(target?.url ?? initialUrl.current, state?.addressRevision ?? 0)
+  const recent = useSyncExternalStore(subscribeRecent, recentVisits, recentVisits)
 
   useLayoutEffect(() => {
     const hide = mount({
       tabId: tab.id, signal: tab.signal, viewportId, applicationOrigin: window.location.origin,
-      initial: initial.current, initialUrl: initialUrl.current,
+      initial: initial.current, initialUrl: initialUrl.current, owner: owner.current,
       openTab: (url) => { tab.actions.openTab('browser', { params: { url }, revealIfOpened: false }) },
     })
     setMountEpoch(value => value + 1)
@@ -77,6 +105,22 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const submit = (event: SyntheticEvent): void => { event.preventDefault(); loadUrl(tab.id, draft) }
 
   const restoreTab = useCallback((): void => { restore(tab.id) }, [restore, tab.id])
+  let placeholder: ReactNode
+  if (frame.loading) placeholder = <div className={css.start}>{t('loading')}</div>
+  else if (recent.length === 0) placeholder = <div className={css.start}>{t('start')}</div>
+  else placeholder = <section className={css.recentPage} aria-label={t('recent.title')}>
+    <h2 className={css.recentHeading}>{t('recent.title')}</h2>
+    <ul className={css.recentList}>
+      {recent.map(visit => <li key={visit.url}>
+        <button type="button" className={css.recentRow} title={visit.url}
+          onClick={() => { loadUrl(tab.id, visit.url) }}>
+          <RecentFavicon host={visit.host} />
+          <span className={css.recentName}>{visit.title}</span>
+          <span className={css.recentUrl}> - {visitLabel(visit)}</span>
+        </button>
+      </li>)}
+    </ul>
+  </section>
 
   return (
     <div className={css.root}>
@@ -101,6 +145,13 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
         <button type="button" className={css.tool} aria-label={t('external')} title={t('external')} disabled={externalUrl === undefined}
           onClick={externalUrl === undefined ? undefined : () => { window.open(externalUrl, '_blank', 'noopener,noreferrer') }}
         ><IconRightUpOutlineRegular size={14} /></button>
+        {frame.savedLoginAvailable === true && props.fillSavedLogin !== undefined && <button type="button" className={css.tool}
+          aria-label={t('login.fill')} title={t('login.fill')} disabled={frame.address !== 'observed' || frame.loading || loginStatus === 'busy'}
+          onClick={() => {
+            setLoginStatus('busy')
+            void props.fillSavedLogin?.(tab.id).then((result) => { setLoginStatus(result === 'cancelled' ? 'idle' : result) },
+              () => { setLoginStatus('failed') })
+          }}><IconShieldOutlineRegular size={14} /></button>}
         {sandboxed !== undefined && <button
           type="button"
           className={[css.tool, sandboxed ? '' : css.sandboxOff].join(' ')}
@@ -110,6 +161,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
           onClick={() => { setSandbox(tab.id, !sandboxed) }}
         ><SandboxPolicyIcon sandboxed={sandboxed} /></button>}
       </form>
+      {loginStatus !== 'idle' && <div className={css.failure} role="status">{t(`login.${loginStatus}`)}</div>}
       {sandboxed === false && <div className={css.sandboxWarning} role="status">{t('sandbox.warning')}</div>}
       {error !== undefined && <div className={css.failure} role="status">{error.code !== undefined && error.description !== undefined
         ? t('load.failed.detail', { code: String(error.code), description: error.description })
@@ -125,8 +177,8 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
             {t('restore.action')}
           </Button>
         </section>}
-        {restoreTarget === undefined && (target === undefined || frame.loading) && error === undefined && <div className={css.placeholder}>
-          <div className={css.start}>{t(target === undefined ? 'start' : 'loading')}</div>
+        {restoreTarget === undefined && target === undefined && error === undefined && <div className={css.placeholder}>
+          {placeholder}
         </div>}
       </div>
       {unknown && <p className={css.limit}>{t('address.unknown')}</p>}

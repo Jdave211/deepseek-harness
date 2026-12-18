@@ -95,6 +95,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-directory-picker-browse` | no | In-app directory browsing surface: provider of the `directory.browser.web` Component Factory, rendering the host's listing and creation primitives |
 | `@deepseek-ai/dsh-client-ui-directory-picker-native` | no | Native directory-picker surface: provider of the `directory.browser.native` Component Factory, a renderless driver of the local Desktop or Host OS chooser |
 | `@deepseek-ai/dsh-client-ui-dockkit` | no | Docking layout kit: split-tree engine with invertible operations, and the React components that render and drive it (zero cordis) |
+| `@deepseek-ai/dsh-client-ui-employment` | yes | Employment identity and application pipeline overview in the existing desktop shell |
 | `@deepseek-ai/dsh-client-ui-entry-customization` | no | Customize plugin entries in the left sidebar, conversation views, and right sidebar, and quickly create new plugins. |
 | `@deepseek-ai/dsh-client-ui-file-actions` | no | Original-file saving and image clipboard actions for Web and Desktop |
 | `@deepseek-ai/dsh-client-ui-file-drag` | no | Application-owned file drag transfers and localized failure feedback |
@@ -165,9 +166,12 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@deepseek-ai/dsh-agentmail` | yes | Read and send mail from your AgentMail inbox. |
 | `@deepseek-ai/dsh-cli-account` | yes | Host Service of CLI app plugins: each plugin registers its third-party CLI and account, and the Service gives the model the CLI's absolute path, runs one account operation at a time, and shows the account on the Plugins page |
 | `@deepseek-ai/dsh-dingtalk` | yes | DingTalk plugin: the official dws CLI with its skills, and sign-in from the Plugins page |
 | `@deepseek-ai/dsh-feishu` | yes | Feishu plugin: the official lark-cli with its embedded skills, and account connection from the Plugins page |
+| `@deepseek-ai/dsh-gmail` | yes | Search and read application receipts, recruiter replies and existing mail. |
+| `@deepseek-ai/dsh-google-calendar` | yes | Check availability and read interview appointments. |
 | `@deepseek-ai/dsh-linear` | yes | Linear plugin: Linear's hosted MCP server, authorized through the shared MCP manager |
 | `@deepseek-ai/dsh-notion` | yes | Notion plugin: Notion's hosted MCP server, authorized through the shared MCP manager |
 | `@deepseek-ai/dsh-tencent-docs` | yes | Tencent Docs plugin: Tencent Docs' hosted MCP server, authorized through the shared MCP manager |
@@ -237,6 +241,17 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-cua-mcp` | yes | Computer Use as an MCP stdio server: a dsh profile bundle that exposes cua_run_code to external agent harnesses |
 | `@deepseek-ai/dsh-cua-windows` | yes | Windows C# computer use through shared application and window objects |
 | `@deepseek-ai/dsh-deepseek-chat-import` | yes | Import DeepSeek chat exports as stored Sessions in a chosen Workspace |
+| `@deepseek-ai/dsh-employment-actions` | no | Durable Career Harness action intents, budgets and reconciliation |
+| `@deepseek-ai/dsh-employment-apply` | no | Account creation, bounded application actions and model-blind passwords |
+| `@deepseek-ai/dsh-employment-apply-protected` | no | Protected Apply mode: denies shell, file-editing and browser-evaluation tools |
+| `@deepseek-ai/dsh-employment-automation` | yes | Apply automation policy: autonomy modes, full-send powers and run limits |
+| `@deepseek-ai/dsh-employment-interview` | yes | Interview practice, scoped preparation imports, local recording and transcription |
+| `@deepseek-ai/dsh-employment-mail` | yes | AgentMail and Gmail adapters for outbound sends and bounded read-only inbound reply polling |
+| `@deepseek-ai/dsh-employment-memory` | yes | Versioned shared memory for Career Harness Apply and Outbound work |
+| `@deepseek-ai/dsh-employment-notifications` | yes | Durable Career Harness notifications, acknowledgement, toast inbox and optional desktop delivery |
+| `@deepseek-ai/dsh-employment-outbound` | no | Durable outbound contacts, suppressions, message drafts and thread links |
+| `@deepseek-ai/dsh-employment-policy` | yes | Career Harness preset capability manifests and dispatch policy |
+| `@deepseek-ai/dsh-employment-resume` | yes | Tailor source-backed resume PDFs to a job listing and verify their exact upload bytes |
 | `@deepseek-ai/dsh-environment` | yes | Runs tool-owned functions in provider-managed execution processes, with calls back to host handlers |
 | `@deepseek-ai/dsh-environment-local` | yes | Local execution environment provider using a managed Node process |
 | `@deepseek-ai/dsh-environment-ssh` | yes | OpenSSH transport for the execution environment, with strict host-key checking |
@@ -597,6 +612,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-web` | yes | Abstract web access capability seam (ctx.web) for the DeepSeek Harness — search/fetch provider registry, registration-order-independent selection, request/result vocabulary, and the WebError taxonomy |
 | `@deepseek-ai/dsh-web-deepseek-api` | yes | DeepSeek Search and Fetch API providers for the DeepSeek Harness web capability seam (ctx.web) |
 | `@deepseek-ai/dsh-web-fetch-http` | yes | Anonymous HTTP(S) fetch provider for the DeepSeek Harness web capability seam (ctx.web) |
+| `@deepseek-ai/dsh-web-search-brave` | yes | Brave Search API provider for the DeepSeek Harness web capability seam (ctx.web) |
 | `@deepseek-ai/dsh-web-search-deepseek` | yes | DeepSeek-backed search provider (native web_search via the Anthropic-compatible API) for the DeepSeek Harness web capability seam (ctx.web) |
 
 ## workflow

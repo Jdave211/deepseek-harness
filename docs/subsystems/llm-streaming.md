@@ -532,6 +532,8 @@ interface LlmNativeAuth {
   env: readonly string[]
   /** Whether a stored OAuth sign-in can authenticate the route. */
   oauth: boolean
+  /** Whether the route needs no credential at all, such as a local model server. */
+  keyless?: boolean
 }
 ```
 

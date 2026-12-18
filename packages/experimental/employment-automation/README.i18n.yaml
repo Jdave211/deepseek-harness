@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/employment-automation/README.md
+/:
+  en: d6e250637af8deb6
+  zh: 632c0e5c5fa1227b
+/deepseek-ai-dsh-employment-automation:
+  en: a90f0a0fc96daf55
+  zh: a57ff0f5a569c55f
+/deepseek-ai-dsh-employment-automation/summary:
+  en: 3bcc03699d8c7465
+  zh: d5df5a9c8e82cb2c
+/deepseek-ai-dsh-employment-automation/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 7e1f5a05f6f2121b
+/deepseek-ai-dsh-employment-automation/use-this-package:
+  en: cd46e2d7b9aead7b
+  zh: 58ef780e6aa3a8f4
+/deepseek-ai-dsh-employment-automation/understand-the-implementation:
+  en: 1b541d7888d74df5
+  zh: 6fd1da7adf6389a0
+/deepseek-ai-dsh-employment-automation/further-exploration:
+  en: 2db56c1380da4fb6
+  zh: b723f6debc939d6d
+/deepseek-ai-dsh-employment-automation/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-employment-automation/model-experience/scheduled-run-instruction:
+  en: 1fe09c83dd59e315
+  zh: 27eaa0f084335cc3
+/deepseek-ai-dsh-employment-automation/model-experience/scheduled-run-instruction/what-the-model-sees:
+  en: f764f531cc844c5d
+  zh: e74331f6df70f04b
+/deepseek-ai-dsh-employment-automation/model-experience/scheduled-run-instruction/token-effect:
+  en: 7f7d8b937e9d8fdf
+  zh: 1fc80aa91eeaf368
+/deepseek-ai-dsh-employment-automation/model-experience/scheduled-run-instruction/kv-cache-effect:
+  en: a210b6026bbc40a1
+  zh: 98736f52c2388bb5
+/deepseek-ai-dsh-employment-automation/known-limitations-and-deferred-work:
+  en: 01708dfd3acbe1ad
+  zh: 0b41e15b03cd1d3d
+/deepseek-ai-dsh-employment-automation/known-limitations-and-deferred-work/dev-note:
+  en: 51c57748c866264b
+  zh: e10f530c076697a3

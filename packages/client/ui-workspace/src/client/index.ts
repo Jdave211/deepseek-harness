@@ -21,7 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
-import type { WorkspaceNavigationConfig } from '../types.ts'
+import type { SessionPartition, WorkspaceNavigationConfig } from '../types.ts'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions, SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
@@ -50,6 +50,7 @@ import {
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
 } from './contract/slots.ts'
+import { partitionFor } from './partitions.ts'
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
@@ -166,6 +167,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   // One viewing-store instance, created here as ui-layout does for its layout
   // store: the browser declares the handle, and the UiWorkspace service writes
   // view order through the same instance the renderer hands the browser.
+  const sessionPartitions = config.sessionPartitions
   const viewHandle = createWorkspaceViewStore()
   const viewInstance = viewHandle.create()
   const viewStore: typeof viewHandle = { ...viewHandle, create: () => viewInstance }
@@ -174,6 +176,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   const notify = (toast: RowToast): void => { rowToast.set({ ...toast, seq: ++toastSeq }) }
   const uiWorkspace = new UiWorkspaceService(
     ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config.recentViewLimit,
+    { selection: viewInstance, options: sessionPartitions },
   )
   ctx.slots.provideRoot({
     hooks: { workspaces: workspaces.list },
@@ -182,6 +185,41 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
         ? undefined
         : ctx.remoteAccess.source('workspace', workspaceId, action),
     },
+  })
+  // The blank home and deployment-owned surfaces read the partition a New
+  // Session inherits; Session surfaces read their own durable preset below.
+  const selectedPartitionSource: HostObservable<SessionPartition | undefined> = {
+    getSnapshot: () => partitionFor(sessionPartitions.getSnapshot() ?? [], viewInstance.getSnapshot().partitionPreset),
+    subscribe: (listener) => {
+      const stopSelection = viewInstance.subscribe(listener)
+      const stopPartitions = sessionPartitions.subscribe(listener)
+      return () => { stopSelection(); stopPartitions() }
+    },
+  }
+  const selectedHomePreset: HostObservable<string | undefined> = {
+    getSnapshot: () => selectedPartitionSource.getSnapshot()?.preset,
+    subscribe: listener => selectedPartitionSource.subscribe(listener),
+  }
+  ctx.slots.provideRoot({ hooks: { partition: selectedPartitionSource, homePreset: selectedHomePreset } })
+  // Session surfaces follow the preset their own log recorded, so switching the
+  // deployment selection never relabels an open Session.
+  ctx.uiSession.provide({
+    hooks: ['sessionPartition'],
+    resolve: binding => ({
+      hooks: {
+        sessionPartition: {
+          getSnapshot: () => {
+            const recorded: unknown = sessions.list.getSnapshot().byId[binding.sessionId]?.projectionValues?.agentPreset
+            return partitionFor(sessionPartitions.getSnapshot() ?? [], typeof recorded === 'string' ? recorded : undefined)
+          },
+          subscribe: (listener) => {
+            const stopSessions = sessions.list.subscribe(listener)
+            const stopPartitions = sessionPartitions.subscribe(listener)
+            return () => { stopSessions(); stopPartitions() }
+          },
+        },
+      },
+    }),
   })
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-workspace: dictionaries')
   const shortcutControls = createWorkspaceShortcutControls()
@@ -408,7 +446,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
     hooks: { workspaceActionRequest, contextMenuOpener: ctx.contextMenus.opener, directoryFlow: browserFlowSource, hostInfo,
-      workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
+      workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog,
+      sessionPartitions, showBlankSession: config.showBlankSession },
   })
   const pickerInjected = (directoryFlow: HostObservable<boolean>) => (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),
@@ -420,6 +459,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     {
       name: 'sidebar.workspaces',
       children: {
+        'sidebar.workspaces.pipeline': { kind: 'single', scope: 'root' },
         'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
         'sidebar.workspaces.session.row.action': { kind: 'list', scope: 'root' },
         'sidebar.session.row.leading': { kind: 'list', scope: 'root', inline: true },

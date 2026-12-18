@@ -14,6 +14,9 @@ import * as plugins from '@deepseek-ai/dsh-client-ui-plugin-manager/src/client/l
 import { PluginCardBody, type CatalogDetails, type PluginCardProps } from '../src/client/Card.tsx'
 import { de, en, es, fr, ja, pt, ru, zh } from '../src/client/locales.ts'
 
+/** Translate table copy the way the rendered seat resolves deployment terms. */
+const tZh = makeTranslate(zh)
+
 afterEach(cleanup)
 const cardId = brandString<ActionCardId>('call-plugin-1')
 const ACTION = 'enable_official_plugin'
@@ -114,7 +117,7 @@ it.each([
 
 it.each([
   [{ phase: 'enabled' }, zh.enabled],
-  [{ phase: 'enabled', data: { application: 'restart-required' } }, zh['restart-required']],
+  [{ phase: 'enabled', data: { application: 'restart-required' } }, tZh('restart-required')],
   [{ phase: 'already-enabled' }, zh['already-enabled']],
   [{ phase: 'dismissed' }, zh.dismissed],
 ] as const)('shows the settled %j state without actions', async (decision, copy) => {
@@ -132,8 +135,8 @@ it('names no status for a phase it does not know, and offers no action', async (
 
 it.each([
   [{ phase: 'failed' }, zh.failed, undefined],
-  [{ phase: 'failed', data: { errorCode: 'incompatible-version' } }, zh.failed, zh['version-error']],
-  [{ phase: 'failed', data: { errorCode: 'operation-error' } }, zh.failed, zh['management-error']],
+  [{ phase: 'failed', data: { errorCode: 'incompatible-version' } }, zh.failed, tZh('version-error')],
+  [{ phase: 'failed', data: { errorCode: 'operation-error' } }, zh.failed, tZh('management-error')],
   [{ phase: 'unconfirmed' }, zh.unconfirmed, undefined],
 ] as const)('offers a retry after %j', async (decision, status, alert) => {
   const value = props(decision)
@@ -304,8 +307,8 @@ it('lists the install scripts a failed installation reported and allows them on 
 })
 
 it.each([
-  [{ phase: 'failed', data: { errorCode: 'unexpected-package' } }, zh['install-failed'], undefined],
-  [{ phase: 'failed', data: { errorCode: 'incompatible-version' } }, zh['install-failed'], zh['version-error']],
+  [{ phase: 'failed', data: { errorCode: 'unexpected-package' } }, tZh('install-failed'), undefined],
+  [{ phase: 'failed', data: { errorCode: 'incompatible-version' } }, tZh('install-failed'), tZh('version-error')],
   [{ phase: 'unconfirmed' }, zh.unconfirmed, undefined],
 ] as const)('offers to install again after %j', async (decision, status, alert) => {
   const value = props(decision, installable)
@@ -349,7 +352,7 @@ it('looks the plugin up again after an action whose recorded decision stays fail
 it('keeps the failure of an enabled connector whose last decision failed, without the account connection', async () => {
   await shown(props({ phase: 'failed', data: { errorCode: 'operation-error' } }, connector))
   expect(screen.getByRole('status').textContent).toBe(zh.failed)
-  expect(screen.getByRole('alert').textContent).toBe(zh['management-error'])
+  expect(screen.getByRole('alert').textContent).toBe(tZh('management-error'))
   expect(screen.queryByRole('button', { name: '连接账号' })).toBeNull()
   expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['飞书使用飞书文档'])
 })

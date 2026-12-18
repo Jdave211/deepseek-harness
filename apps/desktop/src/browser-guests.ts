@@ -1,15 +1,65 @@
 /** Main-process ownership and fixed isolation policy for Sidebar webview guests. */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { app, session, type BrowserWindow, type Session, type WebContents } from 'electron'
-import type { DesktopBrowserLeaseId, DesktopBrowserOpenRequest, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
+import type { DesktopBrowserAcquireRequest, DesktopBrowserLeaseId, DesktopBrowserOpenRequest, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import { DESKTOP_IPC } from './ipc.ts'
+
+interface GuestBinding {
+  readonly taskId: string
+  readonly sessionId: string
+  readonly accountId?: string | undefined
+  readonly origin?: string | undefined
+}
 
 interface GuestLease {
   readonly owner: WebContents
   readonly partition: string
+  readonly binding?: GuestBinding | undefined
   attached: boolean
   guest?: WebContents
   releaseInput?: () => void
+}
+
+const field = (value: unknown): string | undefined => {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length === 0 || value.length > 4096) throw new Error('desktop browser: invalid ownership identity')
+  return value
+}
+
+/** Validate one ownership request from IPC and normalize its origin. */
+function parseAcquireRequest(request: unknown): { readonly workspace?: string; readonly binding?: GuestBinding } {
+  if (typeof request === 'string') {
+    if (request.length === 0 || request.length > 4096) throw new Error('desktop browser: a workspace storage identity is required')
+    return { workspace: request }
+  }
+  if (typeof request !== 'object' || request === null) throw new Error('desktop browser: a workspace storage identity is required')
+  const input = request as DesktopBrowserAcquireRequest
+  const workspace = field(input.workspace)
+  const taskId = field(input.taskId)
+  const sessionId = field(input.sessionId)
+  const accountId = field(input.accountId)
+  const rawOrigin = field(input.origin)
+  if (taskId !== undefined || sessionId !== undefined || accountId !== undefined || rawOrigin !== undefined) {
+    if (taskId === undefined || sessionId === undefined) throw new Error('desktop browser: task and session identities are required')
+    const origin = rawOrigin === undefined ? undefined : normalizeOrigin(rawOrigin)
+    if (accountId !== undefined && origin === undefined) throw new Error('desktop browser: an account partition requires an origin')
+    return {
+      ...workspace === undefined ? {} : { workspace },
+      binding: { taskId, sessionId, ...accountId === undefined ? {} : { accountId }, ...origin === undefined ? {} : { origin } },
+    }
+  }
+  if (workspace === undefined) throw new Error('desktop browser: a workspace storage identity is required')
+  return { workspace }
+}
+
+/** Normalize a portal URL to its exact HTTP(S) origin for partition selection. */
+function normalizeOrigin(value: string): string {
+  if (!URL.canParse(value)) throw new Error('desktop browser: invalid ownership origin')
+  const url = new URL(value)
+  if (url.username !== '' || url.password !== '' || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))) {
+    throw new Error('desktop browser: invalid ownership origin')
+  }
+  return url.origin
 }
 
 /** Owns workspace storage partitions independently from individual tab guests. */
@@ -18,27 +68,72 @@ export class DesktopBrowserGuests {
   private readonly leases = new Map<DesktopBrowserLeaseId, GuestLease>()
 
   /** @param hostUrl - current authenticated DSH Host, which guests cannot request. */
-  constructor(private readonly hostUrl: () => string | undefined) {}
+  constructor(private readonly hostUrl: () => string | undefined, private readonly persistent = false) {}
 
   /**
-   * Reserve one guest in a workspace's process-lifetime partition.
+   * Reserve one guest in a workspace or Employment account partition.
+   *
+   * Employment contexts bind the lease to task + session + account and select a
+   * persistent partition keyed by account + origin, so another task or account
+   * cannot reach the tab or its cookies while the account keeps its login.
    * @param owner - authenticated primary application WebContents.
-   * @param workspace - workspace identity received over IPC.
+   * @param request - workspace string or structured ownership request from IPC.
    * @returns opaque lease and the partition approved for it.
    */
-  acquire(owner: WebContents, workspace: unknown): DesktopBrowserReservation {
-    if (typeof workspace !== 'string' || workspace.length === 0 || workspace.length > 4096) {
-      throw new Error('desktop browser: a workspace storage identity is required')
-    }
-    let partition = this.partitions.get(workspace)
+  acquire(owner: WebContents, request: unknown): DesktopBrowserReservation {
+    const parsed = parseAcquireRequest(request)
+    const binding = parsed.binding
+    const accountId = binding?.accountId
+    const origin = binding?.origin
+    const accountPartition = binding !== undefined && accountId !== undefined && origin !== undefined
+    let partitionKey = parsed.workspace
+    if (accountPartition) partitionKey = `account:${accountId}\norigin:${origin}`
+    else if (binding !== undefined) partitionKey = `task:${binding.taskId}\nsession:${binding.sessionId}\norigin:${origin ?? ''}`
+    if (partitionKey === undefined) throw new Error('desktop browser: a workspace storage identity is required')
+    let partition = this.partitions.get(partitionKey)
     if (partition === undefined) {
-      partition = `dsh-sidebar-browser-${randomUUID()}`
+      const persistent = this.persistent && (binding === undefined || accountPartition)
+      const hash = createHash('sha256').update(partitionKey).digest('hex')
+      let next: string
+      if (persistent) next = `persist:employment-browser-${hash}`
+      else if (this.persistent) next = `dsh-sidebar-browser-${hash}`
+      else next = `dsh-sidebar-browser-${randomUUID()}`
+      partition = next
       this.configureSession(session.fromPartition(partition))
-      this.partitions.set(workspace, partition)
+      this.partitions.set(partitionKey, partition)
     }
     const lease = randomUUID() as DesktopBrowserLeaseId
-    this.leases.set(lease, { owner, partition, attached: false })
+    this.leases.set(lease, { owner, partition, binding: parsed.binding, attached: false })
     return { lease, partition }
+  }
+
+  /**
+   * Resolve attached guests owned by the trusted product window.
+   * @param owner - authenticated primary application WebContents.
+   * @param context - optional task/session/account binding; when present only matching Employment leases are visible.
+   * @returns matching leases with their attachment and binding metadata.
+   */
+  owned(owner: WebContents, context?: Pick<GuestBinding, 'taskId' | 'sessionId' | 'accountId' | 'origin'>): readonly {
+    readonly lease: string
+    readonly guest: WebContents
+    readonly taskId?: string
+    readonly sessionId?: string
+    readonly accountId?: string
+    readonly origin?: string
+  }[] {
+    return [...this.leases].flatMap(([lease, value]) => {
+      if (value.owner !== owner || value.guest === undefined || value.guest.isDestroyed()) return []
+      if (context !== undefined) {
+        const binding = value.binding
+        if (binding === undefined || binding.taskId !== context.taskId || binding.sessionId !== context.sessionId) return []
+        if (context.accountId !== undefined && binding.accountId !== context.accountId) return []
+        if (context.origin !== undefined && binding.origin !== normalizeOrigin(context.origin)) return []
+      }
+      return [{ lease, guest: value.guest,
+        ...value.binding === undefined ? {} : { taskId: value.binding.taskId, sessionId: value.binding.sessionId },
+        ...value.binding?.accountId === undefined ? {} : { accountId: value.binding.accountId },
+        ...value.binding?.origin === undefined ? {} : { origin: value.binding.origin } }]
+    })
   }
 
   /**

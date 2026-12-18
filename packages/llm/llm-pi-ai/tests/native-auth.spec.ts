@@ -79,6 +79,20 @@ describe('provider metadata', () => {
     expect(resolve).not.toHaveBeenCalled()
   })
 
+  it('reports the built-in Ollama route as keyless at its local endpoint', () => {
+    expect(providerDefaultsOf(catalogProvider('ollama')!)).toEqual({
+      defaultBaseURL: 'http://localhost:11434/v1',
+      nativeAuth: { env: [], oauth: false, keyless: true },
+    })
+  })
+
+  it('omits a default endpoint for the account route when pi-ai ships none', () => {
+    const { baseUrl: _baseUrl, ...account } = catalogProvider('claude-agent')!
+    expect(providerDefaultsOf(account)).toEqual({
+      nativeAuth: { env: [], oauth: true },
+    })
+  })
+
   it('keeps an empty resolver result without consulting compatibility fallbacks', async () => {
     const provider = catalogProvider('openai-codex')!
     expect((await generateProviderData([provider]))[provider.id]!.env).toEqual([])

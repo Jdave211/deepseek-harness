@@ -75,6 +75,34 @@ export interface KvUnitDescriptor {
   readonly compatibleVersions?: readonly number[]
 }
 
+/** One condition in an atomic record mutation. `null` value means the key must be absent. */
+export interface KvRecordCondition {
+  /** Declared table name. */
+  readonly table: string
+  /** Record key. */
+  readonly key: string
+  /** Exact current value, or `null` when the key must not exist. */
+  readonly value: unknown
+}
+
+/** One write in an atomic record mutation. `null` value deletes the key. */
+export interface KvRecordWrite {
+  /** Declared table name. */
+  readonly table: string
+  /** Record key. */
+  readonly key: string
+  /** New value, or `null` to delete the key. */
+  readonly value: unknown
+}
+
+/** One all-or-none conditional record mutation. */
+export interface KvMutation {
+  /** Conditions checked against the medium inside the atomic step. */
+  readonly conditions: readonly KvRecordCondition[]
+  /** Writes applied only when every condition holds. */
+  readonly writes: readonly KvRecordWrite[]
+}
+
 /**
  * One opened unit. Values are opaque JSON to this layer: no schema, no
  * events, no domain meaning. The unit does NOT serialize concurrent writes —
@@ -86,6 +114,20 @@ export interface KvUnitDescriptor {
  * `closed`.
  */
 export interface KvUnit {
+  /**
+   * Apply one conditional multi-record mutation atomically.
+   *
+   * The backend checks every condition against the medium inside the same
+   * durable step that applies the writes. A failed condition applies no write
+   * and resolves `false`; a write failure rejects and leaves the readable
+   * state unchanged. Only single-document document stores and row stores
+   * implement this; a per-record document layout omits it so the caller can
+   * reject the feature instead of degrading to partial writes.
+   * @param mutation - conditions and writes.
+   * @returns `true` when every condition held and every write was applied.
+   */
+  applyMutation?(mutation: KvMutation): Promise<boolean>
+
   /**
    * Read the full current snapshot.
    * @returns every table's records keyed by table name, plus the global

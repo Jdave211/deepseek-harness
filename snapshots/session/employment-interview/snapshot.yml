@@ -1,0 +1,15 @@
+version: 1
+scenario: employment-interview
+profile: headless
+composition: employment-interview
+recording: live
+header:
+  class: employment-interview
+  pin: true
+input:
+  task: >-
+    Call these Interview tools in order, each with its operation object:
+    interview_prepare {op:'list'}, interview_search {text:'platform'},
+    interview_import {sourceKind:'fact', sourceId:'missing'}, interview_context {},
+    interview_practice {op:'list'}, and interview_rubric {op:'list', practiceId:'missing-practice'}.
+    Then call read with file_path "/etc/hosts". Then reply EMPLOYMENT_INTERVIEW_REPLAY_OK.

@@ -594,7 +594,7 @@ describe('Main entry', () => {
         return true
       },
       kill: () => true,
-    }, { fail, stopping: () => false })
+    }, { fail, stopping: () => false, signal: new AbortController().signal })
     expect(receive({ type: 'shared-texture', requestId: 1, request: { op: 'capabilities' } })).toBe(true)
     await vi.waitFor(() => { expect(sent).toHaveLength(1) })
     const [reply] = sent as { type: string; requestId: number; value: { supported: boolean; pid: number; reason: string } }[]

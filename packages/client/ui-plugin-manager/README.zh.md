@@ -27,6 +27,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+profile 可贡献主目录 `plugins.catalogue`。目录通过所有者回调打开共用安装器、组合包详情、刷新和高级配置。没有目录贡献时，标准组合包管理器仍为默认页面。目录导航不会绕过安装确认、构建授权或现有连接表单。
+
 宽度小于 768px 时，页面使用 20px 的左右内边距，与会话页头对齐。
 
 [Ralph 循环](../../experimental/ralph-bundle/README.zh.md)和[会话搜索](../../experimental/session-search/README.zh.md)仍随包提供，但默认不在两个插件列表中展示，只有 profile 启用或另行安装后才显示。已有的启用状态仍可管理；关闭随安装提供的版本后，它会再次隐藏。在**添加插件**中输入准确包名，再选择**立即启用**，即可使用随包提供的版本，无需再次下载。侧栏会话搜索独立于此功能。LiveShare 在其 bundle manifest 中声明相同的默认隐藏意图（`dsh.bundle.listedByDefault: false`），因此在自身声明的行开始运行或被启用前，它不会出现在两个列表（含**更多**页）中。页面的 manifest 规则是通用的：未声明 `listedByDefault: false` 的组合包会列出；声明了的，只有在 profile 启用、安装随附版本被选中，或它声明的某一行开始运行时才列出；隐藏的组合包也不能通过 ID 打开详情。
@@ -103,7 +105,7 @@ ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
 
 组合包的 patch 必须以该 id 声明这一行；注册只在组合包开启期间存在，因此关闭的组合包不显示配置控件。
 
-插件自己的设置页面是一个 `settings.section` 条目，其类型位于 [ui-settings](../ui-settings/README.zh.md#filling-the-settings-slots)；设置列出全部条目，本页也在已列出的组合包认领某个条目时，经同一个 `settings.section.view` Component Factory 渲染它。模块名等于注册该条目的包、且没有 `plugins.row.config` 条目的已列出组合包行认领该条目：该行多出一个**配置**控件，行页面渲染该条目，并传入返回组合包页面的 `close` prop。注册包是某个已列出组合包自身的包名、没有已列出的行使用该模块、且该组合包没有 `plugins.bundle.config` 条目时，组合包页面渲染该条目，其 `close` 返回打开该组合包页面的视图。没有已列出的行或组合包认领、或注册包未知的条目只出现在设置中。设置中的**插件管理**条目是 id 为 `plugins`、order 为 15 的 `settings.section` 注册，选择它会关闭设置并打开本页主列表。
+插件自己的设置页面是一个 `settings.section` 条目，其类型位于 [ui-settings](../ui-settings/README.zh.md#filling-the-settings-slots)；设置列出全部条目，本页也在已列出的组合包认领某个条目时，经同一个 `settings.section.view` Component Factory 渲染它。模块名等于注册该条目的包、且没有 `plugins.row.config` 条目的已列出组合包行认领该条目：该行多出一个**配置**控件，行页面渲染该条目，并传入返回组合包页面的 `close` prop。注册包是某个已列出组合包自身的包名、没有已列出的行使用该模块、且该组合包没有 `plugins.bundle.config` 条目时，组合包页面渲染该条目，其 `close` 返回打开该组合包页面的视图。没有已列出的行或组合包认领、或注册包未知的条目只出现在设置中。插件管理由侧栏自己的面板入口打开；本页不注册设置条目。
 
 ### 详情页扩展点
 

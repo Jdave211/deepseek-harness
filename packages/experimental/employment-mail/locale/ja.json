@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "メール",
+    "description": "送信と読み取り専用の受信返信取得のための AgentMail と Gmail アダプター。"
+  }
+}

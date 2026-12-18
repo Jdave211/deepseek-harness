@@ -13,6 +13,9 @@ import { inspectRuntime, prepareRuntime, type RuntimePaths } from './runtime.ts'
 
 const transcriptSchema = z.object({
   text: z.string(), audioSeconds: z.number().nonnegative(), inferenceSeconds: z.number().nonnegative(),
+  segments: z.array(z.object({
+    text: z.string(), startSeconds: z.number().nonnegative(), endSeconds: z.number().nonnegative(),
+  }).strict()).optional(),
 }).strict()
 
 interface Worker {
@@ -95,7 +98,10 @@ export async function readTranscript(response: Response, limit: number): Promise
     }
     throw new Error(failure.error)
   }
-  return transcriptSchema.parse(value)
+  const parsed = transcriptSchema.parse(value)
+  return parsed.segments === undefined
+    ? { text: parsed.text, audioSeconds: parsed.audioSeconds, inferenceSeconds: parsed.inferenceSeconds }
+    : { text: parsed.text, audioSeconds: parsed.audioSeconds, inferenceSeconds: parsed.inferenceSeconds, segments: parsed.segments }
 }
 
 /** Own one worker across recordings, and join every accepted job on disposal. */

@@ -730,6 +730,35 @@ describe('WebSearchCardController providers', () => {
     } finally { b.controller.dispose() }
   })
 
+  it('offers the shipped Brave Search provider and pins it independently', async () => {
+    const b = bench({ accept: true })
+    try {
+      b.credentials.listProviders.mockResolvedValue({
+        ok: true,
+        value: {
+          search: [...SHIPPED_PROVIDERS.search, {
+            id: 'brave-search',
+            title: 'Brave Search',
+            description: { en: 'Brave Search description.', zh: 'Brave 搜索说明。' },
+          }],
+          fetch: SHIPPED_PROVIDERS.fetch,
+        },
+      })
+      b.controller.refreshProviders()
+      serve(b, { value: SHIPPED_SELECTION })
+      await vi.waitFor(() => { expect(b.state().search.options).toHaveLength(3) })
+      expect(b.state().search.options[2]).toEqual({
+        id: 'brave-search', title: 'Brave Search', description: { en: 'Brave Search description.', zh: 'Brave 搜索说明。' }, missing: false,
+      })
+      b.face.selectProvider('searchProvider', 'brave-search')
+      expect(b.state().search).toMatchObject({ selected: 'brave-search', kind: 'plugin' })
+      b.face.save()
+      await vi.waitFor(() => { expect(b.state().dirty).toBe(false) })
+      expect(b.web.mutate).toHaveBeenLastCalledWith([{ op: 'set', path: ['searchProvider'], value: 'brave-search' }], undefined)
+      expect(b.state().searchBilling).toBeUndefined()
+    } finally { b.controller.dispose() }
+  })
+
   it('offers plugin providers and shows a plugin selection with no settings of its own', async () => {
     const b = bench()
     try {
