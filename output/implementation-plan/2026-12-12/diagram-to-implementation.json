@@ -133,8 +133,8 @@
         6,
         7
       ],
-      "status": "local_practice_and_realtime_scaffold_implemented_live_adapter_pending",
-      "evidence": "Practice and rubric persistence, local recording/transcription/media analysis, the keyless Interview fixture and Phase 7 provider-agnostic realtime scaffolding (registry, allowance/spend caps, credential validation, interruption/reconnect/device release, durable transcript segments and rubric segment/dimension evidence) are covered through boundary doubles; no live adapter or fake provider ships. Credentials and live-only checks are recorded in employment/tools/LIVE-VALIDATION.md"
+      "status": "local_practice_and_realtime_adapters_implemented_live_validation_pending",
+      "evidence": "Practice and rubric persistence, local recording/transcription/media analysis, the keyless Interview fixture, provider-agnostic realtime lifecycle and built-in Gemini Live/OpenAI Realtime adapters (short-lived credential issuance, Host caps, interruption/reconnect/device release, durable transcript segments and rubric segment/dimension evidence) are covered through HTTP/WebSocket and boundary doubles; adapters mount only with explicit consent, spend cap and price basis. Live credentials, audio transport and billing remain external as recorded in employment/tools/LIVE-VALIDATION.md"
     },
     {
       "component": "evaluation",

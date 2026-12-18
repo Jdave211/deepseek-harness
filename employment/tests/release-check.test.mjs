@@ -11,6 +11,7 @@ import {
 } from '../tools/release-check.mjs'
 
 const repositoryRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)))
+const syntheticKey = ['sk', 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789'].join('-')
 
 function tempDir(t, prefix) {
   const directory = mkdtempSync(join(tmpdir(), prefix))
@@ -48,7 +49,7 @@ test('individual release policy checks report concrete passes', () => {
 
 test('secret and artifact scan detects credentials, environment files and output while allowing examples', t => {
   const root = tempDir(t, 'employment-release-scan-')
-  writeFileSync(join(root, 'unsafe.txt'), 'token sk-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789\n')
+  writeFileSync(join(root, 'unsafe.txt'), `token ${syntheticKey}\n`)
   writeFileSync(join(root, 'private.pem'), 'redacted\n')
   writeFileSync(join(root, '.env.local'), 'TOKEN=redacted\n')
   writeFileSync(join(root, '.env.example'), 'TOKEN=\n')
@@ -72,7 +73,7 @@ test('package directory scan rejects dev-only files, secrets and source maps', t
   writeFileSync(join(root, 'tests', 'fixture.js'), 'export {}\n')
   writeFileSync(join(root, 'main.js.map'), '{}\n')
   writeFileSync(join(root, 'employment', 'tools', 'eval.json'), '{}\n')
-  writeFileSync(join(root, 'bundle.js'), 'const key = "sk-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"\n')
+  writeFileSync(join(root, 'bundle.js'), `const key = "${syntheticKey}"\n`)
   const scan = scanPackageDirectory(root)
   const kinds = new Set(scan.violations.map(item => item.kind))
   for (const kind of ['environment file', 'test directory', 'source map', 'repository tooling', 'openai-style-key']) {

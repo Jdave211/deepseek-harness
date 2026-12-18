@@ -152,7 +152,7 @@
     },
     {
       "name": "apply_browser",
-      "description": "Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA within the weekly attempt budget, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.",
+      "description": "Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA within the weekly attempt and spend budgets when a solver and price basis are configured, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -273,7 +273,7 @@
               },
               "keyRef": {
                 "type": "string",
-                "description": "captcha: saved 2Captcha key reference, entered with origin https://api.2captcha.com."
+                "description": "captcha: saved 2Captcha key reference, entered with origin https://api.2captcha.com; omit for the optional local solver."
               }
             },
             "required": [

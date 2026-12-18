@@ -111,7 +111,7 @@ export class InterviewStore extends TypertRemoteService {
   private domain: Domain<typeof interviewDomain> | undefined
   private instance: InterviewCore | undefined
   private readonly limits: ResolvedConfig
-  /** Provider registry for caller-mounted realtime adapters; no adapter is built in. */
+  /** Provider registry for realtime adapters; the realtime plugin registers a built-in adapter only when enabled and consented. */
   readonly realtime: InterviewRealtimeRegistry = new InterviewRealtimeRegistry()
 
   /**

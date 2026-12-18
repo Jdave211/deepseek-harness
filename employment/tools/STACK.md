@@ -53,17 +53,17 @@ The broker drives the owned visible Electron guest. Employment tab leases bind t
 
 ## Interview audio, video, and realtime allowance
 
-DSH already has experimental voice-input capture, microphone selection, resource cleanup, a speech-recognition interface, and a local SenseVoice provider. Reuse those pieces for dictation and capture lifecycle. They insert reviewable text into an unsent draft; they do not provide a saved audio/video interview or a live interviewer. The stock read-aloud bundle selects a vendor TTS provider, so it must not be enabled unchanged for this deployment.
+DSH provides voice-input capture, microphone selection, resource cleanup, a speech-recognition interface and the local SenseVoice provider. `employment-interview` reuses that capture lifecycle for local record-and-review and for the explicit Live interview capture path; the stock read-aloud bundle selects a vendor TTS provider, so it must not be enabled unchanged for this deployment.
 
-Record-and-review needs microphone/camera permission, recording storage, transcription, and an ordinary review model. It does not need a realtime model. Start with audio recording, playback, timestamped transcription, and a grounded debrief; add camera capture as an explicit opt-in.
+Record-and-review uses microphone/camera permission, local recording storage, timestamped SenseVoice transcription, playback and a grounded debrief without needing a realtime model. Camera capture remains an explicit opt-in. Live interview uses the built-in Gemini Live (WebSocket 16 kHz input / 24 kHz output PCM, short-lived auth token) and OpenAI Realtime `gpt-realtime-2.1`/mini (WebSocket events, short-lived client secret) adapters; OpenAI WebRTC transport and xAI are not shipped.
 
-A live voice interviewer needs turn detection, interruptions, playback control, disconnect recovery, and a realtime-capable model route. Check capabilities separately for audio input, audio output, images, and streaming video. Do not treat a chat model selection or an audio-capable endpoint as permission to stream a camera.
+Live voice requires turn detection, interruptions, playback control, disconnect recovery and a realtime-capable model route. Check capabilities separately for audio input, audio output, images and streaming video; do not treat a chat model selection or an audio-capable endpoint as permission to stream a camera. The `employment-interview-realtime` plugin mounts the selected adapter only when consent, an explicit spend cap, per-minute price, price source/version and an opaque credential reference are configured; Host duration/spend caps, remaining time, interruption/barge-in cancellation, reconnect from the last persisted final segment and release-once media leases are enforced at runtime.
 
-The [proposed allowance fields](examples/realtime.example.json) cover provider/model, a credential reference, session duration, spend cap, explicit capture controls, camera default, and record-and-review fallback. The file is design input only: no runtime currently consumes or enforces it. An allowance with an unset spend cap must stay disabled. Confirm actual rate/pricing when selecting a model; no cost estimate is assumed here.
+The [disabled allowance example](examples/realtime.example.json) matches the settings shape and stays disabled while `maxSpendUSD` is unset. Settings > Preferences > Live interview stores the active allowance through `resolveRealTimeAllowance`; missing consent or pricing keeps it disabled. Host-enforced caps are local guarantees, not provider billing verification: confirm actual rate/pricing when selecting a model and record live provider/audio validation in [LIVE-VALIDATION.md](LIVE-VALIDATION.md).
 
 Local interview artifacts must remain distinct from verified candidate experience. Practice answers and hypotheticals cannot become resume facts automatically. Keep teaching and rehearsal inside Interviewing: explanation, one question at a time, answer, feedback, then the next question.
 
-[LiveKit Agents](https://github.com/livekit/agents), Apache-2.0, is a later option for remote participants or managed media transport. It is unnecessary infrastructure for the first local record-and-review flow.
+[LiveKit Agents](https://github.com/livekit/agents), Apache-2.0, is a later option for remote participants or managed media transport; it is not required for the shipped local record-and-review or direct realtime adapter paths.
 
 ## Requirements carried from the retrospectives
 
@@ -84,13 +84,13 @@ The two engineering handoffs overlap; their chat counts must not be summed as in
 
 Source handoffs: [employment retrospective](/Users/davejaga/careerops/output/employment-harness-retrospective-2026-12-04/ENGINEERING-HANDOFF.md) and [engineering retrospective](/Users/davejaga/careerops/output/engineering-retrospective-2026-12-04/engineering-handoff.md). The files remain read-only.
 
-## Next engineering sequence
+## Remaining validation sequence
 
-1. Migrate the fact store, evidence model, exact role identity, action journal, and scoped grants behind the existing desktop UI.
-2. Connect the visible browser and durable portal sessions; exercise restart, upload, parser correction, challenge, and uncertain-submit cases on controlled fixtures.
-3. Connect AgentMail and Google read paths; add receipt reconciliation and wakeups before enabling granted outbound/calendar writes.
-4. Add camera capture and a live voice interviewer on top of the practice room. Add live voice only after implementing and testing its separate allowance.
-5. Add optional Notion projection and enrichment. Compare domain outcomes against stock DSH on the same benchmark; do not infer hiring success from synthetic acceptance.
+1. Exercise live portal/Apply flows with a standing grant, real ATS upload/parser, CAPTCHA solver/pricing basis and receipt evidence; record outcomes in [LIVE-VALIDATION.md](LIVE-VALIDATION.md).
+2. Connect live AgentMail/Gmail OAuth or API keys and validate send, lookup, bounded poll, reply handling and Gmail send-scope consent; record evidence without secrets.
+3. Validate live Gemini Live and OpenAI Realtime credentials/WebSocket audio sessions plus local SenseVoice/OS permissions on a packaged build; compare real costs with Host-enforced caps.
+4. Build and verify unsigned local packages, then complete Apple/Windows signing and notarization, update/rollback checks and packaged notification/Schedule recovery; use [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+5. Add optional Notion projection/enrichment or further adapters only after measured value; compare domain outcomes against stock DSH on the same benchmark and do not infer hiring success from synthetic acceptance.
 
 ## Verification limits
 

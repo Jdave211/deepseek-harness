@@ -5,6 +5,7 @@ import {
   runPairedBenchmark, validateBenchmarkSpec, writeBenchmarkArtifact,
   type BenchmarkArmExecutor, type BenchmarkMetrics, type BenchmarkRunSpec, type EvalModelIdentity,
 } from '../../packages/experimental/employment-evals/src/index.ts'
+import { artifactGeneratedAt } from './eval-artifact-time.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 const args = process.argv.slice(2)
@@ -91,9 +92,10 @@ async function main(): Promise<void> {
     harness,
     stock,
   })
-  const artifact = await writeBenchmarkArtifact(result, spec, outDir)
+  const generatedAt = artifactGeneratedAt(live)
+  const artifact = await writeBenchmarkArtifact(result, spec, outDir, generatedAt)
   console.log(JSON.stringify({
-    mode: live ? 'live' : 'fixture', skipped: false, artifact,
+    mode: live ? 'live' : 'fixture', skipped: false, generatedAt, artifact,
     budgetUSD: spec.budgetUSD, model: spec.model,
     costDeltaUSD: result.report.costDeltaUSD, caveat: result.report.caveat,
     deltas: result.report.deltas,

@@ -115,7 +115,7 @@
       "id": "recording",
       "capability": "Audio/video interview practice",
       "choice": "Electron getUserMedia + MediaRecorder + local files",
-      "status": "wired in packages/experimental/employment-interview with a pre-join room, local recording/playback, timestamped transcription, media analysis, debrief and realtime media-lease reuse; live media devices and realtime provider adapter remain external",
+      "status": "wired in packages/experimental/employment-interview with a pre-join room, local recording/playback, timestamped transcription, media analysis, debrief and realtime media-lease reuse; built-in Gemini Live/OpenAI Realtime adapters are mounted only with explicit consent, spend cap and price basis; live media devices, credentials and provider billing remain external",
       "source": "https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder",
       "license": "built-in platform APIs",
       "requires": [
@@ -128,8 +128,8 @@
     {
       "id": "realtime",
       "capability": "Live spoken mock interview",
-      "choice": "Provider-native WebRTC; OpenAI Realtime or Gemini Live; Pipecat optional",
-      "status": "Gemini Live (WebSocket 16k/24k PCM, VAD/barge-in, transcripts, function calls, short-lived auth tokens) and OpenAI Realtime gpt-realtime-2.1/mini (WebSocket, short-lived client secrets) adapters built with Host caps, remaining time, interruption/reconnect/device-release lifecycle and Live interview preferences; disabled until consent and spend cap/price basis are set; live credentials and WebRTC transport remain external",
+      "choice": "Built-in Gemini Live and OpenAI Realtime WebSocket adapters; Pipecat optional later",
+      "status": "Gemini Live (WebSocket 16k/24k PCM, VAD/barge-in, transcripts, function calls, short-lived auth tokens) and OpenAI Realtime gpt-realtime-2.1/mini (WebSocket, short-lived client secrets) adapters built with Host caps, remaining time, interruption/reconnect/device-release lifecycle and Live interview preferences; disabled until consent and spend cap/price basis are set; live credentials, billing, audio devices and unshipped xAI/WebRTC transports remain external",
       "source": "https://developers.openai.com/api/docs/guides/realtime",
       "alternatives": [
         "https://ai.google.dev/gemini-api/docs/live",

@@ -5,6 +5,7 @@ import {
   writeReleaseArtifacts, type EvalJudge, type EvalJudgeCompletionRequest, type EvalJudgeCompletion, type EvalJudgeTransport,
   type EvalModelIdentity, type EvalProfileId, type EvalProfileId as Profile,
 } from '../../packages/experimental/employment-evals/src/index.ts'
+import { artifactGeneratedAt } from './eval-artifact-time.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 const args = process.argv.slice(2)
@@ -126,10 +127,12 @@ async function main(): Promise<void> {
       options: { model, judge },
     }))
   }
-  const paths = await writeReleaseArtifacts(runs, outDir)
+  const generatedAt = artifactGeneratedAt(live)
+  const paths = await writeReleaseArtifacts(runs, outDir, generatedAt)
   console.log(JSON.stringify({
     mode: live ? 'live' : 'fixture',
     skipped: false,
+    generatedAt,
     outDir,
     runs: runs.map((run, index) => ({
       profile: run.profile, approved: run.evaluation.decision.approved,

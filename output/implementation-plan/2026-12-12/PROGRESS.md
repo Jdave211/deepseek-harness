@@ -23,7 +23,7 @@ User decisions recorded 15–16 December 2026 (full list in [implementation plan
 - The existing inline in-harness browser (Electron sidebar webview driven by Main over CDP) is the single Employment browser runtime; Playwright is test-only and no external browser process or fallback provider is planned.
 - AgentMail and Gmail can both send when connected by the user; AgentMail is the recommended default dedicated job-application mailbox so deliverables/receipts route to the user's account email, and Gmail gains send scopes only when the user connects it for sending.
 - Brave Search is the first independent search adapter (Firecrawl optional later); reply classification is deterministic rules first with an optional versioned model judge behind recorded evidence/rubric.
-- Phase 7 ships no fake realtime provider: build provider-agnostic scaffolding and test through boundary doubles; adapter order once credentials exist is Gemini Live first, OpenAI gpt-realtime-2.1/mini second, xAI optional (gpt-live-1.1 not first because of two-system billing).
+- Phase 7 ships no fake realtime provider: provider-agnostic lifecycle and built-in Gemini Live (first) and OpenAI gpt-realtime-2.1/mini (second, WebSocket) adapters are tested through boundary doubles; xAI remains optional (gpt-live-1.1 not first because of two-system billing).
 - Phase 8 configures judge model/key through settings, requires 100% pass on deterministic hard checks, and compares semantic quality to recorded versioned baselines.
 - Notifications: in-app default, desktop opt-in via Electron Main when unfocused (browser fallback), global and per-kind mute, durable acknowledge, local-only fade skip.
 - Browser isolation (6.5): tab leases bound to task + session + account; persistent partitions keyed by account + origin.
@@ -574,7 +574,7 @@ Not verified: real outbound mail send/reconciliation, real inbound mailbox polli
 
 Recorded:
 
-- Added [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md) with the credential/setup inventory and explicit fixture-covered versus live-only matrix for portal/Apply, mail/Outbound, realtime interview and other providers. It names every live-only validation and the credential or OS setup each needs, including AgentMail/Gmail/Calendar OAuth and scopes, 2Captcha/CapSolver, Brave Search, Gemini Live/OpenAI Realtime future credentials, local SenseVoice assets and OS capture/notification permissions.
+- Added [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md) with the credential/setup inventory and explicit fixture-covered versus live-only matrix for portal/Apply, mail/Outbound, realtime interview and other providers. It names every live-only validation and the credential or OS setup each needs, including AgentMail/Gmail/Calendar OAuth and scopes, 2Captcha/CapSolver, Brave Search, Gemini Live/OpenAI Realtime live credentials, local SenseVoice assets and OS capture/notification permissions.
 - Refreshed `employment/tools/STACK.md`, `employment/tools/catalog.json` and the employment README pair with the checklist link and current implementation status; refreshed this progress record and `diagram-to-implementation.json` statuses/evidence.
 - Kept planning/fixture/output separation: local design artifacts under `output/diagrams`, `output/imagegen` and `output/research` remain untracked and un-staged; no compiled output remains under `src`.
 
@@ -582,9 +582,9 @@ Acceptance: the local gates are green on the tracked tree; the checklist explici
 
 ## Phase 7 — live Interview provider and allowance scaffolding
 
-Implemented locally (no live provider adapter or fake realtime provider):
+Implemented locally with built-in Gemini Live and OpenAI Realtime adapters (mounted only with explicit consent, spend cap and price basis; live credentials/audio remain external):
 
-- Added `packages/experimental/employment-interview/src/realtime.ts` and exported it from the package root. `InterviewRealtimeRegistry` validates and registers provider capability descriptors covering transports, input/output audio formats, barge-in, VAD, transcripts, function calling, token issuance kind/TTL, video, maximum session seconds and retention modes; no built-in provider is registered and `InterviewStore.realtime` starts empty.
+- Added `packages/experimental/employment-interview/src/realtime.ts` and exported it from the package root. `InterviewRealtimeRegistry` validates and registers provider capability descriptors covering transports, input/output audio formats, barge-in, VAD, transcripts, function calling, token issuance kind/TTL, video, maximum session seconds and retention modes. `InterviewStore.realtime` starts empty; the `employment-interview-realtime` plugin registers the configured built-in Gemini Live or OpenAI Realtime adapter only when enabled, consented and priced.
 - `resolveRealTimeAllowance` keeps disabled allowances and allowances with an unset `maxSpendUSD` disabled, requires explicit camera/recording choices matching retention mode, and validates provider/model, opaque credential reference, transport, retention, disconnect fallback, duration/spend caps and price source/version. `examples/realtime.example.json` was updated to this configuration shape and stays disabled with a null spend cap.
 - `InterviewRealtimeSessionRuntime` opens and resumes sessions against persistence: it issues and validates short-lived/host-held credentials without persisting tokens or the credential reference in session state, enforces Host duration and spend caps with a scheduler timer and pre-use checks, cancels playback on explicit interruption or barge-in, disconnect/fallback preserves durable progress, resume continues after `lastFinalSeq` without duplicating final segments, and media leases release once on disconnect/exit. Credential errors are rejected before creating a session.
 - Extended the Interview domain (version 3, compatible with 1/2) with `realtime_sessions` and `realtime_segments`; final transcript segments are idempotent by session/sequence, and `interview_rubric` accepts optional `dimension` and `segmentId` evidence linked to a persisted segment in the same practice. No numerical hiring/readiness probability is derived.
@@ -605,7 +605,7 @@ corepack pnpm run doc-sync
 
 Result: interview suite passes 7 files and 46 tests; focused coverage of `realtime.ts` is 100% with provider doubles only; typecheck reports 5 of 5 gates passing; package lint passes; the employment-interview tool-schema snapshot was refreshed for the new rubric fields and replays unchanged; test:docs 21/21, hygiene 31/31 and doc-sync 43/43 pass (including regenerated config catalog and persistence history).
 
-Not verified: no live Gemini Live/OpenAI Realtime adapter, real provider credential issuance, WebRTC audio, microphone/camera hardware permission, SenseVoice model download or live billing/pricing; these remain external as listed in [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md).
+Not verified: real Gemini Live/OpenAI Realtime credentials and WebSocket/audio sessions, provider credential issuance against live endpoints, provider billing/pricing, microphone/camera hardware permission, SenseVoice model download and WebRTC transport; these remain external as listed in [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md).
 
 ## Phase 8 — evaluation, replay and releases
 
@@ -643,9 +643,9 @@ Not verified: live semantic judge provider/model/credential execution, real held
 - **R5 monetary CAPTCHA and live checks:** the action ledger (domain version 3, compatible with 1 and 2) atomically reserves estimated CAPTCHA spend in micro-USD with price source/version and settles/releases on outcome; Apply automation gains solver selection, weekly USD spend cap, per-attempt price and pricing basis; paid solving fails closed without the basis and an optional local solver endpoint is disabled unless explicitly configured; `tools:live` and `tools:check-schedule` provide gated provider probes and a real Schedule service delivery/reopen check; evidence is recorded in [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md).
 - **R6 release checklist:** `tools:release-check` verifies bundle layering (base + web-app + employment, on-demand Notion), disabled defaults, vault safeStorage guards, update/rollback metadata, package-content exclusions, secret/log/artifact scans and signed release status; `test:employment` covers deployment and release checks, and `apps/desktop/tests/employment-safe-storage.spec.ts` pins fail-closed OS encryption. [RELEASE-CHECKLIST.md](../../../employment/tools/RELEASE-CHECKLIST.md) records OS permission, notification, recording, SenseVoice, unsigned local package and external Apple/Windows signing/notarization steps.
 
-Slices 6.1–6.7, Phase 7 realtime scaffolding and Phase 8 evaluation/release infrastructure landed locally in reviewable slices. The tracked tree carries no compiled output under `src`; only local design artifacts remain under untracked `output/diagrams`, `output/imagegen` and `output/research`.
+Slices 6.1–6.7, Phase 7 realtime adapters and Phase 8 evaluation/release infrastructure landed locally in reviewable slices. The tracked tree carries no compiled output under `src`; only local design artifacts remain under untracked `output/diagrams`, `output/imagegen` and `output/research`.
 
-All planned local phases through Phase 8 are implemented. Remaining work is external live validation recorded in [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md): real portal/mail validation, production mail and realtime provider adapters with credentials, live semantic judge runs and real stock-DSH paired benchmarks.
+All planned local phases through Phase 8 are implemented. Remaining work is external live validation recorded in [LIVE-VALIDATION.md](../../../employment/tools/LIVE-VALIDATION.md): real portal/mail validation, live mail and realtime provider connections with credentials, live semantic judge runs and real stock-DSH paired benchmarks.
 
 Known limitations recorded at 14 December 2026:
 

@@ -3,9 +3,10 @@
  *
  * The package ships capability descriptors, allowance resolution, short-lived
  * client-credential validation, session lifecycle and durable transcript
- * checkpoints. It intentionally ships no realtime provider: adapters register
- * through the registry and boundary doubles exercise the lifecycle. Provider
- * secrets stay in the adapter boundary; only credential metadata is persisted.
+ * checkpoints. Built-in Gemini Live and OpenAI Realtime adapters register
+ * through the registry only when enabled and consented; boundary doubles
+ * exercise the lifecycle. Provider secrets stay in the adapter boundary; only
+ * credential metadata is persisted.
  * @module @deepseek-ai/dsh-employment-interview/realtime
  */
 
