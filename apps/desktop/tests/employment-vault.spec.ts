@@ -1,4 +1,4 @@
-/** Password non-disclosure, exact-origin grants and durable uncertain-outcome handling. */
+/** Password non-disclosure, direct browser authority and durable uncertain-outcome handling. */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -42,49 +42,36 @@ it('persists encrypted values and exposes only references; rejects a sibling or 
   expect(restored.redact(encodeURIComponent(password))).not.toContain(encodeURIComponent(password))
 })
 
-it('requires current user authority and preserves unknown submissions across restarts', () => {
+it('allows browser actions directly and preserves unknown submissions across restarts', () => {
   const { vault, path, encryption } = fixture()
-  expect(() => vault.generate('https://jobs.example.test', 'Account')).toThrow('GRANT_REQUIRED')
-  const grant = vault.grant('https://jobs.example.test', ['create_account', 'apply', 'captcha'], 1, 3, 1)
-  const ref = vault.generate(grant.origin, 'Generated account')
+  const ref = vault.generate('https://jobs.example.test', 'Generated account')
   expect(ref).not.toHaveProperty('value')
-  const action = vault.reserve(grant.origin, 'apply', 'employer:job-48584:submit')
+  const origin = 'https://jobs.example.test'
+  const action = vault.reserve(origin, 'apply', 'employer:job-48584:submit')
   vault.settle(action, 'unknown')
   const restored = new EmploymentVault(path, encryption)
-  expect(() => restored.reserve(grant.origin, 'apply', 'employer:job-48584:submit')).toThrow('RECONCILE_REQUIRED')
-  const captcha = restored.reserve(grant.origin, 'captcha', 'challenge-one')
+  expect(() => restored.reserve(origin, 'apply', 'employer:job-48584:submit')).toThrow('RECONCILE_REQUIRED')
+  const captcha = restored.reserve(origin, 'captcha', 'challenge-one')
   restored.settle(captcha, 'dispatched')
-  expect(() => restored.reserve(grant.origin, 'captcha', 'challenge-two')).toThrow('GRANT_REQUIRED')
-  restored.revoke(grant.id)
-  expect(() => restored.authorize(grant.origin, 'apply')).toThrow('GRANT_REQUIRED')
+  expect(restored.reserve(origin, 'captcha', 'challenge-two')).toMatch(/^[a-f0-9]{64}$/u)
+  expect(() => restored.reserve('http://jobs.example.test', 'apply', 'insecure-origin')).toThrow('INVALID_ORIGIN')
 })
 
-it('expires authority while leaving receipts readable after an exhausted action budget', () => {
-  const { vault } = fixture()
-  vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-06T12:00:00Z'))
-  const grant = vault.grant('https://jobs.example.test', ['apply'], 0.01, 1, 0)
-  vault.reserve(grant.origin, 'apply', 'one')
-  expect(() => vault.authorize(grant.origin)).not.toThrow()
-  expect(() => vault.reserve(grant.origin, 'apply', 'two')).toThrow('GRANT_REQUIRED')
-  vi.advanceTimersByTime(37_000)
-  expect(() =>{  vault.assertActive(grant.id, grant.origin, 'apply') }).toThrow('GRANT_REQUIRED')
-})
-
-it('rolls back memory when durable authority cannot be committed', () => {
+it('rolls back memory when durable journal state cannot be committed', () => {
   const { root, encryption } = fixture()
   const vault = new EmploymentVault(join(root, 'blocked', 'vault.json'), encryption)
   writeFileSync(join(root, 'blocked'), 'not a directory')
-  expect(() => vault.grant('https://jobs.example.test', ['apply'], 1, 10, 0)).toThrow('PERSISTENCE_FAILED')
-  expect(vault.state().grants).toEqual([])
+  expect(() => vault.reserve('https://jobs.example.test', 'apply', 'operation')).toThrow('PERSISTENCE_FAILED')
+  expect(vault.state().actions).toEqual([])
 })
 
 it('joins a Host action ID to the Main journal and keeps it across restarts', () => {
   const { vault, path, encryption } = fixture()
-  const grant = vault.grant('https://jobs.example.test', ['apply'], 1, 2, 0)
+  const origin = 'https://jobs.example.test'
   expect(vault.journalState('host-action-1')).toBe('missing')
-  const journal = vault.reserve(grant.origin, 'apply', 'operation-1', 'host-action-1')
+  const journal = vault.reserve(origin, 'apply', 'operation-1', 'host-action-1')
   expect(vault.journalState('host-action-1')).toBe('reserved')
-  expect(() => vault.reserve(grant.origin, 'apply', 'operation-2', 'host-action-1')).toThrow('RECONCILE_REQUIRED')
+  expect(() => vault.reserve(origin, 'apply', 'operation-2', 'host-action-1')).toThrow('RECONCILE_REQUIRED')
   vault.settle(journal, 'dispatched')
   const restored = new EmploymentVault(path, encryption)
   expect(restored.journalState('host-action-1')).toBe('dispatched')
@@ -93,18 +80,15 @@ it('joins a Host action ID to the Main journal and keeps it across restarts', ()
 
 it('cancels an undispatched Host action and rejects a delayed dispatch', () => {
   const { vault } = fixture()
-  const grant = vault.grant('https://jobs.example.test', ['apply'], 1, 3, 0)
+  const origin = 'https://jobs.example.test'
   expect(vault.cancelUndispatched('late-action')).toBe('cancelled')
-  expect(vault.state().grants[0]?.usedActions).toBe(0)
-  expect(() => vault.reserve(grant.origin, 'apply', 'late-operation', 'late-action')).toThrow('APPLY_ACTION_CANCELLED')
+  expect(() => vault.reserve(origin, 'apply', 'late-operation', 'late-action')).toThrow('APPLY_ACTION_CANCELLED')
 
-  const reservedJournal = vault.reserve(grant.origin, 'apply', 'reserved-operation', 'reserved-action')
-  expect(vault.state().grants[0]?.usedActions).toBe(1)
+  const reservedJournal = vault.reserve(origin, 'apply', 'reserved-operation', 'reserved-action')
   expect(vault.cancelUndispatched('reserved-action')).toBe('cancelled')
   expect(vault.journalState('reserved-action')).toBe('cancelled')
-  expect(vault.state().grants[0]?.usedActions).toBe(0)
   expect(() => { vault.settle(reservedJournal, 'dispatched') }).toThrow('APPLY_ACTION_CANCELLED')
-  const dispatchedJournal = vault.reserve(grant.origin, 'apply', 'dispatched-operation', 'dispatched-action')
+  const dispatchedJournal = vault.reserve(origin, 'apply', 'dispatched-operation', 'dispatched-action')
   vault.settle(dispatchedJournal, 'dispatched')
   expect(vault.cancelUndispatched('dispatched-action')).toBe('dispatched')
 })

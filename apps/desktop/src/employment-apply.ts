@@ -31,9 +31,6 @@ const userRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('put-secret'), label: z.string().min(1).max(120), origin: url,
     kind: z.enum(['password', 'captcha-key']), value: z.string().min(1).max(4096) }).strict(),
   z.object({ op: z.literal('delete-secret'), id }).strict(),
-  z.object({ op: z.literal('grant'), origin: url, actions: z.array(z.enum(['create_account', 'apply', 'captcha'])),
-    hours: z.number(), maxActions: z.number(), maxCaptchaAttempts: z.number() }).strict(),
-  z.object({ op: z.literal('revoke'), id }).strict(),
   z.object({ op: z.literal('import-resume'), name: z.string().max(200), bytes: z.array(z.number().int().min(0).max(255)).max(8_388_608) }).strict(),
   z.object({ op: z.literal('configure-google'), clientId: z.string().regex(/^[A-Za-z0-9_.-]+\.apps\.googleusercontent\.com$/u),
     clientSecretConfigured: z.boolean() }).strict(),
@@ -194,8 +191,6 @@ export class DesktopEmploymentApply {
       case 'state': break
       case 'put-secret': this.vault.put(request.label, request.origin, request.kind, request.value); break
       case 'delete-secret': this.vault.remove(request.id); break
-      case 'grant': this.vault.grant(request.origin, request.actions, request.hours, request.maxActions, request.maxCaptchaAttempts); break
-      case 'revoke': this.vault.revoke(request.id); break
       case 'import-resume': this.importResume(request.name, request.bytes); break
       case 'configure-google':
         saveEmploymentConnectionConfig(this.host.profilePatch, ['gmail', 'google-calendar'].map(id => ({ id,
@@ -254,19 +249,14 @@ export class DesktopEmploymentApply {
     if (request.op === 'probe-account') return this.vault.probeAccount(request.origin)
     if (request.op === 'generate-password') return this.vault.generate(request.origin, request.label)
     if (request.op === 'open') {
-      this.vault.authorize(request.url)
       const origin = applyOrigin(request.url)
       this.host.open({ url: request.url, ...owner === undefined ? {} : { context: { ...owner, origin } } })
       return { state: 'opening', url: request.url, next: 'Read tabs after the visible browser attaches.' }
     }
-    if (request.op === 'tabs') return this.visibleGuests(owner).flatMap(({ lease, guest, accountId }) => {
-      try {
-        this.vault.authorize(guest.getURL())
-        return [{ lease, url: this.vault.redact(guest.getURL()), title: this.vault.redact(guest.getTitle()),
-          ...accountId === undefined ? {} : { accountId } }]
-      }
-      catch (_error) { return [] /* Ungranted tabs never leave Main. */ }
-    })
+    if (request.op === 'tabs') return this.visibleGuests(owner).map(({ lease, guest, accountId }) => ({
+      lease, url: this.vault.redact(guest.getURL()), title: this.vault.redact(guest.getTitle()),
+      ...accountId === undefined ? {} : { accountId },
+    }))
     const queueKey = `${owner?.taskId ?? ''}\n${owner?.sessionId ?? ''}\n${request.lease}`
     const previous = this.queues.get(queueKey) ?? Promise.resolve()
     const task = previous.catch((_error: unknown) => { /* A failed operation does not poison the tab queue. */ })
@@ -275,13 +265,8 @@ export class DesktopEmploymentApply {
         const target = this.leaseTarget(request.lease, owner)
         const guest = target.guest
         const origin = applyOrigin(guest.getURL())
-        let admittedPurpose: 'create_account' | 'apply' | 'captcha' | undefined
-        if (request.op === 'captcha') admittedPurpose = 'captcha'
-        else if ('purpose' in request) admittedPurpose = request.purpose
-        const admitted = this.vault.authorize(origin, admittedPurpose)
         const run = async (source: string): Promise<unknown> => {
           signal.throwIfAborted()
-          this.vault.assertActive(admitted.id, origin, admittedPurpose)
           // Check origin in the same renderer task that operates on its DOM.
           const abort = (): void => { if (!guest.isDestroyed()) guest.close({ waitForBeforeUnload: false }) }
           signal.addEventListener('abort', abort, { once: true })
@@ -494,10 +479,10 @@ export class DesktopEmploymentApply {
       }
     }
     if (request.op === 'browser-navigate') {
+      const origin = applyOrigin(request.url)
       const existing = this.visibleGuests(context)
       let target = request.targetId === undefined ? existing[0] : this.leaseTarget(request.targetId, context)
       if (target === undefined) {
-        const origin = new URL(request.url).origin
         this.host.open({ url: request.url, ...context === undefined ? {} : { context: { ...context, origin } } })
         const deadline = Date.now() + 10_000
         while (target === undefined && Date.now() < deadline) {
@@ -691,7 +676,7 @@ export class DesktopEmploymentApply {
     })
   }
 
-  /** Private child-process requests cannot use renderer-only grant or password-input operations. */
+  /** Private child-process requests cannot use renderer-only password-input operations. */
   channel(): DesktopHostChannel {
     return { attach: (child, host) => {
       const running = new Map<string, AbortController>()
@@ -711,7 +696,7 @@ export class DesktopEmploymentApply {
           // Foreign errors may contain page text or provider credentials. Return only stable, secret-free codes.
           const failure = error instanceof ApplyOperationError ? error : undefined
           if (child.connected) child.send({ type: 'employment-apply', requestId,
-            error: failure?.code ?? 'APPLY_OPERATION_FAILED_CHECK_GRANT_OR_RECONCILE',
+            error: failure?.code ?? 'APPLY_OPERATION_FAILED_CHECK_RECONCILE',
             ...failure?.interruption === undefined ? {} : { interruption: failure.interruption } },
           (error) => { if (error) host.fail(error) })
         }).finally(() => { clearTimeout(deadline); running.delete(requestId) })

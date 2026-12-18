@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Preferences → Apply automation stores Apply autonomy; Plugins → Apply capabilities manages hidden values, grants and imported resumes. Full send submits without approval, enables account creation and CAPTCHA solving, and arms one recurring schedule task; turning it off returns to review and deletes the task. Limits rows set cadence, per-run cap, weekly cap, CAPTCHA attempts, solver (disabled by default, 2Captcha or optional local endpoint), weekly USD spend cap, per-attempt price and price source/version. Solving stays disabled without the solver and pricing basis. The policy grants no browser authority; model keys remain in Models. The package adds no tool.
+Preferences → Apply automation stores autonomy; Plugins → Apply capabilities manages optional hidden values and imported resumes. Full send submits without approval, enables account creation and CAPTCHA solving, and arms one recurring schedule task; turning it off returns to review and deletes the task. Limits set cadence, per-run and weekly caps, CAPTCHA attempts, solver, weekly USD spend cap, per-attempt price and price source/version. Solving stays disabled without the solver and pricing basis. Browser actions and account creation need no per-site setup. Model keys remain in Models. The package adds no tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -29,7 +29,7 @@ Open Settings → Preferences → Apply automation in the Employment desktop app
 
 Full send keeps one recurring task in the Automation tasks page, delivered to a new Apply Session every few days. Switching back to review deletes that task; a schedule you created yourself is never touched.
 
-The values are policy, not permission: Apply still needs a connected model, a tool-capable model, and standing browser grants for the exact site origins it may use.
+The values are policy: Apply still needs a connected, tool-capable model, while browser actions and account creation are already authorized under the configured limits.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -68,10 +68,10 @@ None; the instruction is one user message per Session and adds no reusable reque
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools derive weekly, per-run and CAPTCHA attempt/spend budgets from it and the action ledger enforces them atomically at dispatch before provider or page spend. Weekly submission, CAPTCHA attempt and CAPTCHA spend budgets use UTC Monday-to-Sunday weeks, and per-run caps are keyed to the executing Session. A composition without the automation policy leaves dispatch budgets uncapped. Grants, postings and answers belong to the Apply packages.
-- Runs happen only while the Host is running, and only when a model and the needed browser grants are available.
+- This package states the limits in the run instruction and publishes them as the `applyPolicy` service; the Apply tools derive weekly, per-run and CAPTCHA attempt/spend budgets from it and the action ledger enforces them atomically at dispatch before provider or page spend. Weekly submission, CAPTCHA attempt and CAPTCHA spend budgets use UTC Monday-to-Sunday weeks, and per-run caps are keyed to the executing Session. A composition without the automation policy leaves dispatch budgets uncapped. Postings and answers belong to the Apply packages.
+- Runs happen only while the Host is running and a connected tool-capable model is available.
 - One managed task exists per Host. Switching to review deletes it; a task you created yourself is left alone.
-- A full-send mode does not create browser grants or model credentials.
+- A full-send mode does not supply model credentials or CAPTCHA credit.
 
 <a id="dev-note"></a>
 ### Dev Note

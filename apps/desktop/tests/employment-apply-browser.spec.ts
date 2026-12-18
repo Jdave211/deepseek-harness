@@ -113,10 +113,9 @@ async function fixture() {
   return { broker, root, submitted, page, origin, transcript, call, field }
 }
 
-it.skipIf(!browserAvailable)('creates an account, solves a challenge, logs in and applies within one standing grant without asking per step', async () => {
+it.skipIf(!browserAvailable)('creates an account, solves a challenge, logs in and applies without per-step permission setup', async () => {
   solver.solve.mockClear()
   const f = await fixture()
-  f.broker.user({ op: 'grant', origin: f.origin, actions: ['create_account', 'apply', 'captcha'], hours: 1, maxActions: 10, maxCaptchaAttempts: 1 })
   const key = z.object({ secrets: z.array(z.object({ id: z.string(), kind: z.string() })) }).parse(f.broker.user({
     op: 'put-secret', label: 'Fixture solver', origin: 'https://api.2captcha.com', kind: 'captcha-key', value: 'fixture-solver-key-never-returned',
   })).secrets.find(secret => secret.kind === 'captcha-key')!
@@ -153,8 +152,6 @@ it.skipIf(!browserAvailable)('creates an account, solves a challenge, logs in an
 it.skipIf(!browserAvailable)('never returns an existing password, including quotes, revealed fields or visible page echoes; rejects authority escalation', async () => {
   const f = await fixture()
   const secret = 'Hidden"Password\\2026!'
-  const grantState = z.object({ grants: z.array(z.object({ id: z.string() })) }).parse(f.broker.user({ op: 'grant', origin: f.origin,
-    actions: ['apply'], hours: 1, maxActions: 10, maxCaptchaAttempts: 0 }))
   const state = z.object({ secrets: z.array(z.object({ id: z.string() })) }).parse(f.broker.user({ op: 'put-secret', origin: f.origin,
     label: 'Existing account', kind: 'password', value: secret }))
   await f.page.goto(f.origin + '/login')
@@ -165,10 +162,9 @@ it.skipIf(!browserAvailable)('never returns an existing password, including quot
   const snapshot = await f.call({ op: 'snapshot', lease: 'fixture-tab' })
   expect(JSON.stringify(snapshot)).not.toContain(secret)
   expect(readFileSync(join(f.root, 'vault.json'), 'utf8')).not.toContain(secret)
-  await expect(f.call({ op: 'grant', origin: f.origin, actions: ['apply'] })).rejects.toThrow()
+  await expect(f.call({ op: 'grant', origin: f.origin, actions: ['apply'], hours: 1, maxActions: 1, maxCaptchaAttempts: 0 })).rejects.toThrow()
   await expect(f.call({ op: 'put-secret', value: secret })).rejects.toThrow()
-  f.broker.user({ op: 'revoke', id: grantState.grants[0]!.id })
-  await expect(f.call({ op: 'snapshot', lease: 'fixture-tab' })).rejects.toThrow('GRANT_REQUIRED')
+  await expect(f.call({ op: 'snapshot', lease: 'fixture-tab' })).resolves.toMatchObject({ title: 'Controlled ATS fixture' })
 }, 30_000)
 
 it.skipIf(!browserAvailable)('drives the inline browser through accessibility snapshots and UIDs', async () => {
@@ -211,7 +207,6 @@ it.skipIf(!browserAvailable)('drives the inline browser through accessibility sn
 
 it.skipIf(!browserAvailable)('pauses a verification page and resumes from a fresh observation in the same tab', async () => {
   const f = await fixture()
-  f.broker.user({ op: 'grant', origin: f.origin, actions: ['apply'], hours: 1, maxActions: 10, maxCaptchaAttempts: 1 })
   await f.page.goto(`${f.origin}/application`)
   await f.page.evaluate(() => { document.querySelector('#receipt')!.textContent = "Let's do a quick security check" })
   const snapshot = z.object({ interruption: z.object({ kind: z.string() }) }).parse(await f.call({ op: 'snapshot', lease: 'fixture-tab' }))

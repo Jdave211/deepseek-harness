@@ -126,7 +126,6 @@ it('isolates two task contexts on the Main broker envelope without crossing tabs
     open: (request) => { opened.push(request) },
     storagePath: join(root, 'vault.json'), artifactRoot: join(root, 'resumes'), profilePatch: join(root, 'profile.patch.yml'),
   })
-  broker.user({ op: 'grant', origin, actions: ['apply', 'create_account'], hours: 1, maxActions: 20, maxCaptchaAttempts: 1 })
   const contextA: ApplyBrokerContext = { taskId: 'task-a', sessionId: 'session-a', accountId: 'account-a' }
   const contextB: ApplyBrokerContext = { taskId: 'task-b', sessionId: 'session-b', accountId: 'account-b' }
   const signal = new AbortController().signal

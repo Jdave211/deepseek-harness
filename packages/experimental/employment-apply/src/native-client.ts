@@ -58,7 +58,7 @@ export class ApplyNativeClient {
           message = `${lead} Complete the visible step in the existing tab, then take a fresh snapshot. Reconcile pending submissions before retrying.`
         }
         pending.reject(new ApplyBrokerError(message, parsed.data.error ?? 'APPLY_BROWSER_VERIFICATION_REQUIRED', interruption))
-      } else pending.reject(new ApplyBrokerError('Apply operation stopped: ' + parsed.data.error + '. Check the saved permission; reconcile uncertain submissions before retrying.', parsed.data.error))
+      } else pending.reject(new ApplyBrokerError('Apply operation stopped: ' + parsed.data.error + '. Reconcile uncertain submissions before retrying.', parsed.data.error))
     }
     const disconnected = (): void => {
       for (const pending of this.pending.values()) pending.reject(new ApplyBrokerError('The desktop Apply broker disconnected. Reconcile pending submissions before retrying.'))
@@ -70,7 +70,7 @@ export class ApplyNativeClient {
   }
 
   /**
-   * Send a broker operation; Main rejects UI-only password input and grant creation.
+   * Send a broker operation; Main rejects UI-only password input.
    * @param request - Model tool operation or trusted resume-context request.
    * @param signal - Caller lifetime; abort requests cancellation and waits for Main to settle.
    * @param context - Trusted task/session/account identity derived by the Host.

@@ -65,11 +65,12 @@ it('admits every Apply domain tool the scheduled runner names and denies the res
     'spreadsheet_read', 'spreadsheet_edit', 'document_ocr', 'presentation_read', 'presentation_create', 'report_write',
     'pdf_read', 'document_read', 'document_edit', 'document_render', 'document_convert', 'resume_import', 'mcp__firecrawl__jobs_search',
     'apply_browser', 'apply_answers', 'apply_record', 'apply_jobs', 'apply_fit', 'apply_account', 'apply_draft', 'apply_submit',
+    'browser_list', 'browser_navigate', 'browser_snapshot', 'browser_screenshot',
     'resume_inspect', 'resume_tailor',
     'memory_context', 'memory_fact', 'memory_role', 'mcp__gmail__get_message', 'mcp__gmail__search_emails',
     'mcp__agentmail__list_inboxes', 'mcp__agentmail__get_thread',
   ]
-  const denied = ['bash', 'read_file', 'write_file', 'browser_eval', 'cordis', 'subagent', 'mcp__gmail__send_message',
+  const denied = ['bash', 'read_file', 'write_file', 'browser_eval', 'browser_click', 'browser_fill', 'cordis', 'subagent', 'mcp__gmail__send_message',
     'mcp__gmail__draft_email', 'mcp__gmail__mark_email_read', 'mcp__agentmail__send_message', 'mcp__agentmail__create_inbox']
   const ran = fixtures(ctx, [...allowed, ...denied])
   for (const [index, name] of allowed.entries()) {

@@ -1,11 +1,10 @@
-/** Existing Plugins-page section for hidden credentials, standing grants and imported source PDFs. */
+/** Existing Plugins-page section for hidden credentials and imported source PDFs. */
 /* oxlint-disable react-perf/jsx-no-new-function-as-prop -- Small setup forms use current values in input handlers. */
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { Button, Checkbox, Input, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import type { ApplyAction } from '@deepseek-ai/dsh-employment-apply/types'
 import type { ApplySetupController, ApplySetupState } from './controller.ts'
 import css from './Setup.module.css'
 
@@ -76,16 +75,8 @@ function SetupBody({ controller, useSetup, t }: Props) {
   const [origin, setOrigin] = useState('')
   const [value, setValue] = useState('')
   const [solver, setSolver] = useState(false)
-  const [grantOrigin, setGrantOrigin] = useState('')
-  const [actions, setActions] = useState<ApplyAction[]>(['create_account', 'apply'])
-  const [hours, setHours] = useState(24)
-  const [maxActions, setMaxActions] = useState(20)
-  const [maxCaptcha, setMaxCaptcha] = useState(3)
   useEffect(() => { void controller.request({ op: 'state' }) }, [controller])
   if (controller.bridge === undefined) return <p>{t('desktop')}</p>
-  const toggle = (action: ApplyAction, checked: boolean): void => {
-    setActions(current => checked ? [...current, action] : current.filter(item => item !== action))
-  }
   const save = async (): Promise<void> => {
     if (await controller.request({ op: 'put-secret', label, origin: solver ? 'https://api.2captcha.com' : origin,
       kind: solver ? 'captcha-key' : 'password', value })) setValue('')
@@ -105,25 +96,6 @@ function SetupBody({ controller, useSetup, t }: Props) {
     {state.data?.secrets.length === 0 ? <p>{t('noSecrets')}</p> : state.data?.secrets.map(secret =>
       <div key={secret.id} className={css.row}><span>{secret.label}<small>{secret.origin}</small><code>{secret.id}</code></span>
         <Button disabled={state.busy} onClick={() => { void controller.request({ op: 'delete-secret', id: secret.id }) }}>{t('remove')}</Button></div>)}
-    <h3>{t('grants')}</h3><p>{t('grantHelp')}</p>
-    <div className={css.fields}>
-      <label className={css.field}>{t('origin')}<Input value={grantOrigin} onChange={(event) => { setGrantOrigin(event.target.value) }} /></label>
-      <Checkbox checked={actions.includes('create_account')} onChange={(checked) => { toggle('create_account', checked) }} label={t('signup')} />
-      <Checkbox checked={actions.includes('apply')} onChange={(checked) => { toggle('apply', checked) }} label={t('apply')} />
-      <Checkbox checked={actions.includes('captcha')} onChange={(checked) => { toggle('captcha', checked) }} label={t('captcha')} />
-      <div className={css.limits}>
-        <label className={css.field}>{t('hours')}<Input type="number" value={hours} min={1} max={720} onChange={(event) => { setHours(Number(event.target.value)) }} /></label>
-        <label className={css.field}>{t('maxActions')}<Input type="number" value={maxActions} min={1} max={1000} onChange={(event) => { setMaxActions(Number(event.target.value)) }} /></label>
-        <label className={css.field}>{t('maxCaptcha')}<Input type="number" value={maxCaptcha} min={0} max={100} onChange={(event) => { setMaxCaptcha(Number(event.target.value)) }} /></label>
-      </div>
-      <Button disabled={state.busy || grantOrigin === '' || actions.length === 0} onClick={() => {
-        void controller.request({ op: 'grant', origin: grantOrigin, actions, hours, maxActions, maxCaptchaAttempts: maxCaptcha })
-      }}>{t('grant')}</Button>
-    </div>
-    {state.data?.grants.length === 0 ? <p>{t('noGrants')}</p> : state.data?.grants.map(grant =>
-      <div key={grant.id} className={css.row}><span>{grant.origin}<small>{grant.actions.map(action => t(action === 'create_account' ? 'signup' : action)).join(', ')} · {t('used')} {grant.usedActions}/{grant.maxActions}</small>
-        <small>{t('expires')} {new Date(grant.expiresAt).toLocaleString()}</small></span>
-      <Button disabled={state.busy} onClick={() => { void controller.request({ op: 'revoke', id: grant.id }) }}>{t('revoke')}</Button></div>)}
     <h3>{t('resumes')}</h3><p>{t('resumeHelp')}</p>
     <label className={css.import}>{t('importResume')}<input type="file" accept="application/pdf" disabled={state.busy} onChange={(event) => {
       const file = event.target.files?.[0]

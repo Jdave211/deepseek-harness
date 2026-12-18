@@ -26,13 +26,13 @@ it('stages the exact PDF supplied by the read-authorized tool and returns its so
   expect(result).toEqual({ id: hash, name: 'Resume.pdf', sha256: hash })
   expect(JSON.stringify(result)).not.toContain('Synthetic import fixture')
   expect(readFileSync(join(root, 'resumes', 'imports', `${hash}.pdf`))).toEqual(bytes)
-  expect(broker.user({ op: 'state' })).toMatchObject({ grants: [] })
+  expect(broker.user({ op: 'state' })).toMatchObject({ secrets: [], actions: [] })
 })
 
-it('refuses non-PDF bytes and keeps credential and grant writes outside the agent protocol', async () => {
+it('refuses non-PDF bytes and keeps credential writes outside the agent protocol', async () => {
   const { broker } = fixture()
   await expect(broker.agent({ op: 'import-resume', name: 'Resume.pdf', bytes: Array.from(Buffer.from('plain text')) },
     new AbortController().signal)).rejects.toThrow('APPLY_PDF_REQUIRED')
-  await expect(broker.agent({ op: 'grant', origin: 'https://example.test', actions: ['apply'], hours: 1, maxActions: 1, maxCaptchaAttempts: 0 },
+  await expect(broker.agent({ op: 'put-secret', label: 'x', origin: 'https://example.test', kind: 'password', value: 'secret' },
     new AbortController().signal)).rejects.toThrow()
 })

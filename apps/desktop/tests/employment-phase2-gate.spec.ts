@@ -73,7 +73,6 @@ async function fixture() {
   }
   const broker = new DesktopEmploymentApply(host)
   const call = async (request: object) => await broker.agent(request, new AbortController().signal)
-  const grant = () => broker.user({ op: 'grant', origin, actions: ['apply', 'captcha'], hours: 1, maxActions: 20, maxCaptchaAttempts: 1 })
   const click = (operationId: string, actionId: string) => call({
     op: 'click', lease: 'tab-1', selector: 'button[type=submit]', purpose: 'apply', operationId, actionId,
   })
@@ -82,12 +81,11 @@ async function fixture() {
     gate = pending.promise
     return { release: () => { gate = undefined; pending.resolve() } }
   }
-  return { root, origin, effects, broker, call, grant, click, hold, guest, host }
+  return { root, origin, effects, broker, call, click, hold, guest, host }
 }
 
 it('refuses a delayed request after recovery cancels the undispatched action ID', async () => {
   const f = await fixture()
-  f.grant()
   expect(await f.call({ op: 'reconcile', actionId: 'delayed-action' })).toEqual({ actionId: 'delayed-action', state: 'cancelled' })
   await expect(f.click('late-operation', 'delayed-action')).rejects.toThrow('APPLY_ACTION_CANCELLED')
   expect(f.effects.clicks).toBe(0)
@@ -96,7 +94,6 @@ it('refuses a delayed request after recovery cancels the undispatched action ID'
 
 it('keeps an admitted dispatch uncertain when cancellation arrives during execution', async () => {
   const f = await fixture()
-  f.grant()
   const held = f.hold()
   const running = f.click('inflight', 'inflight-action')
   // Let the queued operation reserve and mark dispatch admitted before recovery runs.
@@ -113,7 +110,6 @@ it('keeps an admitted dispatch uncertain when cancellation arrives during execut
 
 it('persists uncertainty across a vault restart and never submits twice', async () => {
   const f = await fixture()
-  f.grant()
   await f.click('accepted', 'accepted-action')
   expect(f.effects.clicks).toBe(1)
   const reopened = new DesktopEmploymentApply(f.host)
@@ -127,7 +123,6 @@ it('persists uncertainty across a vault restart and never submits twice', async 
 
 it('admits only one of two workers racing the same action ID', async () => {
   const f = await fixture()
-  f.grant()
   const results = await Promise.allSettled([
     f.click('worker-a', 'shared-action'),
     f.click('worker-b', 'shared-action'),
@@ -137,22 +132,20 @@ it('admits only one of two workers racing the same action ID', async () => {
   expect(f.effects.clicks).toBe(1)
 })
 
-it('refuses queued work when the grant is revoked while it waits', async () => {
+it('serializes queued actions on the same tab', async () => {
   const f = await fixture()
-  const state = f.grant() as { grants: { id: string }[] }
   const held = f.hold()
   const first = f.click('queued-a', 'queued-action-a')
   const second = f.click('queued-b', 'queued-action-b')
   await new Promise(resolve => setTimeout(resolve, 10))
-  f.broker.user({ op: 'revoke', id: state.grants[0]!.id })
   held.release()
   await expect(first).resolves.toMatchObject({ state: 'dispatched' })
-  await expect(second).rejects.toThrow('GRANT_REQUIRED')
-  expect(f.effects.clicks).toBe(1)
+  await expect(second).resolves.toMatchObject({ state: 'dispatched' })
+  expect(f.effects.clicks).toBe(2)
 })
 
 
-it('refuses the next form fill after a mid-form revocation and keeps the saved draft', async () => {
+it('allows form fills without prior grants and keeps the saved draft', async () => {
   const f = await fixture()
   const ctx = new Context()
   ctx.provide('storage', { backend: { get: () => new MemoryStorageBackend(new MemoryMediaPool()) } })
@@ -173,29 +166,24 @@ it('refuses the next form fill after a mid-form revocation and keeps the saved d
     postingId: posting.posting.id, origin: f.origin, url: `${f.origin}/apply`, jdSha256,
     fields: [{ selector: 'input[name=email]', name: 'email', type: 'email', valueSha256: 'c'.repeat(64) }],
   })
-  const state = f.grant() as { grants: { id: string }[] }
   await f.call({ op: 'fill', lease: 'tab-1', selector: 'input[name=email]', value: 'candidate@example.test', purpose: 'apply' })
-  f.broker.user({ op: 'revoke', id: state.grants[0]!.id })
-  await expect(f.call({
-    op: 'fill', lease: 'tab-1', selector: 'input[name=email]', value: 'other@example.test', purpose: 'apply',
-  })).rejects.toThrow('APPLY_GRANT_REQUIRED')
+  await f.call({ op: 'fill', lease: 'tab-1', selector: 'input[name=email]', value: 'other@example.test', purpose: 'apply' })
   expect(core.getDraft(draft.id)).toMatchObject({ formRevision: 1, status: 'draft', fieldsSha256: draft.fieldsSha256 })
   expect(core.resumeDraft(draft.id, { formRevision: 1, jdSha256 }).fieldsSha256).toBe(draft.fieldsSha256)
 })
 
-it('rolls back the journal and grant usage when a journal write fails', () => {
+it('rolls back the journal when a journal write fails', () => {
   const root = mkdtempSync(join(tmpdir(), 'employment-phase2-journal-fail-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const dir = join(root, 'vault')
   const path = join(dir, 'journal.json')
   const vault = new EmploymentVault(path, { seal: value => value, open: value => value })
-  const grant = vault.grant('https://jobs.example.test', ['apply'], 1, 2, 0)
+  mkdirSync(dir, { recursive: true })
   const saved = `${dir}-saved`
   renameSync(dir, saved)
   writeFileSync(dir, 'not a directory')
-  expect(() => vault.reserve(grant.origin, 'apply', 'operation', 'host-action')).toThrow('PERSISTENCE_FAILED')
+  expect(() => vault.reserve('https://jobs.example.test', 'apply', 'operation', 'host-action')).toThrow('PERSISTENCE_FAILED')
   expect(vault.state().actions).toEqual([])
-  expect(vault.state().grants[0]?.usedActions).toBe(0)
   rmSync(dir, { force: true })
   renameSync(saved, dir)
 })
@@ -203,7 +191,6 @@ it('rolls back the journal and grant usage when a journal write fails', () => {
 
 it('requires the resume binding and reports the portal-parsed upload fields', async () => {
   const f = await fixture()
-  f.grant()
   mkdirSync(f.host.artifactRoot, { recursive: true, mode: 0o700 })
   const bytes = Buffer.from('%PDF-1.4 fixture')
   const sha256 = createHash('sha256').update(bytes).digest('hex')
@@ -249,7 +236,6 @@ it('requires the resume binding and reports the portal-parsed upload fields', as
 
 it('captures the final page and receipt text after a submission click', async () => {
   const f = await fixture()
-  f.grant()
   f.effects.pageText = 'Thank you. Your application was submitted.'
   f.effects.receiptText = 'Application submitted'
   const result = await f.call({

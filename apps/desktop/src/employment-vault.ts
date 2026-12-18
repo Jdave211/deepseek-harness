@@ -1,23 +1,20 @@
-/** Encrypted Apply passwords, standing grants and dispatch journal owned by Electron Main. @module */
+/** Encrypted Apply passwords and dispatch journal owned by Electron Main. @module */
 import type { ImportedBrowserLogin } from './browser-password-import.ts'
 import { ApplyOperationError } from './employment-errors.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import type { ApplyAction, ApplyGrant, ApplySecretRef, ApplyState } from '@deepseek-ai/dsh-employment-apply/types'
+import type { ApplyAction, ApplySecretRef, ApplyState } from '@deepseek-ai/dsh-employment-apply/types'
 
 const action = z.enum(['create_account', 'apply', 'captcha'])
 /** Imported usernames are optional in vault generation 1; older password records remain readable. */
 const secretRecord = z.object({
   id: z.string(), label: z.string(), origin: z.string(), kind: z.enum(['password', 'captcha-key']), ciphertext: z.string(), username: z.string().optional() })
-const grantRecord = z.object({ id: z.string(), origin: z.string(), actions: z.array(action), expiresAt: z.number(),
-  maxActions: z.number().int(),
-  maxCaptchaAttempts: z.number().int(), usedActions: z.number().int(), usedCaptchaAttempts: z.number().int() })
 const journalRecord = z.object({
   id: z.string(), origin: z.string(), action, actionId: z.string().optional(), state: z.enum(['reserved', 'dispatched', 'unknown', 'cancelled']) })
 const disk = z.object({
-  version: z.literal(1), secrets: z.array(secretRecord), grants: z.array(grantRecord), actions: z.array(journalRecord),
+  version: z.literal(1), secrets: z.array(secretRecord), actions: z.array(journalRecord),
   cancelled: z.array(z.string()).default([]) })
 type Disk = z.infer<typeof disk>
 
@@ -44,13 +41,12 @@ export class EmploymentVault {
   /** @param path - Private state file. @param encryption - OS-backed encryption provider. */
   constructor(private readonly path: string, private readonly encryption: ApplyEncryption) {
     this.data = existsSync(path) ? disk.parse(JSON.parse(readFileSync(path, 'utf8')))
-      : { version: 1, secrets: [], grants: [], actions: [], cancelled: [] }
+      : { version: 1, secrets: [], actions: [], cancelled: [] }
   }
 
   /** @returns A credential-free view for the user and model tools. */
   state(): ApplyState {
     return { resumes: [], secrets: this.data.secrets.map(({ ciphertext: _ciphertext, username: _username, ...ref }) => ref),
-      grants: this.data.grants.map(grant => ({ ...grant, actions: [...grant.actions] })),
       actions: this.data.actions.map(item => ({ ...item })) }
   }
 
@@ -114,8 +110,7 @@ export class EmploymentVault {
 
   /** Generate an account password without returning it to a caller. */
   generate(origin: string, label: string): ApplySecretRef {
-    this.authorize(origin, 'create_account')
-    return this.put(label, origin, 'password', `${randomBytes(24).toString('base64url')}aA1!`)
+    return this.put(label, applyOrigin(origin), 'password', `${randomBytes(24).toString('base64url')}aA1!`)
   }
 
   /** Execute a private operation with the password inside Main; never return it across the broker. */
@@ -137,54 +132,23 @@ export class EmploymentVault {
     return result
   }
 
-  /** Create a user-owned, expiring grant; an agent request never calls this method. */
-  grant(origin: string, actions: readonly ApplyAction[], hours: number, maxActions: number, maxCaptchaAttempts: number): ApplyGrant {
-    const input = z.object({ actions: z.array(action).min(1).max(3), hours: z.number().min(0.01).max(720),
-      maxActions: z.number().int().min(1).max(1000), maxCaptchaAttempts: z.number().int().min(0).max(100) })
-      .parse({ actions, hours, maxActions, maxCaptchaAttempts })
-    const grant = { id: randomUUID(), origin: applyOrigin(origin), actions: input.actions, expiresAt: Date.now() + input.hours * 3_600_000,
-      maxActions, maxCaptchaAttempts, usedActions: 0, usedCaptchaAttempts: 0 }
-    return this.commit(() => { this.data.grants.push(grant); return grant })
-  }
-
-  /** Revoke one grant immediately. */
-  revoke(id: string): void { this.commit(() => { this.data.grants = this.data.grants.filter(item => item.id !== id) }) }
-
-  /** Resolve current authority on every operation, including after an awaited browser step. */
-  authorize(origin: string, purpose?: ApplyAction): z.infer<typeof grantRecord> {
-    const normalized = applyOrigin(origin)
-    const grant = this.data.grants.find(item => item.origin === normalized && item.expiresAt > Date.now()
-      && (purpose === undefined || item.usedActions < item.maxActions) && (purpose === undefined || item.actions.includes(purpose))
-      && (purpose !== 'captcha' || item.usedCaptchaAttempts < item.maxCaptchaAttempts))
-    if (grant === undefined) throw new ApplyOperationError('APPLY_GRANT_REQUIRED')
-    return grant
-  }
-
-  /** Recheck an already admitted operation without charging or rechecking its consumed quota. */
-  assertActive(id: string, origin: string, purpose?: ApplyAction): void {
-    const grant = this.data.grants.find(item => item.id === id && item.origin === applyOrigin(origin)
-      && item.expiresAt > Date.now() && (purpose === undefined || item.actions.includes(purpose)))
-    if (grant === undefined) throw new ApplyOperationError('APPLY_GRANT_REQUIRED')
-  }
-
   /**
    * Reserve before dispatch; a duplicate operation or Host action remains blocked after success, timeout or restart.
    * @param origin - exact action origin.
-   * @param purpose - admitted grant action.
+   * @param purpose - action kind recorded in the journal.
    * @param operationId - stable operation identity within that origin and purpose.
    * @param actionId - Host action identity carried across the broker boundary.
    * @returns the Main journal identity.
    */
   reserve(origin: string, purpose: ApplyAction, operationId: string, actionId?: string): string {
     if (actionId !== undefined && this.data.cancelled.includes(actionId)) throw new ApplyOperationError('APPLY_ACTION_CANCELLED')
-    const grant = this.authorize(origin, purpose)
-    const id = createHash('sha256').update(`${applyOrigin(origin)}\n${purpose}\n${operationId}`).digest('hex')
+    const normalized = applyOrigin(origin)
+    const id = createHash('sha256').update(`${normalized}\n${purpose}\n${operationId}`).digest('hex')
     if (this.data.actions.some(item => item.id === id || (actionId !== undefined && item.actionId === actionId))) {
       throw new ApplyOperationError('APPLY_RECONCILE_REQUIRED')
     }
     return this.commit(() => {
-      grant.usedActions++; if (purpose === 'captcha') grant.usedCaptchaAttempts++
-      this.data.actions.push({ id, origin: grant.origin, action: purpose, ...actionId === undefined ? {} : { actionId }, state: 'reserved' }); return id
+      this.data.actions.push({ id, origin: normalized, action: purpose, ...actionId === undefined ? {} : { actionId }, state: 'reserved' }); return id
     })
   }
 
@@ -201,11 +165,10 @@ export class EmploymentVault {
   /**
    * Cancel an undispatched action ID in Main before the Host releases capacity.
    *
-   * A reserved journal entry is marked cancelled and its grant usage is
-   * released. An absent entry becomes a durable cancellation tombstone, so a
-   * delayed dispatch carrying this Host action ID is refused. A dispatched or
-   * unknown entry is returned unchanged because external work may have
-   * occurred.
+   * A reserved journal entry is marked cancelled. An absent entry becomes a
+   * durable cancellation tombstone, so a delayed dispatch carrying this Host
+   * action ID is refused. A dispatched or unknown entry is returned unchanged
+   * because external work may have occurred.
    * @param actionId - Host action identity.
    * @returns the resulting journal state.
    */
@@ -215,12 +178,6 @@ export class EmploymentVault {
       if (item.state === 'reserved') {
         return this.commit(() => {
           item.state = 'cancelled'
-          const grant = this.data.grants.find(candidate => candidate.origin === item.origin
-            && candidate.actions.includes(item.action))
-          if (grant !== undefined) {
-            grant.usedActions = Math.max(0, grant.usedActions - 1)
-            if (item.action === 'captcha') grant.usedCaptchaAttempts = Math.max(0, grant.usedCaptchaAttempts - 1)
-          }
           return 'cancelled'
         })
       }

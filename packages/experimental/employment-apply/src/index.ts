@@ -19,7 +19,7 @@ import type {} from './store/index.ts'
 
 export const name = 'employment-apply'
 
-/** The store owns durability; tools and browser grants stay separate seams. */
+/** The store owns durability; tools and browser control stay separate seams. */
 export const inject = ['tools', 'applyStore', 'employmentActions']
 
 /**
@@ -267,7 +267,7 @@ const draftOperation = z.object({
 })
 
 /**
- * Register the browser, answer-bank and record tools without granting them authority.
+ * Register the browser, answer-bank and record tools.
  * @param ctx - Host tool registry and the shared Apply store.
  */
 export function apply(ctx: Context): void {
@@ -452,15 +452,15 @@ export function apply(ctx: Context): void {
   }
   ctx.tools.register(defineTool({
     name: 'apply_browser', environment: 'independent', timeoutMs: 150_000,
-    description: 'Operate the visible Employment browser within a user-saved exact-origin grant. Read state and tabs, open a granted URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA within the weekly attempt and spend budgets when a solver and price basis are configured, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Save grants and existing passwords in Plugins → Apply capabilities; this tool cannot grant itself authority. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.',
+    description: 'Operate the visible Employment browser for Apply work. Read state and tabs, open a page URL, inspect a page, fill public fields, generate a hidden account password, fill a password by secretRef, upload a verified resume, click a control, solve a supported CAPTCHA within the weekly attempt and spend budgets when a solver and price basis are configured, or read the Main journal for a Host action ID. Passwords and solver keys never appear in results. Browser actions and account creation are already authorized; no per-site permission setup is needed. Existing passwords are managed in Plugins → Apply capabilities. A dispatched click or solved token is not portal acceptance. Reconcile unknown submissions before retrying.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
           op: { type: 'string', required: true, enum: ['state', 'open', 'tabs', 'snapshot', 'generate-password', 'fill-password', 'fill', 'click', 'upload', 'captcha', 'reconcile'] },
-          url: { type: 'string', description: 'open: granted page URL.' }, origin: { type: 'string', description: 'generate-password: granted account origin.' },
+          url: { type: 'string', description: 'open: page URL.' }, origin: { type: 'string', description: 'generate-password: account origin.' },
           label: { type: 'string', description: 'generate-password: account label.' }, lease: { type: 'string', description: 'Target from tabs.' },
           selector: { type: 'string', description: 'Current snapshot control selector.' }, secretRef: { type: 'string', description: 'fill-password: saved password reference.' },
-          value: { type: 'string', description: 'fill: public non-password field value.' }, purpose: { type: 'string', enum: ['create_account', 'apply'], description: 'Granted purpose for form edits, password filling, uploads and clicks.' },
+          value: { type: 'string', description: 'fill: public non-password field value.' }, purpose: { type: 'string', enum: ['create_account', 'apply'], description: 'Purpose of form edits, password filling, uploads and clicks.' },
           operationId: { type: 'string', description: 'click/captcha: stable operation ID. Reuse it after uncertainty; duplicates block rather than repeat.' }, actionId: { type: 'string', description: 'click/captcha/reconcile: Host action ID carried into the Main journal.' },
           artifactPath: { type: 'string', description: 'upload: verified resume output from resume_tailor.' }, sha256: { type: 'string', description: 'upload: exact verified PDF hash.' },
           postingId: { type: 'string', description: 'upload: sourced posting the resume manifest is bound to.' },
@@ -702,7 +702,7 @@ export function apply(ctx: Context): void {
   }))
   ctx.tools.register(defineTool({
     name: 'apply_jobs', environment: 'independent', timeoutMs: 15_000,
-    description: 'Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one, plus the primary-source JD URL and its sha256 when you captured it; URL aliases with the same tenant and requisition keep one record, while a changed JD appends a snapshot and marks existing drafts stale. Record every sourcing pass with discover: a failed source is incomplete coverage with a reason, never proof that no roles exist. List postings and the current coverage to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Searching itself uses the web tools; this tool is the sourcing ledger. Postings and coverage persist across restarts.',
+    description: 'Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one, plus the primary-source JD URL and its sha256 when you captured it; URL aliases with the same tenant and requisition keep one record, while a changed JD appends a snapshot and marks existing drafts stale. Record every sourcing pass with discover: a failed source is incomplete coverage with a reason, never proof that no roles exist. List postings and the current coverage to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Search with web_search or web_fetch, or open a pasted or employer URL directly with browser_navigate and read it with browser_snapshot when search is blocked; this tool is the sourcing ledger. Postings and coverage persist across restarts.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
