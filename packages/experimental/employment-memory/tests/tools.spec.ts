@@ -129,3 +129,28 @@ it('records user answers and document quotes as confirmed facts and rejects fabr
     expect.objectContaining({ key: 'experience.python', status: 'confirmed' }),
   ]))
 })
+
+it('accepts a verbatim logged user message as confirmation and can confirm a proposal', async () => {
+  const events = [
+    { seq: 7, type: 'user/message', data: { source: { kind: 'user' }, role: 'user',
+      content: [{ type: 'text', text: 'I am authorized to work in Canada without sponsorship.' }] } },
+  ]
+  const { ctx, agent } = await harness(events)
+  const proposed = await dispatch(ctx, agent, 'memory_fact', {
+    op: 'propose', category: 'preference', key: 'preference.work-authorization', statement: 'Authorized to work in Canada.',
+  }, 'propose-auth')
+  const proposedId = (proposed.value as { result?: { fact?: { id: string } } }).result?.fact?.id
+  expect(proposedId).toBeTruthy()
+  const confirmed = await dispatch(ctx, agent, 'memory_fact', {
+    op: 'record_answer', id: proposedId, quote: 'authorized to work in Canada',
+    category: 'preference', key: 'preference.work-authorization', statement: 'I am authorized to work in Canada without sponsorship.',
+  }, 'confirm-user-message')
+  expect(confirmed).toMatchObject({ isError: false })
+  expect((confirmed.value as { result?: { fact?: { status: string } } }).result?.fact?.status).toBe('confirmed')
+  const fabricated = await dispatch(ctx, agent, 'memory_fact', {
+    op: 'record_answer', quote: 'I hold a secret clearance.',
+    category: 'preference', key: 'preference.clearance', statement: 'I hold a secret clearance.',
+  }, 'confirm-fabricated-message')
+  expect(fabricated).toMatchObject({ isError: true })
+  expect(ctx.memoryStore.core).toBeDefined()
+})

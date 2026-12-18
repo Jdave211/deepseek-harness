@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 <a id="summary"></a>
 ## Summary
 
-Preferences → Apply automation stores autonomy; Plugins → Apply capabilities manages optional hidden values and imported resumes. Full send submits without approval, enables account creation and CAPTCHA solving, and arms one recurring schedule task; turning it off returns to review and deletes the task. Limits set cadence, per-run and weekly caps, CAPTCHA attempts, solver, weekly USD spend cap, per-attempt price and price source/version. Solving stays disabled without the solver and pricing basis. Browser actions and account creation need no per-site setup. Model keys remain in Models. The package adds no tool.
+Preferences → Apply automation stores autonomy; Plugins → Apply capabilities manages optional hidden values and imported resumes. Full send submits without approval, enables account creation and CAPTCHA solving, and arms one recurring schedule task; disabling it returns to enforced review and deletes the task. Limits set cadence, per-run and weekly caps, CAPTCHA attempts, solver, spend cap and prefilled price metadata; paid solving needs only a saved 2Captcha key, and disabling the solver uses manual completion. Browser actions need no per-site setup. Model keys remain in Models. The package adds no tool.
 
 <a id="table-of-contents"></a>
 ## Table of Contents
@@ -25,7 +25,7 @@ Preferences → Apply automation stores autonomy; Plugins → Apply capabilities
 <a id="use-this-package"></a>
 ## Use this package
 
-Open Settings → Preferences → Apply automation in the Employment desktop app. Switch Full send on to submit without approval; while it is on, the account and CAPTCHA rows are fixed on and the limits below still apply. Choose the CAPTCHA solver and enter its weekly spend cap, per-attempt price and price source/version before enabling automatic solving; leave them unset for manual completion. Switch it off to review each application, and choose the powers yourself. The page saves each change through the profile settings document.
+Open Settings → Preferences → Apply automation in the Employment desktop app. Switch Full send on to submit without approval; while it is on, the account and CAPTCHA rows are fixed on and the limits below still apply. Paid solving uses prefilled 2Captcha price and spend defaults with a saved key; adjust them only when needed or set the solver to disabled for manual completion. Switching Full send off returns to review: `apply_submit` refuses submission until Full send is enabled again, and you choose the powers yourself. The page saves each change through the profile settings document.
 
 Full send keeps one recurring task in the Automation tasks page, delivered to a new Apply Session every few days. Switching back to review deletes that task; a schedule you created yourself is never touched.
 
@@ -54,7 +54,7 @@ The Host entry declares a volatile Schemastery config so the settings service pr
 
 #### What the model sees
 
-Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, states that account creation is available and that CAPTCHA solving requires a configured solver plus pricing basis within the saved attempt and spend budgets (otherwise manual completion), names only tools admitted by the Apply capability manifest, and keeps the rule that an unknown answer marks only its own blocked draft and joins the backlog returned by `apply_answers`.
+Full send delivers one instruction per occurrence to a new Apply Session started with the `apply` preset. It names the current per-run and weekly limits, states that account creation is available and that CAPTCHA solving uses the configured solver and prefilled or edited pricing basis within the saved attempt and spend budgets (otherwise manual completion), names only tools admitted by the Apply capability manifest, and keeps the rule that an unknown answer marks only its own blocked draft and joins the backlog returned by `apply_answers`.
 
 #### Token effect
 

@@ -81,7 +81,7 @@ const credentialRequest = (credentialRef = 'GEMINI_API_KEY', signal = new AbortC
 describe('realtime settings conversion', () => {
   it('keeps unset cap, price and consent disabled and preserves configured values', () => {
     const disabled = realtimeAllowanceFromSettings(DEFAULT_INTERVIEW_REALTIME_SETTINGS)
-    expect(disabled).toMatchObject({ enabled: false, maxSpendUSD: null, usdPerMinute: null, priceSource: null, priceVersion: null })
+    expect(disabled).toMatchObject({ enabled: false, maxSpendUSD: 5, usdPerMinute: 0.5, priceSource: 'conservative-default', priceVersion: '2026-12' })
     expect(realtimeAllowanceFromSettings({ ...DEFAULT_INTERVIEW_REALTIME_SETTINGS, enabled: true, consentAcknowledged: false }))
       .toMatchObject({ enabled: false })
     expect(realtimeAllowanceFromSettings({
@@ -93,6 +93,9 @@ describe('realtime settings conversion', () => {
     expect(realtimeAllowanceFromSettings({
       ...DEFAULT_INTERVIEW_REALTIME_SETTINGS, maxSpendUSD: 0, usdPerMinute: 2, priceSource: '  ', priceVersion: ' ',
     })).toMatchObject({ maxSpendUSD: null, usdPerMinute: 2, priceSource: null, priceVersion: null })
+    expect(realtimeAllowanceFromSettings({
+      ...DEFAULT_INTERVIEW_REALTIME_SETTINGS, enabled: true, consentAcknowledged: true, credentialRef: 'GEMINI_API_KEY',
+    })).toMatchObject({ enabled: true, maxSpendUSD: 5, usdPerMinute: 0.5, priceSource: 'conservative-default', priceVersion: '2026-12' })
   })
 
   it('builds model catalogs for defaults, provider defaults and custom selections', () => {

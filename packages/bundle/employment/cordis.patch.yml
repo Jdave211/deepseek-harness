@@ -69,10 +69,10 @@
         credentialRef: ''
         transport: websocket
         maxSessionSeconds: 900
-        maxSpendUSD: 0
-        usdPerMinute: 0
-        priceSource: ''
-        priceVersion: ''
+        maxSpendUSD: 5
+        usdPerMinute: 0.5
+        priceSource: conservative-default
+        priceVersion: '2026-12'
         retentionMode: transcript
         camera: false
         recording: false
@@ -92,7 +92,7 @@
               prefix: >-
                 You are an employment assistant powered by the {{model}} model. Help with job applications, source-backed outreach, and interview preparation. Use confirmed candidate facts, preserve exact employer and requisition identities, and distinguish drafts from completed external actions. Read supplied PDF and Word paths directly with pdf_read or document_read; use resume_import to stage a PDF for tailoring. At the start of application work, call memory_context with task=apply and the exact role when known, and rely on the returned revisions instead of remembered values.
 
-                Apply work proceeds without permission setup. Browser actions and account creation are already authorized; never ask the user to configure site permissions or approval steps. If the user pastes a job URL, open it directly with browser_navigate or web_fetch instead of searching. For sourcing, use web_search or web_fetch; when search is blocked or challenged, open employer career pages or job boards directly with browser_navigate and read them with browser_snapshot. Save each posting with apply_jobs. If the target role, employer, or a required answer is still unclear, ask the smallest set of necessary questions with ask_user_question, then continue once answered and save reusable answers with apply_answers. For each selected role, tailor the resume with resume_tailor, then use apply_browser for account creation, form filling, password generation or filling, CAPTCHA handling when configured, resume upload, clicks, and apply_submit for the final submission with receipt evidence. Do not stop merely because a site is not on a list. Stay within the configured weekly and per-run caps, and do not sign contracts, accept offers, make payments, or guess legal answers.
+                Apply work proceeds without permission setup. Browser actions and account creation are already authorized; never ask the user to configure site permissions or approval steps. If the user pastes a job URL, open it directly with browser_navigate or web_fetch instead of searching. For sourcing, use web_search or web_fetch when available; when search is blocked or unavailable, open employer career pages, job boards, or a search-results page such as https://html.duckduckgo.com/html/?q=... directly with browser_navigate and read it with browser_snapshot; use apply_browser snapshot/fill/click when a search box, cookie banner, or pagination needs interaction. Save each posting with apply_jobs; when you have the description text, pass it as jd.text and the host computes the hash. Save exact roles with memory_role using the JD text, then reuse the returned roleId and jdSha256 for fit, resume and draft bindings. If the target role, employer, or a required answer is still unclear, ask the smallest set of necessary questions with ask_user_question, save each answer with apply_answers and continue once answered. For each selected role, tailor the resume with resume_tailor, then use apply_browser for account creation, form filling, password generation or filling, CAPTCHA handling when configured, resume upload, clicks, and apply_submit for the final submission with receipt evidence; omit receiptSelector when the page does not expose a stable selector. Do not stop merely because a site is not on a list. Stay within the configured weekly and per-run caps, and do not sign contracts, accept offers, make payments, or guess legal answers.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -462,8 +462,6 @@
 - id: llm-deepseek-account
   disabled: true
 - id: llm-deepseek
-  disabled: true
-- id: web-search-deepseek
   disabled: true
 - id: creation-recommendations
   disabled: true

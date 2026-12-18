@@ -2,7 +2,7 @@
 export const en = {
   realtimeNav: 'Live interview',
   realtimeTitle: 'Live interview',
-  realtimeDescription: 'Configure the realtime voice interviewer. Disabled until consent is acknowledged and an explicit spend cap and price basis are set.',
+  realtimeDescription: 'Configure the realtime voice interviewer. Consent and enable it, pick a provider, and set its credential reference; conservative spend and price defaults are prefilled and remain editable.',
   realtimeEnabled: 'Enable live interviewer',
   realtimeConsent: 'I consent to microphone capture and streaming audio to the selected provider.',
   realtimeProvider: 'Provider',
@@ -40,7 +40,7 @@ export const en = {
 export const zh: Record<keyof typeof en, string> = {
   realtimeNav: '实时面试',
   realtimeTitle: '实时面试',
-  realtimeDescription: '配置实时语音面试官。在确认同意并设置明确的费用上限与价格依据之前保持禁用。',
+  realtimeDescription: '配置实时语音面试官。确认同意并启用后，选择服务商并填写凭据引用；保守的费用上限与价格默认值已预填且可修改。',
   realtimeEnabled: '启用实时面试官',
   realtimeConsent: '我同意捕获麦克风并将音频流式传输给所选服务商。',
   realtimeProvider: '服务商',

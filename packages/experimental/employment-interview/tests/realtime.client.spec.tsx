@@ -133,7 +133,7 @@ it('toggles recording through the retention choice and renders blank numeric val
   view({ retentionMode: 'transcript-and-recording' })
   const recording = screen.getByRole('switch', { name: en.realtimeRecording })
   fireEvent.click(recording)
-  expect(screen.getByText(en.realtimeEffectiveCap.replace('{seconds}', '900'))).toBeTruthy()
+  expect(screen.getByText(en.realtimeEffectiveCap.replace('{seconds}', '600'))).toBeTruthy()
   const seconds = screen.getByLabelText(en.realtimeMaxSession)
   fireEvent.change(seconds, { target: { value: 'abc' } })
   expect(screen.getByText(en.realtimeEffectiveCap.replace('{seconds}', '0'))).toBeTruthy()

@@ -222,6 +222,11 @@ it('requires the resume binding and reports the portal-parsed upload fields', as
   }) as { parsedFields: string; parsedFieldsSha256: string }
   expect(incorrect.parsedFields).toBe('Wrong Candidate wrong@example.test')
   expect(incorrect.parsedFieldsSha256).not.toBe(expectedHash)
+  const noPreview = await f.call({
+    op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
+    purpose: 'apply', postingId: 'posting-1', roleId: 'role-1', jdSha256, factRevisions,
+  }) as { parsedFields: string }
+  expect(noPreview.parsedFields).toBe('Portal did not render parsed resume fields.')
   await expect(f.call({
     op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
     purpose: 'apply', postingId: 'posting-1', roleId: 'role-1', jdSha256: 'b'.repeat(64), parsedSelector: '#parsed', factRevisions,
@@ -230,7 +235,7 @@ it('requires the resume binding and reports the portal-parsed upload fields', as
     op: 'upload', lease: 'tab-1', selector: 'input[type=file]', artifactPath, sha256,
     purpose: 'apply', postingId: 'posting-1', roleId: 'role-1', jdSha256, parsedSelector: '#parsed', factRevisions: [{ factId: 'fact-1', version: 2 }],
   })).rejects.toThrow('APPLY_RESUME_BINDING_MISMATCH')
-  expect(f.effects.setFiles).toBe(2)
+  expect(f.effects.setFiles).toBe(3)
 })
 
 
@@ -247,6 +252,12 @@ it('captures the final page and receipt text after a submission click', async ()
   expect(result.evidence.textSha256).toBe(createHash('sha256').update(result.evidence.text).digest('hex'))
   const observed = await f.call({ op: 'evidence', lease: 'tab-1', receiptSelector: '#receipt' }) as { receiptText?: string }
   expect(observed.receiptText).toBe('Application submitted')
+
+  const automatic = await f.call({
+    op: 'click', lease: 'tab-1', selector: 'button[type=submit]', purpose: 'apply',
+    operationId: 'submit-auto', actionId: 'submit-action-auto', captureEvidence: true,
+  }) as { evidence: { receiptText?: string } }
+  expect(automatic.evidence.receiptText).toBe('Application submitted')
 
   f.effects.receiptText = ''
   const pending = await f.call({

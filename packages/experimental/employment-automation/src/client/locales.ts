@@ -23,9 +23,9 @@ export const en = {
   automationCaptchaSolver2Captcha: '2Captcha (paid)',
   automationCaptchaSolverLocal: 'Local solver endpoint (optional)',
   automationCaptchaSpendCap: 'CAPTCHA spend cap per week (USD)',
-  automationCaptchaSpendCapHint: 'Estimated solver spend this UTC week (Monday to Sunday). 0 disables paid solving.',
+  automationCaptchaSpendCapHint: 'Estimated solver spend this UTC week (Monday to Sunday). 0 disables paid solving. Defaults are prefilled.',
   automationCaptchaAttemptPrice: 'Price per CAPTCHA attempt (USD)',
-  automationCaptchaAttemptPriceHint: 'Per-attempt provider price; required with a price source and version before solving.',
+  automationCaptchaAttemptPriceHint: 'Per-attempt provider price. Defaults to the 2Captcha list price; change only when your price differs.',
   automationCaptchaPriceSource: 'CAPTCHA price source',
   automationCaptchaPriceVersion: 'CAPTCHA price version',
 } as const
@@ -55,9 +55,9 @@ export const zh: Record<keyof typeof en, string> = {
   automationCaptchaSolver2Captcha: '2Captcha（付费）',
   automationCaptchaSolverLocal: '本地求解端点（可选）',
   automationCaptchaSpendCap: '每周验证码费用上限（美元）',
-  automationCaptchaSpendCapHint: '本 UTC 周（周一至周日）估算的求解费用。0 表示禁用付费求解。',
+  automationCaptchaSpendCapHint: '本 UTC 周（周一至周日）估算的求解费用。0 表示禁用付费求解；默认值已预填。',
   automationCaptchaAttemptPrice: '每次验证码尝试价格（美元）',
-  automationCaptchaAttemptPriceHint: '服务商单次价格；求解前必须同时配置价格来源与版本。',
+  automationCaptchaAttemptPriceHint: '服务商单次价格；默认使用 2Captcha 标价，仅在价格不同时修改。',
   automationCaptchaPriceSource: '验证码价格来源',
   automationCaptchaPriceVersion: '验证码价格版本',
 }

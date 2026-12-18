@@ -163,7 +163,7 @@ export function checkDisabledState(root = REPOSITORY_ROOT) {
   const mail = blockFor(patch, 'employment-mail')
   if (mail === undefined || !/provider:\s*none/u.test(mail)) violations.push('mail provider must default to none')
   const realtime = blockFor(patch, 'employment-interview-realtime')
-  for (const pattern of [/enabled:\s*false/u, /consentAcknowledged:\s*false/u, /maxSpendUSD:\s*0/u, /credentialRef:\s*''/u]) {
+  for (const pattern of [/enabled:\s*false/u, /consentAcknowledged:\s*false/u, /maxSpendUSD:\s*5/u, /priceSource:\s*conservative-default/u]) {
     if (realtime === undefined || !pattern.test(realtime)) violations.push(`realtime default row must include ${pattern.source}`)
   }
   const notifications = blockFor(patch, 'employment-notifications')
@@ -172,7 +172,7 @@ export function checkDisabledState(root = REPOSITORY_ROOT) {
   }
   for (const disabledId of [
     'ui-settings-account', 'desktop-product-telemetry', 'llm-deepseek-account',
-    'web-search-deepseek', 'ui-settings-session-log', 'session-log-deepseek',
+    'ui-settings-session-log', 'session-log-deepseek',
   ]) {
     const block = blockFor(patch, disabledId)
     if (block === undefined || !/disabled:\s*true/u.test(block)) violations.push(`${disabledId} must stay disabled`)

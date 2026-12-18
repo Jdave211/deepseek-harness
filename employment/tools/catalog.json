@@ -38,7 +38,7 @@
       "id": "captcha",
       "capability": "Supported portal challenges",
       "choice": "2Captcha official JavaScript SDK; CapSolver alternative",
-      "status": "2Captcha SDK worker and optional local endpoint wired for reCAPTCHA v2/Turnstile behind configured solver and atomic weekly action-ledger attempt and USD spend reservation/settlement; disabled by default without solver and price basis; live paid solving remains external",
+      "status": "2Captcha SDK worker and optional local endpoint wired for reCAPTCHA v2/Turnstile with prefilled solver/price/spend defaults and atomic weekly action-ledger attempt and USD spend reservation/settlement; a saved provider key is required; live paid solving remains external",
       "source": "https://github.com/2captcha/2captcha-javascript",
       "license": "MIT client; paid external solving service",
       "credentialEnv": [
@@ -47,7 +47,7 @@
       ],
       "requires": [
         "solver account and saved API key",
-        "weekly USD spend cap, per-attempt price and price source/version configured in Apply automation"
+        "saved 2Captcha provider key; weekly spend cap, per-attempt price and price source/version prefilled in Apply automation"
       ]
     },
     {

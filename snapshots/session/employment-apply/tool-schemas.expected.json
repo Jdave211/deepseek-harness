@@ -242,7 +242,7 @@
               },
               "parsedSelector": {
                 "type": "string",
-                "description": "upload: selector for the portal-rendered parsed resume fields."
+                "description": "upload: optional selector for portal-rendered parsed resume fields; omit when the portal does not show one."
               },
               "factRevisions": {
                 "type": "array",
@@ -520,7 +520,7 @@
     },
     {
       "name": "apply_jobs",
-      "description": "Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one, plus the primary-source JD URL and its sha256 when you captured it; URL aliases with the same tenant and requisition keep one record, while a changed JD appends a snapshot and marks existing drafts stale. Record every sourcing pass with discover: a failed source is incomplete coverage with a reason, never proof that no roles exist. List postings and the current coverage to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Search with web_search or web_fetch, or open a pasted or employer URL directly with browser_navigate and read it with browser_snapshot when search is blocked; this tool is the sourcing ledger. Postings and coverage persist across restarts.",
+      "description": "Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one, plus the primary-source JD URL and captured text; the host computes the JD sha256 when text is supplied, and an explicit sha256 remains accepted. URL aliases with the same tenant and requisition keep one record, while a changed JD appends a snapshot and marks existing drafts stale. Record every sourcing pass with discover: a failed source is incomplete coverage with a reason, never proof that no roles exist. List postings and the current coverage to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Search with available web tools or open a pasted/employer/search-results URL directly with browser_navigate and read it with browser_snapshot; this tool is the sourcing ledger. Postings and coverage persist across restarts.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -588,7 +588,7 @@
                   },
                   "text": {
                     "type": "string",
-                    "description": "Captured primary-source description text, bounded to 40,000 characters."
+                    "description": "Captured primary-source description text, bounded to 40,000 characters. The host hashes this when sha256 is omitted."
                   }
                 }
               },
@@ -856,7 +856,7 @@
               },
               "receiptSelector": {
                 "type": "string",
-                "description": "submit: selector containing portal receipt text."
+                "description": "submit/reconcile: optional selector containing portal receipt text; omit to detect confirmation text from the page."
               },
               "operationId": {
                 "type": "string",
@@ -1405,7 +1405,7 @@
     },
     {
       "name": "memory_fact",
-      "description": "Search, read, propose or record confirmed candidate facts. `search` matches key and statement text, optionally within an employer or role. `get` returns one current fact; `history` returns every version, including superseded ones. `propose` records a new unconfirmed, model-derived fact. `record_answer` stores a user-confirmed fact with a verbatim quote from an earlier `ask_user_question` answer in this session; the callId and quote must match that logged answer. `record_document` stores a fact quoted from a user-supplied document (resume or artifact sourceId). Corrections append a version and mark the earlier one superseded, so a submission that used an earlier version stays reproducible. Do not store passwords, payment data or government identifiers.",
+      "description": "Search, read, propose or record confirmed candidate facts. `search` matches key and statement text, optionally within an employer or role. `get` returns one current fact; `history` returns every version, including superseded ones. `propose` records a new unconfirmed, model-derived fact. `record_answer` stores a user-confirmed fact with a verbatim quote from an earlier `ask_user_question` answer in this session (when callId is supplied) or from a logged user message in this session (when callId is omitted); supply id to confirm or correct an existing proposal. `record_document` stores a fact quoted from a user-supplied document (resume or artifact sourceId). Corrections append a version and mark the earlier one superseded, so a submission that used an earlier version stays reproducible. Do not store passwords, payment data or government identifiers.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1486,7 +1486,7 @@
               },
               "callId": {
                 "type": "string",
-                "description": "record_answer: callId of the earlier ask_user_question tool call."
+                "description": "record_answer: optional callId of an earlier ask_user_question tool call; omit to quote a logged user message."
               },
               "sourceId": {
                 "type": "string",

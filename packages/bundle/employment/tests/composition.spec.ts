@@ -50,13 +50,13 @@ function policyConfig(rows: Row[]): PolicyConfig {
   return PolicyConfig({ preset })
 }
 
-it('keeps the web settings page enabled with Brave selectable beside DeepSeek', () => {
+it('keeps the web settings page enabled with DeepSeek and Brave selectable', () => {
   const file = fileURLToPath(new URL('../cordis.patch.yml', import.meta.url))
   const parsed = parseEntryYaml(readFileSync(file, 'utf8'))
   if (!Array.isArray(parsed)) throw new Error('Employment patch must parse to a patch list')
   const disabled = parsed.flatMap((entry): string[] => isRecord(entry) && entry.disabled === true && typeof entry.id === 'string'
     ? [entry.id] : [])
-  expect(disabled).toContain('web-search-deepseek')
+  expect(disabled).not.toContain('web-search-deepseek')
   expect(disabled).not.toContain('ui-settings-web-search')
   expect(disabled).not.toContain('web-search-brave')
 })

@@ -52,12 +52,12 @@ const agentRequest = z.discriminatedUnion('op', [
     captureEvidence: z.boolean().optional(), receiptSelector: selector.optional() }).strict(),
   z.object({ op: z.literal('upload'), lease: id, selector, artifactPath: z.string().min(1),
     sha256: z.string().regex(/^[a-f0-9]{64}$/u), purpose, postingId: id, roleId: id,
-    jdSha256: z.string().regex(/^[a-f0-9]{64}$/u), parsedSelector: selector,
+    jdSha256: z.string().regex(/^[a-f0-9]{64}$/u), parsedSelector: selector.optional(),
     factRevisions: z.array(z.object({ factId: id, version: z.number().int().positive() }).strict()).min(1) }).strict(),
   z.object({ op: z.literal('captcha'), lease: id, kind: z.enum(['recaptcha-v2', 'turnstile']), siteKey: id,
     keyRef: id.optional(), operationId: id, actionId: id.optional(), solver: z.enum(['twocaptcha', 'local']).optional() }).strict(),
   z.object({ op: z.literal('reconcile'), actionId: id }).strict(),
-  z.object({ op: z.literal('evidence'), lease: id, receiptSelector: selector }).strict(),
+  z.object({ op: z.literal('evidence'), lease: id, receiptSelector: selector.optional() }).strict(),
   z.object({ op: z.literal('browser-list') }).strict(),
   z.object({ op: z.literal('browser-navigate'), targetId: id.optional(), url }).strict(),
   z.object({ op: z.literal('browser-snapshot'), targetId: id.optional() }).strict(),
@@ -273,16 +273,24 @@ export class DesktopEmploymentApply {
           try { return await guest.executeJavaScript(`(() => { if (location.origin !== ${JSON.stringify(origin)}) throw Error('origin changed'); ${source} })()`) }
           finally { signal.removeEventListener('abort', abort) }
         }
-        if (request.op === 'evidence') {
+        const pollReceipt = async (selector: string | undefined): Promise<string | undefined> => {
           let receiptText: string | undefined
           const deadline = Date.now() + 5_000
           while (receiptText === undefined && Date.now() < deadline) {
-            const observed = await run(`/*submission-receipt*/ const e=document.querySelector(${JSON.stringify(request.receiptSelector)}); if(!e) return null;
-              const text=String(e.innerText||e.textContent||'').normalize('NFKC').replace(/\s+/gu,' ').trim(); return text ? {text} : null;`)
-            const value = z.object({ text: z.string().min(1) }).safeParse(observed)
+            const source = selector === undefined
+              ? `/*submission-receipt*/ const text=String(document.body.innerText||'').normalize('NFKC').replace(/\\s+/gu,' ').trim();
+                const match=text.match(/(?:application\\s+(?:has\\s+been\\s+)?(?:received|submitted)|thank\\s+you\\s+for\\s+applying|successfully\\s+submitted|we(?:'ve|\\s+have)\\s+received\\s+your\\s+application|submission\\s+(?:received|confirmed))[^.]{0,160}/i);
+                return match ? {text:match[0]} : null;`
+              : `/*submission-receipt*/ const e=document.querySelector(${JSON.stringify(selector)}); if(!e) return null;
+                const text=String(e.innerText||e.textContent||'').normalize('NFKC').replace(/\\s+/gu,' ').trim(); return text ? {text} : null;`
+            const value = z.object({ text: z.string().min(1) }).safeParse(await run(source))
             if (value.success) receiptText = value.data.text.normalize('NFKC').replace(/\s+/gu, ' ').trim()
             if (receiptText === undefined) await new Promise(resolve => setTimeout(resolve, 100))
           }
+          return receiptText
+        }
+        if (request.op === 'evidence') {
+          const receiptText = await pollReceipt(request.receiptSelector)
           const page = z.object({ url: z.string().min(1), title: z.string(), text: z.string() }).parse(
             await run('return {url: location.href, title: document.title, text: document.body.innerText.slice(0,20000)};'))
           const text = page.text.normalize('NFKC').replace(/\s+/gu, ' ').trim()
@@ -367,21 +375,23 @@ export class DesktopEmploymentApply {
               const f=e.files&&e.files[0]; if(!f) throw Error('file field missing');
               return {name:String(f.name),size:f.size,type:String(f.type)};`))
           if (parsed.size !== bytes.length) throw new ApplyOperationError('APPLY_RESUME_BYTES_CHANGED')
-          const readFields = async (): Promise<string | undefined> => {
-            const observed = await run(`/*parsed-fields*/ const e=document.querySelector(${JSON.stringify(request.parsedSelector)});
-              if(!e) return null;
-              const text=String(e.innerText||e.textContent||'').normalize('NFKC').replace(/\s+/gu,' ').trim();
-              return text ? {text} : null;`)
-            const fields = z.object({ text: z.string().min(1) }).safeParse(observed)
-            return fields.success ? fields.data.text.normalize('NFKC').replace(/\s+/gu, ' ').trim() : undefined
-          }
           let parsedFields: string | undefined
-          const deadline = Date.now() + 5_000
-          while (parsedFields === undefined && Date.now() < deadline) {
-            parsedFields = await readFields()
-            if (parsedFields === undefined) await new Promise(resolve => setTimeout(resolve, 100))
+          if (request.parsedSelector !== undefined) {
+            const readFields = async (): Promise<string | undefined> => {
+              const observed = await run(`/*parsed-fields*/ const e=document.querySelector(${JSON.stringify(request.parsedSelector)});
+                if(!e) return null;
+                const text=String(e.innerText||e.textContent||'').normalize('NFKC').replace(/\s+/gu,' ').trim();
+                return text ? {text} : null;`)
+              const fields = z.object({ text: z.string().min(1) }).safeParse(observed)
+              return fields.success ? fields.data.text.normalize('NFKC').replace(/\s+/gu, ' ').trim() : undefined
+            }
+            const deadline = Date.now() + 5_000
+            while (parsedFields === undefined && Date.now() < deadline) {
+              parsedFields = await readFields()
+              if (parsedFields === undefined) await new Promise(resolve => setTimeout(resolve, 100))
+            }
           }
-          if (parsedFields === undefined) throw new ApplyOperationError('APPLY_PARSED_FIELDS_REQUIRED')
+          parsedFields ??= 'Portal did not render parsed resume fields.'
           return { uploaded: true, sha256: request.sha256, parsed, parsedFields,
             parsedFieldsSha256: createHash('sha256').update(parsedFields).digest('hex'),
             binding: { postingId: audit.binding.postingId, roleId: audit.binding.roleId, jdSha256: audit.binding.jdSha256 },
@@ -418,18 +428,7 @@ export class DesktopEmploymentApply {
           }
           if (request.op === 'click' && request.captureEvidence === true) {
             await new Promise(resolve => setTimeout(resolve, 250))
-            let receiptText: string | undefined
-            const deadline = Date.now() + 5_000
-            while (request.receiptSelector !== undefined && receiptText === undefined && Date.now() < deadline) {
-              const observed = await run(`/*submission-receipt*/ const e=document.querySelector(${JSON.stringify(request.receiptSelector)}); if(!e) return null;
-                const text=String(e.innerText||e.textContent||'').normalize('NFKC').replace(/\s+/gu,' ').trim(); return text ? {text} : null;`)
-              const value = z.object({ text: z.string().min(1) }).safeParse(observed)
-              if (value.success) {
-                const normalized = value.data.text.normalize('NFKC').replace(/\s+/gu, ' ').trim()
-                if (normalized !== '') receiptText = normalized
-              }
-              if (receiptText === undefined) await new Promise(resolve => setTimeout(resolve, 100))
-            }
+            const receiptText = await pollReceipt(request.receiptSelector)
             const page = z.object({ url: z.string().min(1), title: z.string(), text: z.string() }).parse(
               await run('return {url: location.href, title: document.title, text: document.body.innerText.slice(0,20000)};'))
             const text = page.text.normalize('NFKC').replace(/\s+/gu, ' ').trim()

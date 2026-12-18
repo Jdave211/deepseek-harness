@@ -284,8 +284,16 @@ it('runs the answer bank, sourcing ledger and application record through the pro
   expect(snapshots).toHaveLength(1)
   expect(snapshots[0]).toMatchObject({ sha256: 'a'.repeat(64) })
 
+  const hashed = await call(ctx, agent, 'apply_jobs', {
+    op: 'save', company: 'Acme', role: 'Quant Analyst', url: 'https://jobs.acme.test/quant',
+    origin: 'https://jobs.acme.test', requisition: 'Q-1',
+    jd: { url: 'https://jobs.acme.test/jd/quant', text: 'Python and markets.' },
+  }, 'posting-hashed')
+  expect((hashed.posting as { jdSnapshots: { sha256: string }[] }).jdSnapshots[0]?.sha256)
+    .toBe(createHash('sha256').update('Python and markets.').digest('hex'))
+
   const listed = await call(ctx, agent, 'apply_jobs', { op: 'list' }, 'posting-list')
-  expect(listed.postings).toHaveLength(1)
+  expect(listed.postings).toHaveLength(2)
   expect(listed.coverage).toMatchObject({ complete: false, reason: 'no sourcing pass recorded' })
 
   const discovery = await call(ctx, agent, 'apply_jobs', {
@@ -540,6 +548,16 @@ it('routes submission reconciliation before any dispatch', async () => {
     op: 'reconcile', id: 'submission-missing', lease: 'tab-1', receiptSelector: '#receipt',
   }, 'submit-reconcile-missing').catch((error: unknown) => error)
   expect(String(missing)).toContain('unknown submission')
+})
+
+it('refuses submission in review mode before reserving an action', async () => {
+  const { ctx, agent } = await harness({ policy: { ...submissionPolicy, mode: 'review' } })
+  const fixture = await submissionFixture(ctx, 'review')
+  const broker = installNativeBroker(() => receiptResponse())
+  const refused = await call(ctx, agent, 'apply_submit', submitCall(fixture, 'review-mode'), 'submit-review-mode')
+    .catch((error: unknown) => error)
+  expect(String(refused)).toContain('review mode')
+  expect(broker.requests).toHaveLength(0)
 })
 
 it('refuses a concurrent submission past the per-run cap before any page action', async () => {

@@ -52,8 +52,8 @@ const operation = z.object({
   kind: z.enum(['recaptcha-v2', 'turnstile']).optional(), siteKey: z.string().optional(), keyRef: z.string().optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.op === 'upload' && (value.postingId === undefined || value.roleId === undefined
-    || value.jdSha256 === undefined || value.parsedSelector === undefined || value.factRevisions === undefined)) {
-    ctx.addIssue({ code: 'custom', message: 'upload requires postingId, roleId, jdSha256, parsedSelector and factRevisions' })
+    || value.jdSha256 === undefined || value.factRevisions === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'upload requires postingId, roleId, jdSha256 and factRevisions' })
   }
   if (value.op === 'captcha' && (value.lease === undefined || value.operationId === undefined
     || value.kind === undefined || value.siteKey === undefined)) {
@@ -136,7 +136,7 @@ const postingOperation = z.object({
   aliases: z.array(z.string().min(1)).max(20).optional(),
   jd: z.object({
     url: z.string().min(1),
-    sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
     title: z.string().min(1).optional(),
     source: z.string().min(1).optional(),
     text: z.string().min(1).max(40_000).optional(),
@@ -149,6 +149,9 @@ const postingOperation = z.object({
 }).strict().superRefine((value, ctx) => {
   if (value.op === 'save' && (value.company === undefined || value.role === undefined || value.url === undefined || value.origin === undefined)) {
     ctx.addIssue({ code: 'custom', message: 'save requires company, role, url and origin' })
+  }
+  if (value.op === 'save' && value.jd !== undefined && value.jd.sha256 === undefined && value.jd.text === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'jd requires text (the host computes sha256) or an explicit sha256' })
   }
   if (value.op === 'update' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'update requires id' })
   if (value.op === 'discover' && (value.source === undefined || value.outcome === undefined)) {
@@ -220,13 +223,13 @@ const submissionOperation = z.object({
   applicationId: z.string().min(1).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.op === 'submit') {
-    const required = value.lease === undefined || value.selector === undefined || value.receiptSelector === undefined
+    const required = value.lease === undefined || value.selector === undefined
       || value.operationId === undefined || value.draftId === undefined || value.fitId === undefined || value.applicationId === undefined
-    if (required) ctx.addIssue({ code: 'custom', message: 'submit requires lease, selector, receiptSelector, operationId, draftId, fitId and applicationId' })
+    if (required) ctx.addIssue({ code: 'custom', message: 'submit requires lease, selector, operationId, draftId, fitId and applicationId' })
   }
   if (value.op === 'get' && value.id === undefined) ctx.addIssue({ code: 'custom', message: 'get requires id' })
-  if (value.op === 'reconcile' && (value.id === undefined || value.lease === undefined || value.receiptSelector === undefined)) {
-    ctx.addIssue({ code: 'custom', message: 'reconcile requires id, lease and receiptSelector' })
+  if (value.op === 'reconcile' && (value.id === undefined || value.lease === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'reconcile requires id and lease' })
   }
 })
 
@@ -466,7 +469,7 @@ export function apply(ctx: Context): void {
           postingId: { type: 'string', description: 'upload: sourced posting the resume manifest is bound to.' },
           roleId: { type: 'string', description: 'upload: exact role the resume manifest is bound to.' },
           jdSha256: { type: 'string', description: 'upload: JD capture hash the resume manifest is bound to.' },
-          parsedSelector: { type: 'string', description: 'upload: selector for the portal-rendered parsed resume fields.' },
+          parsedSelector: { type: 'string', description: 'upload: optional selector for portal-rendered parsed resume fields; omit when the portal does not show one.' },
           factRevisions: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
             factId: { type: 'string' }, version: { type: 'number' },
           } }, description: 'upload: candidate fact versions in the resume manifest; a correction refuses the upload.' },
@@ -702,7 +705,7 @@ export function apply(ctx: Context): void {
   }))
   ctx.tools.register(defineTool({
     name: 'apply_jobs', environment: 'independent', timeoutMs: 15_000,
-    description: 'Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one, plus the primary-source JD URL and its sha256 when you captured it; URL aliases with the same tenant and requisition keep one record, while a changed JD appends a snapshot and marks existing drafts stale. Record every sourcing pass with discover: a failed source is incomplete coverage with a reason, never proof that no roles exist. List postings and the current coverage to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Search with web_search or web_fetch, or open a pasted or employer URL directly with browser_navigate and read it with browser_snapshot when search is blocked; this tool is the sourcing ledger. Postings and coverage persist across restarts.',
+    description: 'Record and review the roles a sourcing pass found before applying. Save each posting once with its employer, role, exact site origin, URL and requisition when the site shows one, plus the primary-source JD URL and captured text; the host computes the JD sha256 when text is supplied, and an explicit sha256 remains accepted. URL aliases with the same tenant and requisition keep one record, while a changed JD appends a snapshot and marks existing drafts stale. Record every sourcing pass with discover: a failed source is incomplete coverage with a reason, never proof that no roles exist. List postings and the current coverage to pick the next application, shortlist one, or dismiss one. Creating an application record from the same URL or requisition marks its posting applied, so a repeated scheduled run never applies to the same role twice. Search with available web tools or open a pasted/employer/search-results URL directly with browser_navigate and read it with browser_snapshot; this tool is the sourcing ledger. Postings and coverage persist across restarts.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -716,7 +719,7 @@ export function apply(ctx: Context): void {
           aliases: { type: 'array', items: { type: 'string' }, description: 'save: other URLs that name this same role.' },
           jd: { type: 'object', additionalProperties: false, description: 'save: primary-source JD capture; a changed sha256 appends a snapshot and retained text verifies fit excerpts.',
             properties: { url: { type: 'string' }, sha256: { type: 'string' }, title: { type: 'string' }, source: { type: 'string' },
-              text: { type: 'string', description: 'Captured primary-source description text, bounded to 40,000 characters.' } } },
+              text: { type: 'string', description: 'Captured primary-source description text, bounded to 40,000 characters. The host hashes this when sha256 is omitted.' } } },
           location: { type: 'string', description: 'save/update: location text.' },
           salary: { type: 'string', description: 'save/update: posted compensation text.' },
           source: { type: 'string', description: 'save: where the posting was found; discover: source searched.' },
@@ -738,9 +741,12 @@ export function apply(ctx: Context): void {
           const jdTitle = request.jd?.title === undefined ? {} : { title: request.jd.title }
           const jdSource = request.jd?.source === undefined ? {} : { source: request.jd.source }
           const jdText = request.jd?.text === undefined ? {} : { text: request.jd.text }
-          const jdFields = request.jd === undefined ? {} : { jd: {
+          let jdSha256: string | undefined
+          if (request.jd?.sha256 !== undefined) jdSha256 = request.jd.sha256
+          else if (request.jd?.text !== undefined) jdSha256 = createHash('sha256').update(request.jd.text).digest('hex')
+          const jdFields = request.jd === undefined || jdSha256 === undefined ? {} : { jd: {
             url: request.jd.url,
-            sha256: request.jd.sha256,
+            sha256: jdSha256,
             ...jdTitle,
             ...jdSource,
             ...jdText,
@@ -990,7 +996,7 @@ export function apply(ctx: Context): void {
           id: { type: 'string', description: 'get: submission identity.' },
           lease: { type: 'string', description: 'submit: browser tab from tabs.' },
           selector: { type: 'string', description: 'submit: submit control selector.' },
-          receiptSelector: { type: 'string', description: 'submit: selector containing portal receipt text.' },
+          receiptSelector: { type: 'string', description: 'submit/reconcile: optional selector containing portal receipt text; omit to detect confirmation text from the page.' },
           operationId: { type: 'string', description: 'submit: stable click operation ID.' },
           draftId: { type: 'string', description: 'submit: saved form draft.' },
           fitId: { type: 'string', description: 'submit: current role-fit record.' },
@@ -1081,6 +1087,9 @@ export function apply(ctx: Context): void {
       if (draft.accountId === undefined) throw new Error('submission requires a draft account binding')
       rememberTask(sessionIdOf(exec), draft.taskId)
       if (draft.resumeArtifactId === undefined || draft.resumeSha256 === undefined) throw new Error('submission requires a bound resume artifact')
+      if (ctx.get('applyPolicy')?.current().mode === 'review') {
+        throw new Error('Apply automation is in review mode; review this draft and enable Full send before submitting')
+      }
       const submission = await core.prepareSubmission({
         applicationId: request.applicationId ?? '',
         draftId: draft.id,

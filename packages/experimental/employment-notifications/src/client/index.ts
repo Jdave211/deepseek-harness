@@ -26,6 +26,8 @@ export const inject = ['slots', 'locale', 'remote', 'uiWorkspace']
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmountRemote = await ctx.remote.$mount(notificationsRemote)
+  const notifications = ctx.get('remote.notifications') as typeof ctx.remote.notifications | undefined
+  if (notifications === undefined) throw new Error('employment-notifications: notifications remote is unavailable')
   ctx.effect(() => ctx.locale.register('employment.notifications', { en, zh, ja, es, fr, de, ru, pt }), 'employment.notifications: dictionaries')
   const t = ctx.locale.bind('employment.notifications')
   const current = createSnapshotStore<EmploymentNotification | null>(null)
@@ -55,7 +57,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const acknowledge = (id: string): void => {
     skipped.add(id)
     current.set(snapshot.find(notification => notification.channels.includes('in-app') && !skipped.has(notification.id)) ?? null)
-    void ctx.remote.notifications.acknowledge(id).then((result) => {
+    void notifications.acknowledge(id).then((result) => {
       if (result.ok) return
       ctx.logger.warn(`employment-notifications: acknowledge failed: ${result.error.message}`)
     })
@@ -91,7 +93,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 
   const stream = ctx.remote.$stream<NotificationSnapshot>({
     name: 'Employment notifications',
-    open: signal => ctx.remote.notifications.watch(signal),
+    open: signal => notifications.watch(signal),
     ended: () => new RemoteStreamCarrierError('Employment notifications stream ended'),
     carrierFailed: () => undefined,
   })

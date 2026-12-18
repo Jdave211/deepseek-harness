@@ -85,9 +85,9 @@ const factOperation = z.object({
   if (value.op === 'propose' && (value.key === undefined || value.statement === undefined || value.category === undefined)) {
     ctx.addIssue({ code: 'custom', message: 'propose requires category, key and statement' })
   }
-  if (value.op === 'record_answer' && (value.callId === undefined || value.quote === undefined
+  if (value.op === 'record_answer' && (value.quote === undefined
     || value.key === undefined || value.statement === undefined || value.category === undefined)) {
-    ctx.addIssue({ code: 'custom', message: 'record_answer requires callId, quote, category, key and statement' })
+    ctx.addIssue({ code: 'custom', message: 'record_answer requires quote, category, key and statement' })
   }
   if (value.op === 'record_document' && (value.sourceId === undefined || value.quote === undefined
     || value.key === undefined || value.statement === undefined || value.category === undefined)) {
@@ -173,7 +173,7 @@ export function apply(ctx: Context, config: Config): void {
     name: MEMORY_TOOL_NAMES.fact,
     environment: 'independent',
     timeoutMs: 15_000,
-    description: 'Search, read, propose or record confirmed candidate facts. `search` matches key and statement text, optionally within an employer or role. `get` returns one current fact; `history` returns every version, including superseded ones. `propose` records a new unconfirmed, model-derived fact. `record_answer` stores a user-confirmed fact with a verbatim quote from an earlier `ask_user_question` answer in this session; the callId and quote must match that logged answer. `record_document` stores a fact quoted from a user-supplied document (resume or artifact sourceId). Corrections append a version and mark the earlier one superseded, so a submission that used an earlier version stays reproducible. Do not store passwords, payment data or government identifiers.',
+    description: 'Search, read, propose or record confirmed candidate facts. `search` matches key and statement text, optionally within an employer or role. `get` returns one current fact; `history` returns every version, including superseded ones. `propose` records a new unconfirmed, model-derived fact. `record_answer` stores a user-confirmed fact with a verbatim quote from an earlier `ask_user_question` answer in this session (when callId is supplied) or from a logged user message in this session (when callId is omitted); supply id to confirm or correct an existing proposal. `record_document` stores a fact quoted from a user-supplied document (resume or artifact sourceId). Corrections append a version and mark the earlier one superseded, so a submission that used an earlier version stays reproducible. Do not store passwords, payment data or government identifiers.',
     parameters: {
       operation: { type: 'object', required: true, additionalProperties: false,
         properties: {
@@ -188,7 +188,7 @@ export function apply(ctx: Context, config: Config): void {
           key: { type: 'string', description: 'propose: stable machine key.' },
           statement: { type: 'string', description: 'propose: self-contained statement.' },
           confidentiality: { type: 'string', enum: ['standard', 'private'], description: 'propose/record_answer/record_document: private facts stay out of Interview imports.' },
-          callId: { type: 'string', description: 'record_answer: callId of the earlier ask_user_question tool call.' },
+          callId: { type: 'string', description: 'record_answer: optional callId of an earlier ask_user_question tool call; omit to quote a logged user message.' },
           sourceId: { type: 'string', description: 'record_document: resume or artifact source identity.' },
           quote: { type: 'string', description: 'record_answer/record_document: verbatim user answer or document excerpt.' },
           evidence: { type: 'array', description: 'propose: supporting source identities and optional quotes.', items: { type: 'object', additionalProperties: false, properties: {
@@ -229,25 +229,38 @@ export function apply(ctx: Context, config: Config): void {
           const quote = request.quote ?? ''
           if (exec.agent === undefined) throw new Error('record_answer requires a Session with a logged user answer')
           const events = await exec.agent.session.readEvents()
-          const asked = events.some(event => event.type === 'tool/call'
-            && event.data.name === 'ask_user_question' && event.data.callId === callId)
-          if (!asked) throw new Error('record_answer requires a prior ask_user_question callId in this session')
-          const answered = events.some((event) => {
-            if (event.type !== 'tool/result' || event.data.message.toolCallId !== callId) return false
-            return event.data.message.content.some(block => block.type === 'text' && block.text.includes(quote))
-          })
-          if (!answered) throw new Error('record_answer quote must appear in the logged user answer')
+          let reference: string
+          let evidenceId: string
+          if (callId !== '') {
+            const asked = events.some(event => event.type === 'tool/call'
+              && event.data.name === 'ask_user_question' && event.data.callId === callId)
+            if (!asked) throw new Error('record_answer requires a prior ask_user_question callId in this session')
+            const answered = events.some((event) => {
+              if (event.type !== 'tool/result' || event.data.message.toolCallId !== callId) return false
+              return event.data.message.content.some(block => block.type === 'text' && block.text.includes(quote))
+            })
+            if (!answered) throw new Error('record_answer quote must appear in the logged user answer')
+            reference = `ask_user_question:${callId}`
+            evidenceId = callId
+          } else {
+            const message = [...events].reverse().find(event => event.type === 'user/message'
+              && event.data.source.kind === 'user'
+              && event.data.content.some(block => block.type === 'text' && typeof block.text === 'string' && block.text.includes(quote)))
+            if (message === undefined) throw new Error('record_answer quote must appear in a logged user message or supply an ask_user_question callId')
+            reference = `user_message:${String(message.seq)}`
+            evidenceId = reference
+          }
           const { fact } = await core.recordFact({
             ...request.id === undefined ? {} : { id: brandString<FactId>(request.id) },
             category: request.category ?? 'other',
             key: request.key ?? '',
             statement: request.statement ?? '',
             status: 'confirmed',
-            source: { kind: 'user', reference: `ask_user_question:${callId}`, quality: 'user_confirmed' },
+            source: { kind: 'user', reference, quality: 'user_confirmed' },
             ...request.companyId === undefined ? {} : { companyId: brandString<CompanyId>(request.companyId) },
             ...request.roleId === undefined ? {} : { roleId: brandString<RoleId>(request.roleId) },
             ...request.confidentiality === undefined ? {} : { confidentiality: request.confidentiality },
-            evidence: [{ sourceId: callId, quote, observedAt: Date.now() }],
+            evidence: [{ sourceId: evidenceId, quote, observedAt: Date.now() }],
           })
           return { result: json({ fact, note: 'Recorded from a logged user answer as confirmed.' }) }
         }
